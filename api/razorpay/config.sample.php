@@ -16,7 +16,7 @@ return [
     'price_paise' => 149900,
     'addon_paise' => 49900,
 
-    // Optional. The 1:1 setup page (/one-on-one/). Its own price and its own product tag,
+    // Optional. The 1:1 setup page (/masterclass/one-on-one/). Its own price and its own product tag,
     // so the webhook and the masterclass dashboard ignore these orders. No coupons, no emails:
     // the buyer's name, email and number are in each order's notes in Razorpay.
     // Leave the block out and that page refuses orders.

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   1:1 SETUP — page behaviour (/one-on-one/)
+   1:1 SETUP — page behaviour (/masterclass/one-on-one/)
    The price here is for display only. What the buyer pays is set in the
    private server config's `oneone` block and charged by api/razorpay/create-order.php.
    ========================================================================== */
@@ -143,7 +143,7 @@ const OO = {
         currency: 'INR',
         name: 'The Gurukul of AI',
         description: '1:1 Setup: Your Own AI Video Editor in Claude Code',
-        image: new URL('../assets/images/favicon.png', window.location.href).href,
+        image: new URL('/assets/images/favicon.png', window.location.href).href,
         prefill: { name: details.name, email: details.email, contact: `+91${data.phone}` },
         theme: { color: '#023C44' },
         handler: finish,

@@ -13,7 +13,7 @@ $config = rp_config();
 rp_cors($config);
 $input = rp_body();
 
-// The 1:1 setup page (/one-on-one/) sends product 'oneone'. It has its own price and
+// The 1:1 setup page (/masterclass/one-on-one/) sends product 'oneone'. It has its own price and
 // product tag in the private config, and none of the masterclass rules below apply to it.
 $oneone = ($input['product'] ?? '') === 'oneone';
 
