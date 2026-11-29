@@ -91,9 +91,11 @@ function tg_db_enabled(array $config): bool
  * something happens, with the two ready-made rules (off, no template yet).
  * Version 11 adds two indexes so the 5-minute text cleanup (tg_wa_retention) only reads
  * rows it still has to clear: wa_messages (body_gone, created_at) and outbox params(1).
+ * Version 12 adds visit_sources: page visits and opened pop-ups per day, split by the
+ * link's tags, so the Ads page can show where visitors came from.
  */
 /** The table layout version. Raise it with every change below. */
-const TG_DB_VERSION = 11;
+const TG_DB_VERSION = 12;
 
 function tg_db_migrate(PDO $pdo, array $config): void
 {
@@ -503,7 +505,43 @@ function tg_db_migrate(PDO $pdo, array $config): void
         }
     }
 
+    // ---- Version 12: visits by link tag ----
+    // One row per day, step and tag set. Blank tags mean the link had none (in practice, the ads).
+    $pdo->exec("CREATE TABLE IF NOT EXISTS visit_sources (
+        day DATE NOT NULL,
+        name VARCHAR(10) NOT NULL COMMENT 'view or popup',
+        utm_source VARCHAR(50) NOT NULL DEFAULT '',
+        utm_medium VARCHAR(50) NOT NULL DEFAULT '',
+        utm_campaign VARCHAR(50) NOT NULL DEFAULT '',
+        utm_content VARCHAR(50) NOT NULL DEFAULT '',
+        hits INT UNSIGNED NOT NULL DEFAULT 0,
+        PRIMARY KEY (day, name, utm_source, utm_medium, utm_campaign, utm_content)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
     @file_put_contents($marker, (string) time());
+}
+
+/**
+ * Adds one to today's count for a funnel step under the link's tags. A tag that is too
+ * long or has odd characters is kept as "(other)", so junk can't fill the table with names.
+ */
+function tg_count_source(array $config, string $name, array $utm): void
+{
+    $pdo = tg_db($config);
+    if ($pdo === null) {
+        return;
+    }
+    $tags = [];
+    foreach (['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'] as $key) {
+        $v = is_string($utm[$key] ?? null) ? trim($utm[$key]) : '';
+        $tags[] = $v === '' ? '' : (preg_match('/^[\p{L}\p{N} _.\-]{1,50}$/u', $v) ? $v : '(other)');
+    }
+    try {
+        $pdo->prepare('INSERT INTO visit_sources (day, name, utm_source, utm_medium, utm_campaign, utm_content, hits)
+            VALUES (CURDATE(), ?, ?, ?, ?, ?, 1) ON DUPLICATE KEY UPDATE hits = hits + 1')->execute(array_merge([$name], $tags));
+    } catch (Throwable $e) {
+        error_log('contact store: visit source not counted: ' . $e->getMessage());
+    }
 }
 
 /** Adds one to today's count for a funnel step, such as a page visit. */

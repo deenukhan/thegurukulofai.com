@@ -6,31 +6,61 @@ return static function (array $d): array {
     $s = m_sales($d);
 
     [$cond, $args] = in_range($d['range'], 'created_at');
-    $by = static function (string $column) use ($pdo, $d, $cond, $args): array {
-        return rows($pdo, "SELECT COALESCE(NULLIF({$column}, ''), '') AS name, COUNT(*) AS forms, COALESCE(SUM(status = 'paid'), 0) AS paid,
+    [$condV, $argsV] = in_range($d['range'], 'day');
+    // Bookings and visits for one tag column (or one SQL expression), merged by name.
+    // Visits are counted from 29 Nov 2026, so older bookings show 0 visits.
+    $by = static function (string $expr) use ($pdo, $d, $cond, $args, $condV, $argsV): array {
+        $out = [];
+        $blank = ['forms' => 0, 'paid' => 0, 'gross' => 0, 'views' => 0, 'popups' => 0];
+        foreach (rows($pdo, "SELECT {$expr} AS name, COUNT(*) AS forms, COALESCE(SUM(status = 'paid'), 0) AS paid,
                 COALESCE(SUM(CASE WHEN status = 'paid' THEN amount_paise ELSE 0 END), 0) AS gross
-            FROM bookings WHERE product = ? AND {$cond} GROUP BY name ORDER BY paid DESC, forms DESC LIMIT 25",
-            array_merge([$d['product']], $args));
+            FROM bookings WHERE product = ? AND {$cond} GROUP BY 1", array_merge([$d['product']], $args)) as $r) {
+            $out[(string) $r['name']] = ['forms' => (int) $r['forms'], 'paid' => (int) $r['paid'], 'gross' => (int) $r['gross']] + $blank;
+        }
+        try {
+            $visits = rows($pdo, "SELECT {$expr} AS name, COALESCE(SUM(CASE WHEN name = 'view' THEN hits ELSE 0 END), 0) AS views,
+                    COALESCE(SUM(CASE WHEN name = 'popup' THEN hits ELSE 0 END), 0) AS popups
+                FROM visit_sources WHERE {$condV} GROUP BY 1", $argsV);
+        } catch (Throwable $e) {
+            $visits = []; // table not made yet
+        }
+        foreach ($visits as $r) {
+            $k = (string) $r['name'];
+            $out[$k] = ($out[$k] ?? $blank);
+            $out[$k]['views'] = (int) $r['views'];
+            $out[$k]['popups'] = (int) $r['popups'];
+        }
+        uasort($out, static fn($a, $b) => [$b['paid'], $b['views'], $b['forms']] <=> [$a['paid'], $a['views'], $a['forms']]);
+        $list = [];
+        foreach (array_slice($out, 0, 25, true) as $name => $r) {
+            $list[] = ['name' => (string) $name] + $r;
+        }
+        return $list;
     };
-    $table = static function (array $list, string $empty): string {
+    $table = static function (array $list, string $empty, string $blankLabel = 'No tag (ads, typed address or a shared plain link)'): string {
         $out = [];
         foreach ($list as $r) {
             $out[] = [
-                $r['name'] === '' ? '<span class="muted">No ad tag (direct, organic or shared link)</span>' : '<span class="clip wide">' . h($r['name']) . '</span>',
-                h(num((int) $r['forms'])),
-                h(num((int) $r['paid'])),
-                h(pct((int) $r['paid'], (int) $r['forms'])),
-                h(money((int) $r['gross'])),
+                $r['name'] === '' ? '<span class="muted">' . h($blankLabel) . '</span>' : '<span class="clip wide">' . h($r['name']) . '</span>',
+                h(num($r['views'])),
+                h(num($r['popups'])),
+                h(num($r['forms'])),
+                h(num($r['paid'])),
+                h($r['views'] > 0 ? pct($r['paid'], $r['views']) : '—'),
+                h(money($r['gross'])),
             ];
         }
-        return ui_table([['Name', ''], ['Forms', 'num'], ['Paid', 'num'], ['Paid rate', 'num'], ['Revenue', 'num']], $out, ['empty' => $empty]);
+        return ui_table([['Name', ''], ['Visits', 'num'], ['Pop-ups', 'num'], ['Forms', 'num'], ['Paid', 'num'], ['Visit to sale', 'num'], ['Revenue', 'num']],
+            $out, ['empty' => $empty]);
     };
 
-    $campaigns = $by('utm_campaign');
-    $ads = $by('utm_content');
+    $campaigns = $by("COALESCE(utm_campaign, '')");
+    $ads = $by("COALESCE(utm_content, '')");
+    // Two groups only: links tagged organic, and everything else (the ads keep a plain link).
+    $split = $by("CASE WHEN utm_medium = 'organic' THEN 'Organic (tagged links)' ELSE '' END");
     [$condP, $argsP] = in_range($d['range'], 'paid_at');
     $fromAds = row($pdo, "SELECT COUNT(*) AS seats, COALESCE(SUM(amount_paise), 0) AS gross FROM bookings
-        WHERE product = ? AND status = 'paid' AND utm_source <> '' AND {$condP}", array_merge([$d['product']], $argsP));
+        WHERE product = ? AND status = 'paid' AND COALESCE(utm_medium, '') <> 'organic' AND {$condP}", array_merge([$d['product']], $argsP));
 
     // ---- Spend from Meta, when connected ----
     $spend = null;
@@ -62,7 +92,7 @@ return static function (array $d): array {
     $seats = (int) $fromAds['seats'];
     $body = ui_kpis([
         ['label' => 'Ad spend', 'value' => $spend === null ? '<span class="muted">—</span>' : h(money($spend)), 'note' => $spend === null ? 'Not connected yet' : $d['range']['label']],
-        ['label' => 'Seats from tagged ads', 'value' => h(num($seats)), 'note' => pct($seats, $s['seats']) . ' of all seats'],
+        ['label' => 'Seats from ads', 'value' => h(num($seats)), 'note' => pct($seats, $s['seats']) . ' of all seats (no organic tag)'],
         ['label' => 'Cost per seat', 'value' => $spend !== null && $seats > 0 ? h(money(intdiv($spend, $seats))) : '<span class="muted">—</span>', 'note' => 'Spend ÷ seats from ads'],
         ['label' => 'Return on ad spend', 'value' => $spend ? h(number_format((int) $fromAds['gross'] / $spend, 2) . '×') : '<span class="muted">—</span>', 'note' => 'Revenue from ads ÷ spend'],
     ]);
@@ -81,8 +111,10 @@ return static function (array $d): array {
     ], (float) max(count($paid), 1));
     $capiCard = ui_card('Purchases reported to Meta', $capi, ['size' => 'third', 'sub' => 'From the server, so ad blockers can\'t hide them']);
 
-    $campaignCard = ui_card('Sales by campaign', $table($campaigns, 'No bookings in this period.'), ['size' => 'two-thirds', 'flush' => true, 'sub' => 'From the utm_campaign tag on the ad link']);
-    $adCard = ui_card('Sales by ad', $table($ads, 'No bookings in this period.'), ['wide' => true, 'flush' => true, 'sub' => 'From the utm_content tag on the ad link']);
+    $splitCard = ui_card('Ads vs organic', $table($split, 'No visits or bookings in this period.', 'Ads (and anything with no tag)'),
+        ['wide' => true, 'flush' => true, 'sub' => 'Organic links carry utm_medium=organic. Visits are counted from 29 Nov 2026.']);
+    $campaignCard = ui_card('By campaign', $table($campaigns, 'No visits or bookings in this period.'), ['size' => 'two-thirds', 'flush' => true, 'sub' => 'From the utm_campaign tag, such as bio or reel_dm']);
+    $adCard = ui_card('By reel or ad', $table($ads, 'No visits or bookings in this period.', 'No reel tag (ads, bio and other links)'), ['wide' => true, 'flush' => true, 'sub' => 'From the utm_content tag, one row per reel']);
 
-    return ['body' => $body . ui_grid($spendCard, $campaignCard, $capiCard, $adCard)];
+    return ['body' => $body . ui_grid($splitCard, $spendCard, $campaignCard, $capiCard, $adCard)];
 };

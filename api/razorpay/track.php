@@ -1,7 +1,7 @@
 <?php
 /**
  * Counts two funnel steps for the dashboard: a visit to the masterclass page and
- * an opened booking pop-up. js/masterclass.js sends one word, "view" or "popup".
+ * an opened booking pop-up, in total and by the link's utm tags (bio, a reel, no tag).
  *
  * Only day totals are kept. No names, cookies or addresses are stored.
  */
@@ -23,9 +23,20 @@ if (!in_array($origin, ['https://thegurukulofai.com', 'https://www.thegurukulofa
 }
 rp_rate_limit($config, 40, 600, 'track');
 
-$name = trim((string) file_get_contents('php://input', false, null, 0, 16));
+// The page sends {"e":"view","utm":{...}} with the link's tags. An older cached page sends
+// just the word, which is still counted (with no tags).
+$raw = trim((string) file_get_contents('php://input', false, null, 0, 1024));
+$utm = [];
+if (str_starts_with($raw, '{')) {
+    $in = json_decode($raw, true);
+    $name = is_array($in) ? (string) ($in['e'] ?? '') : '';
+    $utm = is_array($in) && is_array($in['utm'] ?? null) ? $in['utm'] : [];
+} else {
+    $name = $raw;
+}
 if (!in_array($name, ['view', 'popup'], true)) {
     rp_json(422, ['ok' => false]);
 }
 tg_count_event($config, $name);
+tg_count_source($config, $name, $utm);
 http_response_code(204);

@@ -154,9 +154,17 @@ const CONFIG = {
   meta('ViewContent', { value: CONFIG.price });
 
   /* ---------- Funnel counts for the private dashboard (day totals only, live site only) ---------- */
+  // Each count carries the link's utm tags, so the dashboard can split visits by source.
   const count = (step) => {
     if (window.location.hostname !== 'thegurukulofai.com' || !navigator.sendBeacon) return;
-    try { navigator.sendBeacon('/api/razorpay/track.php', step); } catch (e) { /* never block the page */ }
+    try {
+      const q = new URLSearchParams(window.location.search);
+      const utm = {};
+      ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'].forEach((k) => {
+        if (q.get(k)) utm[k] = q.get(k).slice(0, 50);
+      });
+      navigator.sendBeacon('/api/razorpay/track.php', JSON.stringify({ e: step, utm }));
+    } catch (e) { /* never block the page */ }
   };
   try {
     if (!sessionStorage.getItem('mc_counted')) { sessionStorage.setItem('mc_counted', '1'); count('view'); }
