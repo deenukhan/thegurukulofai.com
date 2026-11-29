@@ -16,6 +16,15 @@ return [
     'price_paise' => 149900,
     'addon_paise' => 49900,
 
+    // Optional. The 1:1 setup page (/one-on-one/). Its own price and its own product tag,
+    // so the webhook and the masterclass dashboard ignore these orders. No coupons, no emails:
+    // the buyer's name, email and number are in each order's notes in Razorpay.
+    // Leave the block out and that page refuses orders.
+    // 'oneone' => [
+    //     'product'     => 'oneone-setup',
+    //     'price_paise' => 1978800,
+    // ],
+
     // Optional. Lowers the seat price only; the add-on stays full price.
     // Leave this out to switch coupons off. Razorpay's minimum is 100 paise.
     // It never expires. To cap it, add 'max_uses' => 100; a new code starts a fresh count.

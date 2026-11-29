@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>You're booked · 1:1 Setup with Deenu</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="../../assets/images/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../../assets/images/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap"></noscript>
+  <link rel="stylesheet" href="../../css/base.css?v=37">
+  <link rel="stylesheet" href="../../css/masterclass.css?v=46">
+  <link rel="stylesheet" href="../../css/one-on-one.css?v=1">
+</head>
+<body class="mc oo">
+  <main class="mc-ty">
+    <a href="/" class="mc-ty-logo"><img src="../../assets/images/masterclass/logo-tgai-102.webp" alt="The Gurukul of AI" width="117" height="36"></a>
+
+    <h1>You're <em>booked.</em></h1>
+    <p class="mc-ty-lede">Your 1:1 setup with Deenu is paid. Here's what happens next.</p>
+
+    <ol class="mc-ty-steps">
+      <li class="is-main">
+        <h2>1. Watch your WhatsApp</h2>
+        <p>Within 24 hours, someone from my team will message you<span id="ty-phone"> on WhatsApp, on the number you gave at checkout,</span> to check your availability and book your 2-hour setup call.</p>
+      </li>
+      <li>
+        <h2>2. Get ready for Call 1</h2>
+        <p>Keep a Mac or Windows laptop and a paid Claude plan (Pro or higher) ready. Pick a few reels whose editing you love, and one raw video of your own for your first edit.</p>
+      </li>
+      <li>
+        <h2>3. Call 2 comes later</h2>
+        <p>Book your 45-minute follow-up doubt session after you've edited a few videos on your own.</p>
+      </li>
+    </ol>
+
+    <p class="mc-ty-foot">Need help? Visit our <a href="../../contact.html">Contact page</a>.</p>
+    <p class="oo-ty-ref" id="ty-ref" hidden></p>
+  </main>
+
+  <script>
+    (function () {
+      var paid = {};
+      try { paid = JSON.parse(sessionStorage.getItem('oo_paid') || '{}'); } catch (e) { /* the general wording stays */ }
+      if (/^\d{10}$/.test(paid.phone || '')) {
+        document.getElementById('ty-phone').textContent = ' on WhatsApp at +91 ' + paid.phone.slice(0, 5) + ' ' + paid.phone.slice(5) + ',';
+      }
+      if (/^pay_\w+$/.test(paid.payment_id || '')) {
+        var ref = document.getElementById('ty-ref');
+        ref.textContent = 'Payment ID: ' + paid.payment_id;
+        ref.hidden = false;
+      }
+    })();
+  </script>
+</body>
+</html>

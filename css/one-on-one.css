@@ -1,0 +1,156 @@
+/* ==========================================================================
+   1:1 SETUP (/one-on-one/)
+   Built on css/masterclass.css. Only the pieces this page adds live here:
+   the two call cards, the booking steps and the thank-you list.
+   ========================================================================== */
+
+/* ---------- The two calls ---------- */
+.oo-calls {
+  max-width: 1080px;
+  margin: 48px auto 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
+}
+.oo-call {
+  position: relative;
+  background: var(--white);
+  border: 1px solid var(--mc-line);
+  padding: clamp(24px, 3vw, 36px);
+  transition: transform var(--ease-base), border-color var(--ease-base), box-shadow var(--ease-base);
+}
+.oo-call:hover {
+  transform: translateY(-4px);
+  border-color: var(--teal);
+  box-shadow: var(--mc-shadow);
+}
+.oo-call--two { background: var(--mc-aqua); border-color: var(--mc-line-2); }
+.oo-call-tag {
+  display: inline-block;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--forest);
+  color: var(--white);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+.oo-call h3 {
+  margin-top: 16px;
+  color: var(--ink);
+  font-size: clamp(26px, 2.8vw, 34px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+.oo-call-meta { margin-top: 6px; font-weight: 600; color: var(--forest-mid); }
+.oo-call-body { margin-top: 18px; font-size: 17px; line-height: 1.6; }
+
+.oo-call-steps {
+  list-style: none;
+  counter-reset: oo;
+  margin-top: 22px;
+  border-top: 1px solid var(--mc-line);
+}
+.oo-call-steps li {
+  counter-increment: oo;
+  position: relative;
+  padding: 14px 0 14px 46px;
+  border-bottom: 1px solid var(--mc-line);
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+.oo-call-steps li::before {
+  content: counter(oo);
+  position: absolute;
+  left: 0;
+  top: 12px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--mc-aqua);
+  border: 1px solid var(--mc-line-2);
+  color: var(--forest-mid);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.oo-call-out {
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px dashed var(--mc-line-2);
+}
+.oo-call-out li {
+  position: relative;
+  padding: 7px 0 7px 32px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.oo-call-out li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--mc-line-2);
+  background: var(--white) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5' fill='none' stroke='%231A6872' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 13px no-repeat;
+}
+
+/* ---------- How booking works ---------- */
+.oo-flow {
+  list-style: none;
+  counter-reset: flow;
+  max-width: 1080px;
+  margin: 48px auto 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+.oo-flow li {
+  counter-increment: flow;
+  position: relative;
+  background: var(--white);
+  border: 1px solid var(--mc-line);
+  padding: 64px 24px 26px;
+  transition: transform var(--ease-base), border-color var(--ease-base), box-shadow var(--ease-base);
+}
+.oo-flow li:hover {
+  transform: translateY(-4px);
+  border-color: var(--teal);
+  box-shadow: var(--mc-shadow);
+}
+.oo-flow li::before {
+  content: "0" counter(flow);
+  position: absolute;
+  top: 22px;
+  left: 24px;
+  color: var(--teal);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.oo-flow b { display: block; color: var(--ink); font-size: 20px; font-weight: 700; line-height: 1.25; letter-spacing: -0.02em; }
+.oo-flow span { display: block; margin-top: 8px; font-size: 16px; line-height: 1.55; }
+
+/* ---------- Thank-you ---------- */
+.oo-ty-ref { margin-top: 10px; font-size: 13px; opacity: 0.7; word-break: break-all; }
+
+/* ---------- Tablet and phone ---------- */
+@media (max-width: 900px) {
+  .oo-calls { grid-template-columns: 1fr; }
+  .oo-flow { grid-template-columns: 1fr; }
+  .oo-flow li { padding: 22px 20px 22px 70px; }
+  .oo-flow li::before { top: 24px; left: 22px; }
+}
+@media (max-width: 720px) {
+  .oo-calls, .oo-flow { margin-top: 32px; }
+  .oo-call-steps li { padding-left: 42px; font-size: 15px; }
+  .oo-call-body { font-size: 16px; }
+}
