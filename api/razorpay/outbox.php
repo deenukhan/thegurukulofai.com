@@ -161,7 +161,8 @@ function tg_outbox_run(array $config, int $now): array
     // 4. Cancel reminders that should no longer go, and drop those whose time passed.
     $cancel = $pdo->prepare("UPDATE outbox o JOIN bookings b ON b.id = o.booking_id
         SET o.status = 'cancelled', o.last_error = 'Buyer stopped reminders, or the booking is no longer paid'
-        WHERE o.status = 'queued' AND o.template <> 'nudge' AND (b.reminders_off_at IS NOT NULL OR b.status <> 'paid')");
+        WHERE o.status = 'queued' AND o.template <> 'nudge'
+          AND (b.status <> 'paid' OR (b.reminders_off_at IS NOT NULL AND o.template <> 'recording'))");
     $cancel->execute();
     $sum['cancelled'] = $cancel->rowCount();
     if (!tg_nudge_on($config)) {
@@ -702,7 +703,7 @@ function tg_outbox_alert(PDO $pdo, array $config, int $now): int
         return [
             'channel'       => $r['channel'],
             'label'         => $r['channel'] === 'whatsapp' ? 'WhatsApp ' . lcfirst($waLabels[$r['template']] ?? $r['template'])
-                : ($r['template'] === 'digest' ? 'Daily summary' : (TG_REMINDERS[$r['template']]['label'] ?? $r['template'])),
+                : tg_email_label((string) $r['template']),
             'name'          => $r['name'] ?? 'Deenu',
             'email'         => $r['channel'] === 'whatsapp' ? tg_wa_pretty($r['to_addr']) : $r['to_addr'],
             'session_label' => $r['session_at'] ? (new DateTimeImmutable($r['session_at']))->format('D j M, g A') : 'today',

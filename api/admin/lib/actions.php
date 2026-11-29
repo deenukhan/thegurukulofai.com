@@ -186,6 +186,9 @@ function admin_handle_post(PDO $pdo, array $config): void
         case 'recording_delete':
             admin_recording_action($pdo, $config, $action);
             break;
+        case 'recording_send':
+            admin_recording_send($pdo, $config, (string) ($_POST['session_at'] ?? ''));
+            break;
 
         // ---------- WhatsApp ----------
         case 'wa_submit':

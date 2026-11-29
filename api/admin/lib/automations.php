@@ -87,8 +87,8 @@ function admin_rule_builtin(PDO $pdo, array $config, int $now): string
     $state = $live ? ui_pill('On', 'good') : ui_pill(tg_wa_paused($config) ? 'Paused' : 'Off', 'neutral');
     $table = [];
     foreach (tg_wa_templates($config) as $key => $t) {
-        if ($key === 'reopen') {
-            continue; // sent by hand from the inbox, not automatic
+        if ($key === 'reopen' || $key === 'recording') {
+            continue; // sent by hand (from the inbox, or a class page's Send recording), not automatic
         }
         $s = $stats[$key] ?? ['sent' => 0, 'seen' => 0];
         if ($key === 'nudge') {

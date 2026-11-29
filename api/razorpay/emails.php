@@ -37,6 +37,26 @@ function tg_stop_url(array $config, string $token): string
     return tg_site($config) . '/join/stop/?t=' . $token;
 }
 
+/**
+ * A buyer's personal recording link: /recording/?t=<token>. It opens the recording saved
+ * for their class on the dashboard's Recordings page, so the link in a message never
+ * changes even when the recording does.
+ */
+function tg_recording_url(array $config, string $token): string
+{
+    return tg_site($config) . '/recording/?t=' . $token;
+}
+
+/** An outbox email's name for people: "Day-before reminder", "Recording email", "Daily summary". */
+function tg_email_label(string $template): string
+{
+    return match ($template) {
+        'digest'    => 'Daily summary',
+        'recording' => 'Recording email',
+        default     => TG_REMINDERS[$template]['label'] ?? $template,
+    };
+}
+
 /** The Zoom link from the private config, or null until a real one is pasted in. */
 function tg_zoom_url(array $config): ?string
 {
@@ -131,6 +151,20 @@ function tg_reminder_email(array $config, string $template, array $b): array
                 $join, '',
             ];
             break;
+        case 'recording':
+            // Sent only when Deenu presses "Send recording" on the class page. It is what
+            // they paid for, not a reminder, so it has no "stop reminders" link.
+            $day = (new DateTimeImmutable('@' . $when['unix']))->setTimezone(new DateTimeZone('Asia/Kolkata'))->format('l, j F');
+            return [
+                'subject' => 'Your masterclass recording is ready',
+                'body'    => implode("\r\n", array_merge([
+                    $hi, '',
+                    'The recording of your ' . $event . ' from ' . $day . ' is ready.', '',
+                    'Watch it here:', tg_recording_url($config, $b['join_token']), '',
+                    'This link is just for you. Please keep it to yourself.', '',
+                ], tg_signoff($config))),
+                'headers' => [],
+            ];
         default:
             throw new InvalidArgumentException('Unknown reminder: ' . $template);
     }

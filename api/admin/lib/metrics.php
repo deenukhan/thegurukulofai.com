@@ -151,7 +151,7 @@ function m_message_label(array $config, array $o): string
             : ($o['template'] === 'text' ? 'Keyword reply' : (tg_wa_templates($config)[$o['template']]['label'] ?? $o['template']));
         return h($label) . ' ' . ui_pill('WhatsApp', 'good');
     }
-    $label = $o['template'] === 'digest' ? 'Daily summary' : (TG_REMINDERS[$o['template']]['label'] ?? $o['template']);
+    $label = tg_email_label((string) $o['template']);
     return h($label) . ' ' . ui_pill('Email', 'neutral');
 }
 

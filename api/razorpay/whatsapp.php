@@ -127,6 +127,18 @@ function tg_wa_templates(array $config): array
             'example' => ['Priya', $event],
             'buttons' => [$join],
         ],
+        // The class recording, sent only when Deenu presses "Send recording" on a class page
+        // (30 Nov 2026). The button opens /recording/?t=<token>, which finds the recording
+        // saved for their class, so the approved wording never has to change.
+        'recording' => [
+            'name'     => 'mc_recording_ready',
+            'label'    => 'Recording ready',
+            'when'     => 'When you press Send recording on a class page',
+            'category' => 'UTILITY',
+            'body'     => "Hi {{1}}, the recording of your {{2}} from {{3}} is ready. Tap the button below to watch it.",
+            'example'  => ['Priya', $event, 'Sunday, 29 November'],
+            'buttons'  => [['text' => 'Watch the recording', 'url' => $site . '/recording/?t={{1}}', 'example' => $site . '/recording/?t=0a1b2c3d4e5f6a7b8c9d0e1f']],
+        ],
         // The one template the inbox can always offer once someone's 24-hour window has
         // closed (Phase 1 of the WhatsApp dashboard, 23 Nov 2026). Only their first name.
         'reopen' => [
@@ -387,6 +399,9 @@ function tg_wa_values(array $config, string $template, array $row): array
             return ['body' => [$first, $event, $when['time'] . ' IST', $early], 'buttons' => []];
         case 'live':
             return ['body' => [$first, $event], 'buttons' => [$token]];
+        case 'recording':
+            $day = (new DateTimeImmutable('@' . $when['unix']))->setTimezone(new DateTimeZone('Asia/Kolkata'))->format('l, j F');
+            return ['body' => [$first, $event, $day], 'buttons' => [$token]];
         case 'nudge':
             // The worker puts the real coupon in the row (tg_nudge_coupon); previews use a sample.
             $code = (string) ($row['coupon_code'] ?? tg_nudge_code_base((string) ($row['name'] ?? '')));

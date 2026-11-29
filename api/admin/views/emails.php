@@ -105,6 +105,7 @@ return static function (array $d): array {
         'remind3'  => ['3-hour reminder', 'Buyer', '3 hours before', static fn() => tg_reminder_email($config, 'remind3', $booking)],
         'remind15' => ['15-minute reminder', 'Buyer', '15 minutes before', static fn() => tg_reminder_email($config, 'remind15', $booking)],
         'live'     => ['"We\'re live" email', 'Buyer', 'When the session starts', static fn() => tg_reminder_email($config, 'live', $booking)],
+        'recording' => ['Recording email', 'Add-on buyer', 'When you press Send recording on a class page', static fn() => tg_reminder_email($config, 'recording', $booking)],
         'sale'     => ['New seat note', 'You', 'After each sale', static fn() => rp_sale_note($sample, 'SMTP', 1)],
         'delay'    => ['Confirmation delayed', 'You', 'When a buyer email fails', static fn() => rp_delay_note($sample, 'SMTP: mail server did not answer')],
         'digest'   => ['Daily summary', 'You', 'Every day at 9 AM', static fn() => tg_digest_email($config, tg_digest_data($pdo, $config, $d['now']))],

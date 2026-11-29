@@ -121,6 +121,9 @@ code { font: 12px var(--mono); color: var(--slate); }
 .btn-primary:hover { background: var(--teal-light); box-shadow: 0 0 0 4px rgba(62, 207, 207, 0.25); }
 .card-head .btn { padding: 6px 10px; border-color: transparent; color: var(--teal-ink); }
 .card-head .btn:hover { border-color: var(--line); box-shadow: none; background: var(--hover); }
+.card-head .btn-primary { border-color: var(--teal); color: var(--ink); }
+.card-head .btn-primary:hover { background: var(--teal-light); border-color: var(--teal-light); }
+.card-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip {

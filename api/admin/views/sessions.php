@@ -1,5 +1,7 @@
 <?php
 /** Sessions: every Sunday class, and inside one, its buyers, reminders and join clicks. */
+require_once dirname(__DIR__) . '/lib/recordings.php';
+
 return static function (array $d): array {
     $pdo = $d['pdo'];
     $next = m_next_session($d);
@@ -85,18 +87,54 @@ return static function (array $d): array {
                 (int) $b['join_clicks'] > 0 ? ui_pill('Opened', 'good') . '<small class="sub">' . h(when($b['first_join_at'], 'g:i A')) . '</small>' : '<span class="muted">Not yet</span>',
             ];
         }
+        // ---------- Send the recording (Deenu presses it when the recording is saved) ----------
+        $recording = admin_recording_for($pdo, substr($at, 0, 10));
+        $confirm = '';
+        if ($past && $toSend > 0 && $recording !== null && ($_GET['ask'] ?? '') === 'recording') {
+            $waiting = admin_recording_waiting($pdo, $d['config'], $at);
+            $waReady = admin_recording_wa_ready($d['config']);
+            $sample = $waiting[0] ?? null;
+            $preview = '';
+            if ($sample !== null) {
+                $shown = tg_wa_render($d['config'], 'recording', tg_wa_values($d['config'], 'recording', $sample));
+                $preview = '<div class="grid">' . ui_card('WhatsApp', ui_wa_bubble($shown), ['size' => 'half'])
+                    . ui_card('Email', ui_mail(tg_reminder_email($d['config'], 'recording', $sample) + ['to' => $sample['email']]), ['size' => 'half']) . '</div>';
+            }
+            $waLine = match ($waReady) {
+                true  => 'Email, and WhatsApp too for everyone who agreed to WhatsApp updates.',
+                false => 'Email only: the WhatsApp template mc_recording_ready is not approved by Meta yet, or WhatsApp is off or paused. Submit it under Messages, WhatsApp.',
+                null  => 'Email only: Meta did not answer just now, so WhatsApp can\'t be checked. Try again in a minute for WhatsApp too.',
+            };
+            $confirm = ui_confirm('Send the recording to ' . $toSend . ' add-on buyer' . ($toSend === 1 ? '' : 's') . '?',
+                ui_facts([
+                    ['Recording', '<a class="row-link" href="' . h($recording['url']) . '" target="_blank" rel="noopener noreferrer">Open it</a>'
+                        . ($recording['passcode'] !== '' ? ' · passcode shown to them' : '')],
+                    ['They get', h($waLine)],
+                    ['Their link', 'Each gets a personal link (/recording/?t=…) that opens this class\'s recording. Change the recording later and the same links follow it.'],
+                ]) . $preview,
+                ui_post('recording_send', ['session_at' => $at, '#' => 'buyers'], ui_code_input(), 'Send to ' . $toSend, 'primary', 'inline'),
+                admin_url(['view' => 'sessions', 'at' => $at]) . '#buyers');
+        }
+        $recordingAction = '';
+        if ($past && $toSend > 0) {
+            $recordingAction = $recording !== null
+                ? ui_button('Send recording to ' . $toSend, admin_url(['view' => 'sessions', 'at' => $at, 'ask' => 'recording']) . '#confirm', 'primary', 'send')
+                : ui_button('Save the recording first', admin_url(['view' => 'recordings']), 'quiet');
+        }
+
         $buyerCard = ui_card('Buyers', ui_table(
             [['Buyer', ''], ['WhatsApp', 'nowrap'], ['Bought', ''], ['Reminders: day · 3 h · 15 min · live', 'nowrap'], ['Join link', '']],
             $list, ['empty' => 'No seats sold for this session yet.']
         ), ['wide' => true, 'id' => 'buyers', 'flush' => true, 'sub' => count($buyers) . ' paid',
-            'action' => $past && $toSend > 0 ? ui_post('addon_sent_session', ['session_at' => $at, '#' => 'buyers'], '', 'Mark all ' . $toSend . ' add-ons sent', 'quiet') : '']);
+            'action' => $past && $toSend > 0 ? '<div class="card-actions">' . $recordingAction
+                . ui_post('addon_sent_session', ['session_at' => $at, '#' => 'buyers'], '', 'Mark all ' . $toSend . ' add-ons sent', 'quiet') . '</div>' : '']);
 
         $title = (new DateTimeImmutable($at, ist()))->format('l, j F Y');
         return [
             'title'   => $title,
             'intro'   => '3 PM to 6 PM IST, live on Zoom.' . ($at === $next['at'] ? ' This is the next session.' : ''),
             'back'    => ['All sessions', admin_url(['view' => 'sessions'])],
-            'body'    => $body . ui_grid($buyerCard, $reminderCard),
+            'body'    => $body . ui_grid(...array_filter([$confirm, $buyerCard, $reminderCard])),
             'actions' => ui_button('Download buyers', admin_url(['view' => 'sessions', 'at' => $at, 'export' => 'csv']), 'quiet', 'download'),
         ];
     }

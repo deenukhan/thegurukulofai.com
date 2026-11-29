@@ -330,6 +330,20 @@ table in phpMyAdmin and sign in again to set it up afresh. Health shows an info 
   Prices, the schedule, email wording and secrets are deliberately not editable: change them in code.
 - **Add-on delivered:** marks a buyer's recording + Vault as sent (`bookings.addon_sent_at`), one
   at a time or a whole past session. Unsent ones from past sessions show as a health warning.
+- **Send recording** (30 Nov 2026, Deenu presses it by hand because the recording's timing varies):
+  once a class's recording is saved on the Recordings page, its class page offers "Send recording to N".
+  It asks to confirm (showing both messages), then queues for each waiting add-on buyer one email
+  (`template` `recording`) and, if they agreed to WhatsApp, never said STOP, and Meta has approved
+  `mc_recording_ready`, one WhatsApp message. They are outbox rows due now (dedupe `email:recording:b<id>`,
+  `wa:recording:b<id>`, 2-day expiry), so the 5-minute worker sends them with its retries and a second
+  press sends nothing new. Each booking is marked add-on sent. A "stop reminders" click doesn't cancel it.
+  Code: `admin_recording_send` in `api/admin/lib/recordings.php`; template `recording` in `tg_wa_templates`.
+- **The recording link** `/recording/?t=<join token>` (`recording/index.php`): paid bookings with the add-on
+  only (403 for a ticket-only seat, 404 for a bad token). It opens the newest recording saved for their
+  class day: straight there without a passcode, or a page with the passcode and a button. Before one is
+  saved it says "not ready yet". Messages never carry the real link, so a recording can be replaced and
+  the same links follow it. Razorpay Payment Page recording buyers still need adding to their booking by hand
+  (see "Off-site recording sales" in memory) before the button includes them.
 - **Resend confirmation:** rebuilds the buyer's email exactly as the webhook does and sends it; it
   then counts as sent, so a late Razorpay retry won't send a second copy. Asks to confirm first.
 - **Coupons page:** make one coupon with a typed code, or 2 to 200 random codes at once (a batch, such as
@@ -403,6 +417,9 @@ emptying `test_numbers`.
   Meta did exactly that to `mc_class_live` (23 Nov 2026), so "We're live" is now `mc_class_started`.
   Template buttons can't link to WhatsApp (`chat.whatsapp.com` was refused as "Invalid parameter"), so the
   seat confirmation's community button goes to `/join/community/?t=<token>`, which forwards to the invite link.
+- **Recording ready (`mc_recording_ready`, utility):** "Hi {{1}}, the recording of your {{2}} from {{3}} is ready.
+  Tap the button below to watch it." with a "Watch the recording" button to `/recording/?t={{1}}`. Sent only from
+  a class page's Send recording button (see the dashboard section). Submit it to Meta once from Messages > WhatsApp.
 - **Join button only in the last two WhatsApp messages** (15-minute and "We're live"), Deenu's call on 23 Nov 2026.
   The confirmation, day-before (`mc_reminder_day_before`) and 3-hour (`mc_reminder_3_hours`) messages say the
   joining link comes at 2:45 PM instead. The emails still carry the join link as before.
