@@ -523,6 +523,25 @@ form.make .btn { align-self: flex-start; }
 .chat-meta { margin: 3px 0 0; color: #667781; font-size: 11.5px; text-align: right; }
 .chat-tick-read { color: #027EB5; font-weight: 600; }
 .chat-tick-bad { color: var(--bad); font-weight: 600; }
+.chat-link { color: #027EB5; text-decoration: underline; word-break: break-all; }
+.chat-media { display: block; margin: 0 0 5px; }
+.chat-media img { display: block; max-width: 100%; max-height: 320px; border-radius: 6px; background: #F0F2F5; color: #667781; font-size: 12.5px; }
+.chat-media img.chat-sticker { max-width: 140px; background: none; }
+.chat-video { width: 100%; max-width: 320px; max-height: 320px; border-radius: 6px; background: #000; }
+.chat-audio { display: block; width: 260px; max-width: 100%; height: 40px; margin: 2px 0 4px; }
+.chat-open { display: inline-flex; align-items: center; gap: 5px; margin: 0 0 4px; color: #027EB5; font-size: 12.5px; font-weight: 500; }
+.chat-open .icon { width: 14px; height: 14px; }
+.chat-file { display: flex; align-items: center; gap: 10px; margin: 0 0 5px; padding: 9px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.05); color: #111B21; text-decoration: none; }
+.chat-file .icon { flex: none; width: 18px; height: 18px; color: #027EB5; }
+.chat-file span { display: flex; flex-direction: column; min-width: 0; }
+.chat-file strong { font-size: 13.5px; font-weight: 600; word-break: break-word; }
+.chat-file small { color: #667781; font-size: 12px; word-break: break-word; }
+.chat-note { display: block; margin: 0 0 4px; color: #667781; font-size: 11.5px; }
+.chat-buttons { display: flex; flex-direction: column; gap: 1px; margin: 6px -10px -5px; border-top: 1px solid rgba(0, 0, 0, 0.08); }
+.chat-button { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 10px; color: #027EB5; font-size: 14px; font-weight: 500; text-decoration: none; }
+.chat-button + .chat-button { border-top: 1px solid rgba(0, 0, 0, 0.08); }
+.chat-button .icon { width: 14px; height: 14px; }
+a.chat-button:hover { background: rgba(0, 0, 0, 0.04); }
 .quick-list { margin: 0; padding: 0; list-style: none; }
 .quick { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line-soft); }
 .quick > div:first-child { min-width: 0; }

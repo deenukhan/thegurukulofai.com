@@ -330,7 +330,8 @@ function admin_wa_test(PDO $pdo, array $config, string $template, string $to): v
             $result['ok'] ? $at : null, $result['id'], $at]);
     $outboxId = (int) $pdo->lastInsertId();
     $t = tg_wa_templates($config)[$template];
-    tg_wa_log_out($pdo, $to, ['kind' => 'template', 'body' => tg_wa_render($config, $template, tg_wa_values($config, $template, $sample))['body'],
+    $shown = tg_wa_render($config, $template, tg_wa_values($config, $template, $sample));
+    tg_wa_log_out($pdo, $to, ['kind' => 'template', 'body' => $shown['body'], 'buttons' => $shown['buttons'],
         'template' => $t['name'], 'category' => $t['category'] ?? 'UTILITY', 'sent_by' => 'test', 'wa_id' => $result['id'],
         'outbox_id' => $outboxId, 'status' => $result['ok'] ? 'sent' : 'failed', 'error' => $result['ok'] ? null : $result['error']], rp_now($config));
     tg_audit($config, 'admin', 'whatsapp_test', $template . ' to ' . tg_wa_pretty($to) . ': ' . ($result['ok'] ? 'sent' : $result['error']));

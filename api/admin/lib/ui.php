@@ -365,6 +365,89 @@ function ui_confirm(string $title, string $html, string $form, string $cancelHre
 }
 
 /**
+ * Text with its web links made clickable (http and https only). Everything is escaped;
+ * links open in a new tab and tell the site nothing about the dashboard.
+ */
+function ui_linkify(string $text): string
+{
+    $html = '';
+    $parts = preg_split('~(https?://[^\s<>"\']+)~iu', $text, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$text];
+    foreach ($parts as $i => $part) {
+        if ($i % 2 === 0) {
+            $html .= h($part);
+            continue;
+        }
+        // A full stop or bracket right after a link is usually the sentence, not the link.
+        $tail = '';
+        while ($part !== '' && strpbrk(substr($part, -1), '.,;:!?)]}*_') !== false) {
+            $tail = substr($part, -1) . $tail;
+            $part = substr($part, 0, -1);
+        }
+        $html .= '<a class="chat-link" href="' . h($part) . '" target="_blank" rel="noopener noreferrer nofollow">' . h($part) . '</a>' . h($tail);
+    }
+    return $html;
+}
+
+/** A message's photo, video, voice note, document, sticker or location, or ''. */
+function ui_chat_extra(array $extra, int $messageId): string
+{
+    if (is_array($extra['location'] ?? null)) {
+        $l = $extra['location'];
+        $map = 'https://www.google.com/maps?q=' . rawurlencode($l['lat'] . ',' . $l['lng']);
+        $what = trim(($l['name'] ?? '') . (isset($l['name'], $l['address']) ? ', ' : '') . ($l['address'] ?? ''));
+        return '<a class="chat-file" href="' . h($map) . '" target="_blank" rel="noopener noreferrer">' . icon('arrow')
+            . '<span><strong>Location</strong><small>' . h($what !== '' ? $what : $l['lat'] . ', ' . $l['lng']) . ' · open in Google Maps</small></span></a>';
+    }
+    $media = is_array($extra['media'] ?? null) ? $extra['media'] : null;
+    if ($media === null) {
+        return '';
+    }
+    $url = admin_url(['view' => 'inbox', 'media' => $messageId]);
+    $type = (string) ($media['type'] ?? '');
+    $mime = (string) ($media['mime'] ?? '');
+    $gone = '<small class="chat-note">Files stay at Meta for a limited time. If it doesn\'t open, Meta no longer has it.</small>';
+    if (($type === 'image' || $type === 'sticker') && str_starts_with($mime, 'image/')) {
+        return '<a class="chat-media" href="' . h($url) . '" target="_blank" title="Open full size"><img src="' . h($url) . '" loading="lazy" alt="'
+            . ($type === 'sticker' ? 'Sticker' : 'Photo') . ' they sent (Meta no longer has it if it does not load)"'
+            . ($type === 'sticker' ? ' class="chat-sticker"' : '') . '></a>';
+    }
+    if ($type === 'video') {
+        return '<video class="chat-media chat-video" controls preload="none" src="' . h($url) . '"></video>'
+            . '<a class="chat-open" href="' . h($url) . '" target="_blank">' . icon('video') . 'Open the video</a>' . $gone;
+    }
+    if ($type === 'audio') {
+        return '<audio class="chat-audio" controls preload="none" src="' . h($url) . '"></audio>'
+            . '<a class="chat-open" href="' . h($url) . '" target="_blank">' . icon('download') . (!empty($media['voice']) ? 'Download the voice note' : 'Download the audio') . '</a>' . $gone;
+    }
+    $label = match ($type) { 'image' => 'Photo', 'sticker' => 'Sticker', 'document' => 'Document', default => 'File' };
+    return '<a class="chat-file" href="' . h($url) . '" target="_blank">' . icon('download') . '<span><strong>' . h((string) ($media['name'] ?? '') ?: $label)
+        . '</strong><small>' . h($label . ($mime !== '' ? ' · ' . $mime : '')) . '</small></span></a>' . $gone;
+}
+
+/**
+ * A sent template's buttons under the bubble, as WhatsApp shows them. $buttons as kept
+ * when sent (text and link); $names, for older messages, the template's button names only.
+ */
+function ui_chat_buttons($buttons, array $names): string
+{
+    $html = '';
+    if (is_array($buttons) && $buttons) {
+        foreach ($buttons as $b) {
+            $text = h((string) ($b['text'] ?? ''));
+            $url = (string) ($b['url'] ?? '');
+            $html .= $url !== ''
+                ? '<a class="chat-button" href="' . h($url) . '" target="_blank" rel="noopener noreferrer" title="' . h($url) . '">' . icon('arrow') . $text . '</a>'
+                : '<span class="chat-button">' . $text . '</span>';
+        }
+    } else {
+        foreach ($names as $name) {
+            $html .= '<span class="chat-button" title="Sent before links were kept, so the link is not shown">' . icon('arrow') . h((string) $name) . '</span>';
+        }
+    }
+    return $html !== '' ? '<div class="chat-buttons">' . $html . '</div>' : '';
+}
+
+/**
  * A WhatsApp conversation, oldest first, in a box that opens scrolled to the newest
  * message (no JavaScript). Each message: direction (in or out), kind, body, body_gone,
  * template, sent_by, status, error, created_at, delivered_at, read_at. Text is escaped here.
@@ -384,13 +467,23 @@ function ui_chat(array $messages, int $now): string
             $html .= '<p class="chat-day"><span>' . h(when($m['created_at'], 'D j M')) . '</span></p>';
         }
         $out = $m['direction'] === 'out';
+        $extra = json_decode((string) ($m['extra'] ?? ''), true);
+        $extra = is_array($extra) ? $extra : [];
+        $body = (string) ($m['body'] ?? '');
+        $shown = ui_chat_extra($extra, (int) $m['id']);
+        if ($shown !== '' && !$out) {
+            // The file or map is shown, so the label ("[a photo]") goes; a caption stays.
+            $body = trim((string) preg_replace('/^\[a (photo|video|voice note|document|sticker|location)\]\s*/u', '', $body));
+        }
         if ((int) $m['body_gone'] === 1) {
             $text = '<p class="chat-text chat-gone">Text removed after 30 days</p>';
-        } elseif ($m['body'] === null || $m['body'] === '') {
-            $text = '<p class="chat-text chat-gone">No text kept</p>';
+        } elseif ($body === '') {
+            $text = $shown !== '' ? '' : '<p class="chat-text chat-gone">No text kept</p>';
         } else {
-            $text = '<p class="chat-text">' . h($m['body']) . '</p>';
+            $text = '<p class="chat-text">' . ui_linkify($body) . '</p>';
         }
+        $text = $shown . $text;
+        $buttons = ui_chat_buttons($extra['buttons'] ?? null, $m['button_names'] ?? []);
         $label = [];
         if ($out) {
             $label[] = $by[$m['sent_by']] ?? ucfirst((string) $m['sent_by']);
@@ -412,7 +505,7 @@ function ui_chat(array $messages, int $now): string
         $error = $out && $m['status'] === 'failed' && !empty($m['error']) ? '<p class="chat-error">' . h($m['error']) . '</p>' : '';
         $html .= '<div class="chat-msg ' . ($out ? 'chat-out' : 'chat-in') . ($m['status'] === 'failed' ? ' chat-failed' : '') . '">'
             . ($label ? '<p class="chat-by">' . h(implode(' · ', $label)) . '</p>' : '')
-            . $text . $error . '<p class="chat-meta">' . $meta . '</p></div>';
+            . $text . $error . '<p class="chat-meta">' . $meta . '</p>' . $buttons . '</div>';
     }
     return '<div class="chat-scroll" tabindex="0" aria-label="Conversation"><div class="chat">' . $html . '</div></div>';
 }

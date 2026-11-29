@@ -212,6 +212,12 @@ function tg_outbox_run(array $config, int $now): array
     // The inbox keeps message text for 30 days only. Done before the sends, so a run
     // that runs out of time (or is stopped by the host) never skips it.
     tg_wa_retention($pdo, $now);
+    // Files opened in the inbox wait 15 minutes at most (admin_inbox_media), then go.
+    foreach (glob(dirname((string) $config['sent_dir']) . '/wa-media-cache/*.bin*') ?: [] as $old) {
+        if (filemtime($old) < time() - 900) {
+            @unlink($old);
+        }
+    }
 
     // 5. Send what is due: booking messages first. A limited number per run keeps the
     // mailbox under its sending limits. Broadcast rows (source set) go after, in 5b.
@@ -354,9 +360,12 @@ function tg_outbox_log_wa(PDO $pdo, array $config, array $row, ?array $values, b
 {
     $t = tg_wa_templates($config)[$row['template']] ?? null;
     $text = null;
+    $buttons = [];
     if ($t !== null && $values !== null) {
         try {
-            $text = tg_wa_render($config, $row['template'], $values)['body'];
+            $shown = tg_wa_render($config, $row['template'], $values);
+            $text = $shown['body'];
+            $buttons = $shown['buttons'];
         } catch (Throwable $e) {
             $text = null;
         }
@@ -364,6 +373,7 @@ function tg_outbox_log_wa(PDO $pdo, array $config, array $row, ?array $values, b
     tg_wa_log_out($pdo, (string) $row['to_addr'], [
         'kind'      => 'template',
         'body'      => $text,
+        'buttons'   => $buttons,
         'template'  => $t['name'] ?? (string) $row['template'],
         'category'  => $t['category'] ?? 'UTILITY',
         'sent_by'   => 'system',
@@ -587,9 +597,11 @@ function tg_outbox_bulk(PDO $pdo, array $config, int $now, array &$sum, array &$
             }
         }
         if ($sent['ok'] || $final) {
+            $shown = tg_wat_render($t, $values);
             tg_wa_log_out($pdo, $to, [
                 'kind'      => 'template',
-                'body'      => tg_wat_text(tg_wat_render($t, $values)),
+                'body'      => tg_wat_text($shown),
+                'buttons'   => $shown['buttons'],
                 'template'  => $t['name'],
                 'category'  => $category,
                 'sent_by'   => $source === 'automation' ? 'auto' : 'broadcast',

@@ -371,10 +371,11 @@ several buttons, `ui_tick` row boxes, `ui_pager`), so every page looks the same.
   `api/razorpay/track.php`, live domain only. Only day totals are kept (`events` table).
 - **Fees and refunds:** the webhook saves Razorpay's fee; the nightly reconcile fills any missing fee
   and refreshes refunds (`fee_paise`, `tax_paise`, `refunded_paise` on `bookings`).
-- Schema version 11 (5 added `coupons` and `bookings.coupon_id`; 6 added WhatsApp message ids, delivered/read times and `wa_inbound`;
+- Schema version 13 (5 added `coupons` and `bookings.coupon_id`; 6 added WhatsApp message ids, delivered/read times and `wa_inbound`;
   7 added the inbox: `wa_contacts`, `wa_messages`, `wa_tags`, `wa_quick_replies`; 8 added `wa_templates`; 9 added
   `wa_broadcasts`, `outbox.params`/`source`/`source_id` and `wa_contacts.marketing_off_at`; 10 added `wa_rules` with the two
-  ready-made rules; 11 added the cleanup indexes `wa_messages (body_gone, created_at)` and `outbox params(1)`). `api/admin/lib` and `api/admin/views` return 404 from the web (`.htaccess`).
+  ready-made rules; 11 added the cleanup indexes `wa_messages (body_gone, created_at)` and `outbox params(1)`; 12 added
+  `visit_sources`; 13 added `wa_messages.extra`, the media, location or buttons a message carried). `api/admin/lib` and `api/admin/views` return 404 from the web (`.htaccess`).
 
 ## Masterclass WhatsApp (`api/razorpay/whatsapp.php`, `api/whatsapp/webhook.php`)
 
@@ -434,10 +435,18 @@ emptying `test_numbers`.
   The email says "does not go out" only for rejected, paused or disabled; for quality and category news, "It still sends for now".
 - **Message text is kept for 30 days, then deleted** (Deenu's decision, 23 Nov 2026). `wa_messages` holds every
   message in and out with its text; the worker's `tg_wa_retention` (`api/razorpay/wa_store.php`) empties `body` after
-  30 days and keeps the row, so counts, ticks and spend estimates don't change. `body_gone` is 1 (text removed) or 2
+  30 days (and `extra` with it) and keeps the row, so counts, ticks and spend estimates don't change. `body_gone` is 1 (text removed) or 2
   (there was no text), so each old row is visited once; it runs before the sends in every worker run. Nightly, reconcile clears the profile
   name of WhatsApp-only conversations quiet for 90 days. Nothing WhatsApp is deleted by age. The privacy policy says so.
   Audit and error-log lines name the number and a length, never the words of a message.
+- **Media, buttons and links in the inbox** (29 Nov 2026): an incoming photo, video, voice note, document or sticker
+  keeps only Meta's media id (and type, file name) in `wa_messages.extra` (`tg_wa_extra_in`); a location keeps its
+  coordinates. The file stays at Meta: `?view=inbox&media=<message id>` (`admin_inbox_media`) fetches it when the chat
+  is opened, with the token sent only to Meta's own hosts, and serves it sandboxed with `nosniff`; only images, mp4/3gp,
+  common audio and PDF show inline, anything else downloads as bytes. A copy waits in the private `wa-media-cache`
+  folder for 15 minutes (for video seeking), then the worker deletes it. Sent templates keep their buttons (text and
+  link) in `extra`; older ones show the button names from the template, without links. Links in message text are
+  clickable (`ui_linkify`, http/https only). The dashboard's CSP allows `media-src 'self'` for the players.
 - **Inbox** (dashboard > WhatsApp > Inbox, `views/inbox.php`, `lib/inbox.php`): every conversation (`wa_contacts`,
   one row per number, linked to the newest contact with that number). Free replies only inside Meta's 24-hour window
   from their last message; after it closes, only the approved `reopen` template (`gurukul_follow_up`, utility) can
