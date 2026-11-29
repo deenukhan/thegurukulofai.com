@@ -7,6 +7,9 @@
 const OO = {
   price: 19788,
   apiPath: '/api/razorpay/',
+  // While set, every Book button goes straight to this Razorpay Payment Page (Black Sheep
+  // Media account, 30 Nov 2026) and the site's own pop-up checkout below stays off.
+  payUrl: 'https://rzp.io/rzp/1on1withdeenu',
 };
 
 (function () {
@@ -21,9 +24,14 @@ const OO = {
   $$('[data-oo="price"]').forEach((el) => { el.textContent = inr(OO.price); });
   $$('[data-oo="year"]').forEach((el) => { el.textContent = String(new Date().getFullYear()); });
 
-  /* ---------- Checkout pop-up + Razorpay ---------- */
+  /* ---------- Book buttons: the Razorpay Payment Page ---------- */
+  if (OO.payUrl) {
+    $$('a.mc-cta[href="#pricing"], .js-pay').forEach((a) => { a.href = OO.payUrl; });
+  }
+
+  /* ---------- Checkout pop-up + Razorpay (off while OO.payUrl is set) ---------- */
   const payBox = $('.mc-pay');
-  if (payBox && payBox.showModal) {
+  if (!OO.payUrl && payBox && payBox.showModal) {
     const form = $('.mc-pay-form', payBox);
     const msg = $('.mc-pay-msg', payBox);
     const submit = $('.js-pay-submit', payBox);

@@ -14,12 +14,12 @@ const CONFIG = {
 
   price: 1499,          // masterclass seat
   bumpPrice: 499,       // recording + The AI Editor’s Vault (tick box on the page)
-  oneToOnePrice: 14788,
+  oneToOnePrice: 19788,
 
   // Razorpay server files (api/razorpay/). These prices are only for display:
   // what the buyer actually pays is set in the private config on the server.
   apiPath: '/api/razorpay/',
-  oneToOneUrl: 'https://learn.thegurukulofai.com/web/checkout/6ae7f96ca307d6636a581fbe',
+  oneToOneUrl: 'https://rzp.io/rzp/1on1withdeenu', // Razorpay Payment Page, Black Sheep Media account (30 Nov 2026)
 
   // Proof videos. Paste a direct .mp4 link (e.g. Bunny CDN) to show the "See it before you book" section.
   // introVertical: true if the intro video is 9:16.
