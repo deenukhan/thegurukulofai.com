@@ -37,7 +37,7 @@ return static function (array $d): array {
         }
         return $list;
     };
-    $table = static function (array $list, string $empty, string $blankLabel = 'No tag (ads, typed address or a shared plain link)'): string {
+    $table = static function (array $list, string $empty, string $blankLabel = 'No tag (typed address, old DM links, plain shared links)'): string {
         $out = [];
         foreach ($list as $r) {
             $out[] = [
@@ -46,7 +46,8 @@ return static function (array $d): array {
                 h(num($r['popups'])),
                 h(num($r['forms'])),
                 h(num($r['paid'])),
-                h($r['views'] > 0 ? pct($r['paid'], $r['views']) : '—'),
+                // Visits started on 29 Nov 2026, so a range with older sales can show more sales than visits.
+                h($r['views'] > 0 && $r['paid'] <= $r['views'] ? pct($r['paid'], $r['views']) : '—'),
                 h(money($r['gross'])),
             ];
         }
@@ -57,10 +58,14 @@ return static function (array $d): array {
     $campaigns = $by("COALESCE(utm_campaign, '')");
     $ads = $by("COALESCE(utm_content, '')");
     // Two groups only: links tagged organic, and everything else (the ads keep a plain link).
-    $split = $by("CASE WHEN utm_medium = 'organic' THEN 'Organic (tagged links)' ELSE '' END");
+    // Meta's ad links carry the campaign ID (all digits) as utm_campaign; organic links carry utm_medium=organic.
+    $isAd = "COALESCE(utm_campaign, '') REGEXP '^[0-9]{6,}$'";
+    $split = $by("CASE WHEN {$isAd} THEN 'Ads (Meta campaign tag)' WHEN utm_medium = 'organic' THEN 'Organic (your tagged links)'
+        WHEN COALESCE(utm_source, '') = '' AND COALESCE(utm_medium, '') = '' AND COALESCE(utm_campaign, '') = '' AND COALESCE(utm_content, '') = '' THEN ''
+        ELSE 'Other tags (such as link_in_bio)' END");
     [$condP, $argsP] = in_range($d['range'], 'paid_at');
     $fromAds = row($pdo, "SELECT COUNT(*) AS seats, COALESCE(SUM(amount_paise), 0) AS gross FROM bookings
-        WHERE product = ? AND status = 'paid' AND COALESCE(utm_medium, '') <> 'organic' AND {$condP}", array_merge([$d['product']], $argsP));
+        WHERE product = ? AND status = 'paid' AND {$isAd} AND {$condP}", array_merge([$d['product']], $argsP));
 
     // ---- Spend from Meta, when connected ----
     $spend = null;
@@ -92,7 +97,7 @@ return static function (array $d): array {
     $seats = (int) $fromAds['seats'];
     $body = ui_kpis([
         ['label' => 'Ad spend', 'value' => $spend === null ? '<span class="muted">—</span>' : h(money($spend)), 'note' => $spend === null ? 'Not connected yet' : $d['range']['label']],
-        ['label' => 'Seats from ads', 'value' => h(num($seats)), 'note' => pct($seats, $s['seats']) . ' of all seats (no organic tag)'],
+        ['label' => 'Seats from ads', 'value' => h(num($seats)), 'note' => pct($seats, $s['seats']) . ' of all seats (Meta campaign tag)'],
         ['label' => 'Cost per seat', 'value' => $spend !== null && $seats > 0 ? h(money(intdiv($spend, $seats))) : '<span class="muted">—</span>', 'note' => 'Spend ÷ seats from ads'],
         ['label' => 'Return on ad spend', 'value' => $spend ? h(number_format((int) $fromAds['gross'] / $spend, 2) . '×') : '<span class="muted">—</span>', 'note' => 'Revenue from ads ÷ spend'],
     ]);
@@ -111,10 +116,10 @@ return static function (array $d): array {
     ], (float) max(count($paid), 1));
     $capiCard = ui_card('Purchases reported to Meta', $capi, ['size' => 'third', 'sub' => 'From the server, so ad blockers can\'t hide them']);
 
-    $splitCard = ui_card('Ads vs organic', $table($split, 'No visits or bookings in this period.', 'Ads (and anything with no tag)'),
-        ['wide' => true, 'flush' => true, 'sub' => 'Organic links carry utm_medium=organic. Visits are counted from 29 Nov 2026.']);
+    $splitCard = ui_card('Ads vs organic', $table($split, 'No visits or bookings in this period.', 'No tag (old DM links, typed address, plain shared links)'),
+        ['wide' => true, 'flush' => true, 'sub' => 'Ads are links with Meta\'s campaign ID; organic links carry utm_medium=organic. Visits are counted from 29 Nov 2026.']);
     $campaignCard = ui_card('By campaign', $table($campaigns, 'No visits or bookings in this period.'), ['size' => 'two-thirds', 'flush' => true, 'sub' => 'From the utm_campaign tag, such as bio or reel_dm']);
-    $adCard = ui_card('By reel or ad', $table($ads, 'No visits or bookings in this period.', 'No reel tag (ads, bio and other links)'), ['wide' => true, 'flush' => true, 'sub' => 'From the utm_content tag, one row per reel']);
+    $adCard = ui_card('By reel or ad', $table($ads, 'No visits or bookings in this period.', 'No reel tag (bio and other links)'), ['wide' => true, 'flush' => true, 'sub' => 'From the utm_content tag, one row per reel']);
 
     return ['body' => $body . ui_grid($splitCard, $spendCard, $campaignCard, $capiCard, $adCard)];
 };
