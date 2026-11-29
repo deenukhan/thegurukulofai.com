@@ -220,9 +220,32 @@ function admin_inbox_window_pill(?string $lastIn, int $now, bool $saidStop = fal
 }
 
 /** The last 200 messages of a conversation, oldest first. */
-function admin_inbox_messages(PDO $pdo, int $id): array
+function admin_inbox_messages(PDO $pdo, array $config, int $id): array
 {
-    return array_reverse(rows($pdo, 'SELECT * FROM wa_messages WHERE wa_contact_id = ? ORDER BY id DESC LIMIT 200', [$id]));
+    $messages = array_reverse(rows($pdo, 'SELECT * FROM wa_messages WHERE wa_contact_id = ? ORDER BY id DESC LIMIT 200', [$id]));
+    // Templates sent before buttons were kept (29 Nov 2026): show the button names from
+    // the template itself. Their links held personal tokens and were not kept.
+    $names = null;
+    foreach ($messages as $i => $m) {
+        if ($m['kind'] !== 'template' || empty($m['template']) || !empty($m['extra'])) {
+            continue;
+        }
+        if ($names === null) {
+            $names = [];
+            foreach (tg_wa_templates($config) as $t) {
+                $names[$t['name']] = array_column($t['buttons'] ?? [], 'text');
+            }
+            try {
+                foreach (rows($pdo, 'SELECT name, buttons FROM wa_templates') as $t) {
+                    $names[$t['name']] ??= array_column(json_decode((string) $t['buttons'], true) ?: [], 'text');
+                }
+            } catch (Throwable $e) {
+                // no templates table yet
+            }
+        }
+        $messages[$i]['button_names'] = $names[$m['template']] ?? [];
+    }
+    return $messages;
 }
 
 /** The "Who this is" card: contact, bookings, consent, STOP, tags, done. */
@@ -453,7 +476,8 @@ function admin_inbox_action(PDO $pdo, array $config, string $action): void
                     $result['ok'] ? 'sent' : 'failed', $result['ok'] ? null : mb_substr((string) $result['error'], 0, 255),
                     $result['ok'] ? $at : null, $result['id'], $result['ok'] ? null : $at]);
             $outboxId = (int) $pdo->lastInsertId();
-            tg_wa_log_out($pdo, $phone, ['kind' => 'template', 'body' => tg_wa_render($config, $key, $values)['body'], 'template' => $t['name'],
+            $shown = tg_wa_render($config, $key, $values);
+            tg_wa_log_out($pdo, $phone, ['kind' => 'template', 'body' => $shown['body'], 'buttons' => $shown['buttons'], 'template' => $t['name'],
                 'category' => $t['category'] ?? 'UTILITY', 'sent_by' => 'admin', 'wa_id' => $result['id'], 'outbox_id' => $outboxId,
                 'status' => $result['ok'] ? 'sent' : 'failed', 'error' => $result['error']], $now);
             tg_audit($config, 'admin', 'whatsapp_template_one', $t['name'] . ' to ' . $who . ': ' . ($result['ok'] ? 'sent' : $result['error']));
@@ -576,10 +600,136 @@ function admin_inbox_send_custom(PDO $pdo, array $config, array $wc, array $t, i
             $result['ok'] ? 'sent' : 'failed', $result['ok'] ? null : mb_substr((string) $result['error'], 0, 255),
             $result['ok'] ? $at : null, $result['id'], $result['ok'] ? null : $at]);
     $outboxId = (int) $pdo->lastInsertId();
-    tg_wa_log_out($pdo, $phone, ['kind' => 'template', 'body' => tg_wat_text(tg_wat_render($fresh, $values)), 'template' => $fresh['name'],
+    $shown = tg_wat_render($fresh, $values);
+    tg_wa_log_out($pdo, $phone, ['kind' => 'template', 'body' => tg_wat_text($shown), 'buttons' => $shown['buttons'], 'template' => $fresh['name'],
         'category' => $fresh['meta_category'] ?: $fresh['category'], 'sent_by' => 'admin', 'wa_id' => $result['id'], 'outbox_id' => $outboxId,
         'status' => $result['ok'] ? 'sent' : 'failed', 'error' => $result['error']], $now);
     tg_audit($config, 'admin', 'whatsapp_template_one', $fresh['name'] . ' to ' . $who . ': ' . ($result['ok'] ? 'sent' : $result['error']));
     admin_flash($result['ok'] ? 'good' : 'bad', $result['ok'] ? 'Template sent to ' . tg_wa_pretty($phone) . '. When they reply, the window opens again.'
         : 'Not sent. ' . admin_wa_next_step((string) $result['error']));
+}
+
+/**
+ * Sends one photo, video, voice note, document or sticker someone sent us, fetched from
+ * Meta (?view=inbox&media=<message id>). We keep only Meta's media id, never the file: a
+ * copy waits in the private folder for 15 minutes at most, so a video's seeking (Range
+ * requests) doesn't fetch it from Meta again and again. The file is served with a strict
+ * type and sandbox, so a file someone sent can never run as a page on the dashboard.
+ */
+function admin_inbox_media(PDO $pdo, array $config, int $messageId): void
+{
+    session_write_close(); // the chat's other files load at the same time
+    $fail = static function (int $code, string $why): void {
+        http_response_code($code);
+        header('Content-Type: text/plain; charset=utf-8');
+        header('Cache-Control: no-store');
+        echo $why;
+        exit;
+    };
+    $extra = json_decode((string) (value($pdo, "SELECT extra FROM wa_messages WHERE id = ? AND direction = 'in'", [$messageId]) ?: ''), true);
+    $media = is_array($extra) && is_array($extra['media'] ?? null) ? $extra['media'] : null;
+    $mediaId = (string) ($media['id'] ?? '');
+    if ($media === null || !preg_match('/^[A-Za-z0-9_-]{1,80}$/', $mediaId)) {
+        $fail(404, 'No file kept for this message.');
+    }
+    if (trim((string) ($config['whatsapp']['access_token'] ?? '')) === '') {
+        $fail(503, 'WhatsApp is not set up in the private config.');
+    }
+
+    $dir = dirname((string) $config['sent_dir']) . '/wa-media-cache';
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0700, true);
+    }
+    foreach (glob($dir . '/*.bin*') ?: [] as $old) {
+        if (filemtime($old) < time() - 900) {
+            @unlink($old);
+        }
+    }
+    $file = $dir . '/' . hash('sha256', $mediaId . '|' . $messageId) . '.bin';
+    if (!is_file($file)) {
+        [$status, $info] = tg_wa_graph($config, 'GET', rawurlencode($mediaId));
+        $url = (string) ($info['url'] ?? '');
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+        // The token may go only to Meta's own hosts (or the Graph address the config names).
+        $graph = parse_url((string) ($config['whatsapp']['graph_base'] ?? 'https://graph.facebook.com'));
+        $metaHost = str_starts_with($url, 'https://') && preg_match('/(^|\.)(fbsbx\.com|facebook\.com|whatsapp\.net|fbcdn\.net)$/', $host);
+        $graphHost = $host !== '' && $host === strtolower((string) ($graph['host'] ?? '')) && parse_url($url, PHP_URL_SCHEME) === ($graph['scheme'] ?? '')
+            && (int) (parse_url($url, PHP_URL_PORT) ?? 0) === (int) ($graph['port'] ?? 0);
+        if ($status !== 200 || !($metaHost || $graphHost)) {
+            // Meta keeps a file only for a while; after that it answers 404 or an error.
+            $fail(404, 'Meta no longer has this file.');
+        }
+        if ((int) ($info['file_size'] ?? 0) > 100 * 1024 * 1024) {
+            $fail(413, 'This file is larger than 100 MB.');
+        }
+        $part = $file . '.part';
+        $out = fopen($part, 'wb');
+        if ($out === false) {
+            $fail(500, 'The file could not be saved for viewing.');
+        }
+        // The token goes only to Meta's own file host, in a header, never the address.
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_HTTPHEADER     => ['Authorization: Bearer ' . $config['whatsapp']['access_token']],
+            CURLOPT_USERAGENT      => 'curl/8.4.0', // Meta's file host refuses some clients without one
+            CURLOPT_FILE           => $out,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_TIMEOUT        => 60,
+            CURLOPT_MAXFILESIZE    => 100 * 1024 * 1024,
+        ]);
+        $ok = curl_exec($ch) !== false && (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE) === 200;
+        fclose($out);
+        if (!$ok || filesize($part) === 0) {
+            @unlink($part);
+            error_log('whatsapp inbox: file for message ' . $messageId . ' not fetched from Meta');
+            $fail(502, 'Meta did not send the file. Try again in a minute.');
+        }
+        rename($part, $file);
+    }
+
+    // Only these types show inside the page; anything else downloads, as plain bytes.
+    $mime = (string) ($media['mime'] ?? '');
+    $inline = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/3gpp', 'audio/ogg', 'audio/mpeg',
+        'audio/aac', 'audio/amr', 'audio/mp4', 'application/pdf'];
+    $show = in_array($mime, $inline, true);
+    $name = preg_replace('/[^\p{L}\p{N} ._()-]+/u', '_', (string) ($media['name'] ?? '')) ?: ('whatsapp-' . $messageId);
+    $size = (int) filesize($file);
+    $start = 0;
+    $end = $size - 1;
+    if (preg_match('/^bytes=(\d*)-(\d*)$/', (string) ($_SERVER['HTTP_RANGE'] ?? ''), $r) && ($r[1] !== '' || $r[2] !== '')) {
+        if ($r[1] === '') {
+            $start = max(0, $size - (int) $r[2]);
+        } else {
+            $start = (int) $r[1];
+            $end = $r[2] !== '' ? min((int) $r[2], $size - 1) : $size - 1;
+        }
+        if ($start > $end || $start >= $size) {
+            http_response_code(416);
+            header('Content-Range: bytes */' . $size);
+            exit;
+        }
+        http_response_code(206);
+        header('Content-Range: bytes ' . $start . '-' . $end . '/' . $size);
+    }
+    header('Content-Type: ' . ($show ? $mime : 'application/octet-stream'));
+    header('Content-Disposition: ' . ($show ? 'inline' : 'attachment') . '; filename="' . str_replace('"', '', $name) . '"');
+    header('Content-Length: ' . ($end - $start + 1));
+    header('Accept-Ranges: bytes');
+    header('Cache-Control: private, max-age=3600');
+    header('X-Content-Type-Options: nosniff');
+    header("Content-Security-Policy: default-src 'none'; sandbox");
+    $in = fopen($file, 'rb');
+    fseek($in, $start);
+    $left = $end - $start + 1;
+    while ($left > 0 && !feof($in)) {
+        $chunk = fread($in, min(65536, $left));
+        if ($chunk === false) {
+            break;
+        }
+        echo $chunk;
+        $left -= strlen($chunk);
+    }
+    fclose($in);
+    exit;
 }

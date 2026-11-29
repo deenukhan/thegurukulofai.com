@@ -677,7 +677,7 @@ function tg_wa_inbound(PDO $pdo, array $config, array $m, array $profiles): ?arr
     if ($kind !== 'skip') {
         $logKind = $kind === 'stop' || $kind === 'start' ? $kind
             : (in_array($type, ['text', 'image', 'video', 'audio', 'document', 'sticker', 'location', 'contacts', 'button', 'interactive'], true) ? $type : 'other');
-        $messageId = tg_wa_log_in($pdo, $waContactId, ['id' => $id, 'timestamp' => $sentAt], $logKind, $label);
+        $messageId = tg_wa_log_in($pdo, $waContactId, ['id' => $id, 'timestamp' => $sentAt], $logKind, $label, tg_wa_extra_in($m));
     }
     // words: what they typed (or a caption), for keyword rules; never a label such as "[a photo]".
     return ['kind' => $kind, 'from' => $from, 'name' => $profile, 'text' => mb_substr($label, 0, 2000), 'contacts' => $contacts,

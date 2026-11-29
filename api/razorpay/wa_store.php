@@ -72,21 +72,80 @@ function tg_wa_contact_id(PDO $pdo, string $phone, int $now, string $profile = '
 }
 
 /**
+ * What an incoming message carried besides words, from Meta's message: a photo, video,
+ * voice note, document or sticker (Meta's media id, its type, a file name), or a location.
+ * The file itself stays at Meta; the dashboard fetches it when the chat is opened.
+ */
+function tg_wa_extra_in(array $m): ?array
+{
+    $type = (string) ($m['type'] ?? '');
+    if (in_array($type, ['image', 'video', 'audio', 'document', 'sticker'], true)) {
+        $media = is_array($m[$type] ?? null) ? $m[$type] : [];
+        $id = (string) ($media['id'] ?? '');
+        if (!preg_match('/^[A-Za-z0-9_-]{1,80}$/', $id)) {
+            return null;
+        }
+        $mime = strtolower(trim(explode(';', (string) ($media['mime_type'] ?? ''))[0]));
+        return ['media' => array_filter([
+            'type' => $type,
+            'id'   => $id,
+            'mime' => preg_match('#^[a-z0-9.+-]{1,40}/[a-z0-9.+-]{1,80}$#', $mime) ? $mime : '',
+            'name' => mb_substr(trim((string) ($media['filename'] ?? '')), 0, 120),
+            'voice' => !empty($media['voice']),
+        ])];
+    }
+    if ($type === 'location' && is_array($m['location'] ?? null)) {
+        $lat = $m['location']['latitude'] ?? null;
+        $lng = $m['location']['longitude'] ?? null;
+        if (!is_numeric($lat) || !is_numeric($lng) || abs((float) $lat) > 90 || abs((float) $lng) > 180) {
+            return null;
+        }
+        return ['location' => array_filter([
+            'lat'     => round((float) $lat, 6),
+            'lng'     => round((float) $lng, 6),
+            'name'    => mb_substr(trim((string) ($m['location']['name'] ?? '')), 0, 120),
+            'address' => mb_substr(trim((string) ($m['location']['address'] ?? '')), 0, 200),
+        ], static fn($v) => $v !== '')];
+    }
+    return null;
+}
+
+/** A sent template's buttons, kept as text and link, for the conversation. */
+function tg_wa_extra_buttons($buttons): ?array
+{
+    $out = [];
+    foreach (is_array($buttons) ? $buttons : [] as $b) {
+        $text = is_array($b) ? trim((string) ($b['text'] ?? '')) : '';
+        if ($text === '') {
+            continue;
+        }
+        $url = trim((string) ($b['url'] ?? ''));
+        $out[] = ['text' => mb_substr($text, 0, 40), 'url' => preg_match('#^https://\S{1,2000}$#', $url) && !str_contains($url, '{{') ? $url : ''];
+    }
+    return $out ? ['buttons' => array_slice($out, 0, 10)] : null;
+}
+
+function tg_wa_extra_json(?array $extra): ?string
+{
+    return $extra ? json_encode($extra, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : null;
+}
+
+/**
  * Stores one message someone sent us. $m is Meta's message (id, timestamp); $kind is
- * text, image, stop and so on; $text the words or a label such as "[a photo]".
- * Refreshes the 24-hour window and reopens a conversation marked done. It counts as
+ * text, image, stop and so on; $text the words or a label such as "[a photo]"; $extra
+ * the media or location it carried (tg_wa_extra_in). Refreshes the 24-hour window and reopens a conversation marked done. It counts as
  * unread unless it is a STOP or START, which the webhook has already handled.
  */
-function tg_wa_log_in(PDO $pdo, int $waContactId, array $m, string $kind, string $text): int
+function tg_wa_log_in(PDO $pdo, int $waContactId, array $m, string $kind, string $text, ?array $extra = null): int
 {
     if ($waContactId <= 0) {
         return 0;
     }
     try {
         $at = tg_ist((int) ($m['timestamp'] ?? time()));
-        $add = $pdo->prepare("INSERT IGNORE INTO wa_messages (wa_contact_id, direction, kind, body, sent_by, wa_id, status, created_at)
-            VALUES (?, 'in', ?, ?, 'contact', ?, 'received', ?)");
-        $add->execute([$waContactId, $kind, tg_wa_clean_text($text), ((string) ($m['id'] ?? '')) ?: null, $at]);
+        $add = $pdo->prepare("INSERT IGNORE INTO wa_messages (wa_contact_id, direction, kind, body, extra, sent_by, wa_id, status, created_at)
+            VALUES (?, 'in', ?, ?, ?, 'contact', ?, 'received', ?)");
+        $add->execute([$waContactId, $kind, tg_wa_clean_text($text), tg_wa_extra_json($extra), ((string) ($m['id'] ?? '')) ?: null, $at]);
         if ($add->rowCount() !== 1) {
             return 0;
         }
@@ -104,7 +163,7 @@ function tg_wa_log_in(PDO $pdo, int $waContactId, array $m, string $kind, string
 
 /**
  * Stores one message we sent (or tried to). $msg keys: kind (text or template), body,
- * template, category, billable (null works it out), sent_by, wa_id, outbox_id, status,
+ * buttons (the rendered template's, text and url), template, category, billable (null works it out), sent_by, wa_id, outbox_id, status,
  * error. Returns its id (0 on error, or when this Meta id is already stored).
  */
 function tg_wa_log_out(PDO $pdo, string $phone, array $msg, int $now): int
@@ -124,9 +183,10 @@ function tg_wa_log_out(PDO $pdo, string $phone, array $msg, int $now): int
         }
         $status = (string) ($msg['status'] ?? 'sent');
         $at = tg_ist($now);
-        $add = $pdo->prepare("INSERT IGNORE INTO wa_messages (wa_contact_id, direction, kind, body, template, category, billable, sent_by, wa_id, outbox_id, status, error, created_at)
-            VALUES (?, 'out', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $add = $pdo->prepare("INSERT IGNORE INTO wa_messages (wa_contact_id, direction, kind, body, extra, template, category, billable, sent_by, wa_id, outbox_id, status, error, created_at)
+            VALUES (?, 'out', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         $add->execute([$waContactId, $kind, isset($msg['body']) ? tg_wa_clean_text((string) $msg['body']) : null,
+                tg_wa_extra_json(tg_wa_extra_buttons($msg['buttons'] ?? [])),
                 $msg['template'] ?? null, $category, $billable && $status !== 'failed' ? 1 : 0, (string) ($msg['sent_by'] ?? 'system'),
                 ((string) ($msg['wa_id'] ?? '')) ?: null, $msg['outbox_id'] ?? null, $status,
                 isset($msg['error']) ? mb_substr((string) $msg['error'], 0, 255) : null, $at]);
@@ -310,7 +370,7 @@ function tg_wa_mark_read(array $config, string $waId): void
 function tg_wa_retention(PDO $pdo, int $now): int
 {
     try {
-        $q = $pdo->prepare('UPDATE wa_messages SET body_gone = IF(body IS NULL, 2, 1), body = NULL WHERE body_gone = 0 AND created_at < ? LIMIT 2000');
+        $q = $pdo->prepare('UPDATE wa_messages SET body_gone = IF(body IS NULL, 2, 1), body = NULL, extra = NULL WHERE body_gone = 0 AND created_at < ? LIMIT 2000');
         $q->execute([tg_ist($now - TG_WA_KEEP_TEXT_DAYS * 86400)]);
         $pdo->prepare("UPDATE outbox SET params = NULL WHERE params IS NOT NULL AND status IN ('sent', 'failed', 'expired', 'cancelled')
             AND COALESCE(sent_at, due_at) < ? LIMIT 2000")->execute([tg_ist($now - TG_WA_KEEP_TEXT_DAYS * 86400)]);

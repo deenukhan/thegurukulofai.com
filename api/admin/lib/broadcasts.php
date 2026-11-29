@@ -564,7 +564,8 @@ function admin_bc_action(PDO $pdo, array $config, string $action): void
                 VALUES (?, 'whatsapp', ?, NULL, ?, ?, ?, ?, 1, ?, ?, ?, ?, 'test')")
                 ->execute(['wa:bctest:' . $id . ':' . bin2hex(random_bytes(6)), 'c:' . $t['id'], $to, $at, $at, $result['ok'] ? 'sent' : 'failed',
                     $result['ok'] ? 'Broadcast test' : mb_substr((string) $result['error'], 0, 255), $result['ok'] ? $at : null, $result['id'], $at]);
-            tg_wa_log_out($pdo, $to, ['kind' => 'template', 'body' => tg_wat_text(tg_wat_render($t, $first['values'])), 'template' => $t['name'],
+            $shown = tg_wat_render($t, $first['values']);
+            tg_wa_log_out($pdo, $to, ['kind' => 'template', 'body' => tg_wat_text($shown), 'buttons' => $shown['buttons'], 'template' => $t['name'],
                 'category' => $plan['category'], 'sent_by' => 'test', 'wa_id' => $result['id'], 'outbox_id' => (int) $pdo->lastInsertId(),
                 'status' => $result['ok'] ? 'sent' : 'failed', 'error' => $result['ok'] ? null : $result['error']], $now);
             if ($result['ok']) {

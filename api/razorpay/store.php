@@ -93,9 +93,11 @@ function tg_db_enabled(array $config): bool
  * rows it still has to clear: wa_messages (body_gone, created_at) and outbox params(1).
  * Version 12 adds visit_sources: page visits and opened pop-ups per day, split by the
  * link's tags, so the Ads page can show where visitors came from.
+ * Version 13 adds wa_messages.extra: what a message carried besides words (a photo's
+ * Meta media id, a location, a template's buttons), so the inbox can show it.
  */
 /** The table layout version. Raise it with every change below. */
-const TG_DB_VERSION = 12;
+const TG_DB_VERSION = 13;
 
 function tg_db_migrate(PDO $pdo, array $config): void
 {
@@ -517,6 +519,16 @@ function tg_db_migrate(PDO $pdo, array $config): void
         hits INT UNSIGNED NOT NULL DEFAULT 0,
         PRIMARY KEY (day, name, utm_source, utm_medium, utm_campaign, utm_content)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    // ---- Version 13: media, locations and buttons in the inbox ----
+    // JSON. In: media (Meta's id, type, file name) or location. Out: the template's buttons.
+    // Cleared with the words after 30 days (tg_wa_retention): links carry personal tokens.
+    $has = $pdo->prepare('SELECT COUNT(*) FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?');
+    $has->execute(['wa_messages', 'extra']);
+    if ((int) $has->fetchColumn() === 0) {
+        tg_db_alter($pdo, "ALTER TABLE wa_messages ADD COLUMN extra TEXT NULL COMMENT 'JSON: media or location (in), buttons (out); NULL after 30 days' AFTER body_gone");
+    }
 
     @file_put_contents($marker, (string) time());
 }

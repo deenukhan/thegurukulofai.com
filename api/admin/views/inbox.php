@@ -16,6 +16,11 @@ return static function (array $d): array {
     $listUrl = admin_url(['view' => 'inbox']);
     $manageUrl = admin_url(['view' => 'inbox', 'manage' => '1']);
 
+    // ---------- A photo, video, voice note or document someone sent (fetched from Meta) ----------
+    if (ctype_digit((string) ($_GET['media'] ?? ''))) {
+        admin_inbox_media($pdo, $config, (int) $_GET['media']);
+    }
+
     // ---------- One conversation ----------
     if ($c > 0) {
         $wc = admin_inbox_thread($pdo, $c);
@@ -65,7 +70,7 @@ return static function (array $d): array {
         }
 
         // The conversation, then what can be sent now.
-        $chat = ui_chat(admin_inbox_messages($pdo, $c), $now);
+        $chat = ui_chat(admin_inbox_messages($pdo, $config, $c), $now);
         $replyWhy = tg_wa_can_message($pdo, $config, $phone, 'reply', $now);
         $compose = '';
         if ($replyWhy === null) {

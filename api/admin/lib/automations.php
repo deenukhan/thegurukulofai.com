@@ -620,8 +620,10 @@ function admin_rule_action(PDO $pdo, array $config, string $action): void
                 [$values, $who] = admin_rule_sample($pdo, $config, $r, $t, $now);
                 unset($values['missing']);
                 $result = tg_wat_send($config, $t, $to, $values);
-                $body = tg_wat_text(tg_wat_render($t, $values));
+                $shown = tg_wat_render($t, $values);
+                $body = tg_wat_text($shown);
             } else {
+                $shown = ['buttons' => []];
                 $who = '';
                 $body = trim((string) $r['reply_text']);
                 $result = tg_wa_send_text_result($config, $to, $body);
@@ -631,7 +633,7 @@ function admin_rule_action(PDO $pdo, array $config, string $action): void
                 VALUES (?, 'whatsapp', ?, NULL, ?, ?, ?, ?, 1, ?, ?, ?, ?, 'test')")
                 ->execute(['wa:rtest:' . $id . ':' . bin2hex(random_bytes(6)), $t !== null ? 'c:' . $t['id'] : 'text', $to, $at, $at, $result['ok'] ? 'sent' : 'failed',
                     $result['ok'] ? 'Rule test' : mb_substr((string) $result['error'], 0, 255), $result['ok'] ? $at : null, $result['id'], $at]);
-            tg_wa_log_out($pdo, $to, ['kind' => $t !== null ? 'template' : 'text', 'body' => $body, 'template' => $t['name'] ?? null,
+            tg_wa_log_out($pdo, $to, ['kind' => $t !== null ? 'template' : 'text', 'body' => $body, 'buttons' => $shown['buttons'], 'template' => $t['name'] ?? null,
                 'category' => $t !== null ? tg_wat_category($t) : null, 'sent_by' => 'test', 'wa_id' => $result['id'], 'outbox_id' => (int) $pdo->lastInsertId(),
                 'status' => $result['ok'] ? 'sent' : 'failed', 'error' => $result['ok'] ? null : $result['error'], 'billable' => $t !== null ? null : false], $now);
             tg_audit($config, 'admin', 'rule_test', $label . ' to ' . tg_wa_pretty($to) . ': ' . ($result['ok'] ? 'sent' : $result['error']));
