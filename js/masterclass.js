@@ -360,7 +360,7 @@ const CONFIG = {
           payment_id: response.razorpay_payment_id, value: booked.value,
         }));
       } catch (e) { /* private mode: same fallback */ }
-      window.location.href = 'thank-you/';
+      window.location.href = '/masterclass/thank-you/';
     };
 
     form.addEventListener('submit', async (e) => {
