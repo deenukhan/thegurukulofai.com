@@ -1,6 +1,7 @@
 /**
  * The Gurukul of AI — main.js
- * Handles: custom cursor, nav scroll state, scroll reveal, smooth anchor scroll
+ * Handles: custom cursor, nav scroll state, scroll reveal, stat counters,
+ *          course video loading, smooth anchor scroll
  */
 
 (function () {
@@ -126,6 +127,54 @@
       { threshold: 0.6 }
     );
     statNums.forEach((el) => counterObserver.observe(el));
+  }
+
+  // =========================================================================
+  // COURSE VIDEO
+  // The YouTube player is about 1 MB, so it is not part of the first load.
+  // It loads on the visitor's first scroll, tap or key press (or as soon as
+  // the card is on screen), which is before they can reach the video. A tap
+  // on the play button before then loads it and starts playing.
+  // =========================================================================
+  const videoBoxes = document.querySelectorAll('.course-video[data-embed]');
+
+  function loadVideo(box, autoplay) {
+    if (box.dataset.loaded) return;
+    box.dataset.loaded = '1';
+    const frame = document.createElement('iframe');
+    frame.src = box.dataset.embed + (autoplay ? '?autoplay=1' : '');
+    frame.title = box.dataset.title || '';
+    frame.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+    frame.allowFullscreen = true;
+    box.appendChild(frame);
+    const btn = box.querySelector('.course-video-play');
+    if (btn) btn.remove();
+  }
+
+  if (videoBoxes.length > 0) {
+    const triggers = ['scroll', 'wheel', 'touchstart', 'pointerdown', 'keydown'];
+    let videoObserver = null;
+
+    const loadAll = (e) => {
+      // A press on the play button is handled by its click (with autoplay).
+      if (e && e.target && e.target.closest && e.target.closest('.course-video-play')) return;
+      videoBoxes.forEach((box) => loadVideo(box, false));
+      triggers.forEach((t) => window.removeEventListener(t, loadAll));
+      if (videoObserver) videoObserver.disconnect();
+    };
+
+    videoBoxes.forEach((box) => {
+      const btn = box.querySelector('.course-video-play');
+      if (btn) btn.addEventListener('click', () => loadVideo(box, true));
+    });
+    triggers.forEach((t) => window.addEventListener(t, loadAll, { passive: true }));
+
+    if ('IntersectionObserver' in window) {
+      videoObserver = new IntersectionObserver((entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) loadAll();
+      });
+      videoBoxes.forEach((box) => videoObserver.observe(box));
+    }
   }
 
   // =========================================================================
