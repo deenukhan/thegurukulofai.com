@@ -312,14 +312,39 @@ name, email, WhatsApp number and the add-on. Razorpay's own window then takes th
 
 ## Masterclass Dashboard (`api/admin/`)
 
-Dashboard at `/api/admin/`. Sign-in is the admin password (hash in the private config's `admin`
-block). **Two-step sign-in is built but switched off** (Deenu's call, 21 Nov 2026): it turns on
+Dashboard at `/api/admin/`.
+
+**Named users and roles** (2 Dec 2026, `lib/users.php`). Each person signs in with a username and password from the
+private config's `admin.users` block: `'deenu_khan' => ['hash' => …, 'role' => 'owner'], 'rishav' => ['hash' => …,
+'role' => 'viewer']` (sample in `config.sample.php`; hashes made with `password_hash`). Usernames are matched trimmed
+and in any case (letters, digits, `.`, `_`, `-`, up to 40). A wrong username and a wrong password give the same
+message, and an unknown name is checked against a real user's hash, so both take the same time.
+- **No usable users block** (missing, or every hash still `PASTE…`): the old single `admin.password_hash` signs in,
+  password only, as an owner, exactly as before. Once one user has a real hash, the single password stops working
+  and any single-password session is signed out.
+- The role is read from the config on **every request**; a user removed from it is signed out on their next click
+  ("Your sign-in changed"). Any role but `owner` is a viewer.
+- **Viewer (Rishav) = sees everything, changes nothing** (Deenu confirmed he sees every page as Deenu does: emails,
+  numbers, chat text, inbox media, CSV downloads). Enforced in three places: (1) `admin_handle_post` refuses every POST
+  for a viewer before any action runs ("Read-only account. Nothing changed.", audited as `readonly_refused`); signing
+  out is the only POST a viewer can make (handled earlier in `index.php`). (2) `ui_post`, `ui_form`, `ui_tick` and
+  `ui_confirm` draw nothing for a viewer, and `ui_owner($html)` hides the links that lead to a change (Edit, Delete,
+  Undo, Resend, New broadcast, Send a test, Stop WhatsApp…); the inbox shows a read-only note instead of the reply box,
+  Contacts drops its tick column and tag form, Settings drops its reset and backup-code forms. (3) GET side effects:
+  a viewer opening a conversation does not mark it read. The Templates page's 10-minute status sync with Meta still
+  runs for a viewer (it mirrors Meta, it is not a change). New pages: build change controls only from those parts,
+  or wrap them in `ui_owner`. The sidebar shows the signed-in name and a "Read-only" pill.
+- **Audit names the person:** actor `admin:<username>` for sign-ins, failed sign-ins (the typed name, cleaned, at
+  most 40 characters), downloads and every change; `admin` is the single password (shown as "Shared password" once
+  named users exist). Activity log filters: Everything, Dashboard (all people), one chip per user, Nightly check, System.
+
+**Two-step sign-in is built but switched off** (Deenu's call, 21 Nov 2026): it turns on
 only with `'two_step' => true` in that `admin` block (`ADMIN_TWO_STEP` in `index.php`). When on,
-sign-in also needs a 6-digit code from an authenticator app (`lib/totp.php`, key in the
-`admin_auth` table, 8 one-time backup codes), every settings change needs a fresh code, and
-password-only sessions are sent back to sign in. The first sign-in after switching it on sets it
-up, so Deenu should be the one to do it. Lost phone and backup codes: empty the `admin_auth`
-table in phpMyAdmin and sign in again to set it up afresh. Health shows an info line while it is off.
+sign-in also needs a 6-digit code from an authenticator app (`lib/totp.php`, one key per person in
+`admin_auth`, row `user` = username, `''` for the single password; 8 one-time backup codes each), every settings change needs a fresh code, and
+password-only sessions are sent back to sign in. Each person's first sign-in after switching it on sets up their own key.
+A viewer can sign in with their own code but cannot make new backup codes (that is a change). Lost phone and backup
+codes: delete that person's row in `admin_auth` in phpMyAdmin and they set it up afresh. Health shows an info line while it is off.
 
 **What it can change (and nothing else):**
 - **Settings page:** the Zoom link, the WhatsApp community link, the coupon (pause, use limit), and a WhatsApp messages pause switch.
@@ -382,7 +407,22 @@ several buttons, `ui_tick` row boxes, `ui_pager`), so every page looks the same.
 
 - **Layout rule:** one row of four KPIs, then cards on a six-column grid sized `third`, `half`,
   `two-thirds` or `full`. Styles live only in `api/admin/admin.css` (bump `ADMIN_CSS_VERSION` in
-  `index.php` when it changes). No JavaScript: the chart tooltips are pure CSS.
+  `index.php` when it changes; 23 since the redesign). No JavaScript: the chart tooltips, the phone menu
+  (a `#nav-open` checkbox) and the toasts are pure CSS.
+- **Design (redesign, 2 Dec 2026):** a light canvas, the sidebar as a floating white card (grouped, icon + label,
+  the current page a filled pill), big white cards with a 24px radius and very soft shadows, large numbers, pill
+  buttons, chips and period picker, soft status pills with a dot, rounded chart bars with today's bar hatched.
+  Overview opens with a greeting ("Good evening, Deenu" + the date; the page's `heading` key) and its first KPI is
+  the filled hero card; Revenue and Seats get trend chips against the previous period (`m_sales_before`, `trend`
+  in `ui_kpis`). Motion is CSS only and small: cards rise in with a short stagger, bars grow, hover lifts with a
+  soft glow, the toast slides in. All of it is off under `prefers-reduced-motion`, and on the inbox's 30-second
+  auto-refresh (`auto=1` adds `is-auto` to the body). Keep KPI markup exactly `kpi` / `kpi-label` / `kpi-value` /
+  `kpi-note` in that order: the test kit reads it. Below 860px the sidebar becomes a top bar with a Menu button.
+- **Colour sets:** three token sets on `<html data-theme>`: `forest` (default: green `#17804C`, white text on it),
+  `teal` (brand `#3ECFCF` with ink text, ink nav pill) and `lime` (`#B5EB6E` with dark text, dark-green buttons
+  with lime text). Every rule uses tokens only; all text pairs pass WCAG AA (never white on teal or lime).
+  **Temporary switcher:** `lib/theme.php`, `?theme=x` kept in the session, three swatches under "Colours" in the
+  sidebar. Once Deenu picks, follow the removal steps at the top of `lib/theme.php`.
 - **Health checks** (Overview, System health, the menu badge) are all in `admin_checks` in
   `lib/checks.php`. Add a new check there and it appears everywhere.
 - **Data it reads:** the contact store; the webhook's sent markers (confirmation and Meta status per
@@ -393,12 +433,13 @@ several buttons, `ui_tick` row boxes, `ui_pager`), so every page looks the same.
   `api/razorpay/track.php`, live domain only. Only day totals are kept (`events` table).
 - **Fees and refunds:** the webhook saves Razorpay's fee; the nightly reconcile fills any missing fee
   and refreshes refunds (`fee_paise`, `tax_paise`, `refunded_paise` on `bookings`).
-- Schema version 14 (5 added `coupons` and `bookings.coupon_id`; 6 added WhatsApp message ids, delivered/read times and `wa_inbound`;
+- Schema version 15 (5 added `coupons` and `bookings.coupon_id`; 6 added WhatsApp message ids, delivered/read times and `wa_inbound`;
   7 added the inbox: `wa_contacts`, `wa_messages`, `wa_tags`, `wa_quick_replies`; 8 added `wa_templates`; 9 added
   `wa_broadcasts`, `outbox.params`/`source`/`source_id` and `wa_contacts.marketing_off_at`; 10 added `wa_rules` with the two
   ready-made rules; 11 added the cleanup indexes `wa_messages (body_gone, created_at)` and `outbox params(1)`; 12 added
   `visit_sources`; 13 added `wa_messages.extra`, the media, location or buttons a message carried; 14 added the video funnel:
-  `wa_templates.header_type`/`header_url` and `wa_rules.funnel`, and seeds the 12 funnel rules once). `api/admin/lib` and `api/admin/views` return 404 from the web (`.htaccess`).
+  `wa_templates.header_type`/`header_url` and `wa_rules.funnel`, and seeds the 12 funnel rules once; 15 added
+  `admin_auth.user` (one two-step row per person) and widened `audit.actor` to 64). `api/admin/lib` and `api/admin/views` return 404 from the web (`.htaccess`).
 
 ## Masterclass WhatsApp (`api/razorpay/whatsapp.php`, `api/whatsapp/webhook.php`)
 
