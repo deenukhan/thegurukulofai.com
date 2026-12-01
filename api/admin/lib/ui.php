@@ -5,9 +5,11 @@
  *
  * Callers pass text already escaped with h() wherever a parameter says "html".
  *
- * Read-only accounts (lib/users.php): ui_post, ui_form, ui_tick and ui_confirm draw
- * nothing for them, so no page shows a form or button that changes something. The
- * server refuses their POSTs anyway (lib/actions.php); this keeps the pages honest.
+ * Read-only accounts (lib/users.php) see no button that changes something: ui_post
+ * shows a form's current values read-only (ui_read_only), or nothing for forms that
+ * only make or send something new; ui_form, ui_tick and ui_confirm draw nothing; a
+ * card left with nothing in it is dropped. The server refuses their POSTs anyway
+ * (lib/actions.php); this keeps the pages honest without hiding any information.
  */
 
 /** Line icons, 20px, drawn with the text colour. */
@@ -71,6 +73,9 @@ function ui_kpis(array $items): string
  */
 function ui_card(string $title, string $body, array $o = []): string
 {
+    if (admin_read_only() && trim(strip_tags($body, '<img><video><audio><table><input><select><textarea>')) === '') {
+        return ''; // everything in it was a form a viewer can't use
+    }
     $size = !empty($o['wide']) ? 'full' : ($o['size'] ?? 'half');
     $classes = 'card size-' . $size . (!empty($o['flush']) ? ' flush' : '');
     $id = !empty($o['id']) ? ' id="' . h($o['id']) . '"' : '';
@@ -294,8 +299,8 @@ function admin_here(): string
  */
 function ui_post(string $action, array $hidden, string $inner, string $button, string $kind = 'quiet', string $class = ''): string
 {
-    if (admin_read_only()) {
-        return '';
+    if (admin_read_only() && !in_array($action, ADMIN_VIEWER_ACTIONS, true)) {
+        return in_array($action, ADMIN_VIEWER_HIDDEN_FORMS, true) ? '' : ui_read_only($inner, $class);
     }
     $anchor = (string) ($hidden['#'] ?? '');
     unset($hidden['#']);
@@ -547,6 +552,37 @@ function ui_form(string $action, array $hidden, string $inner, array $buttons, s
         $html .= '<button type="submit" class="btn btn-' . h($kind) . '" name="' . h($name) . '" value="' . h($value) . '">' . h($label) . '</button>';
     }
     return '<form method="post" class="' . h(trim('post ' . $class)) . '">' . $fields . $inner . '<div class="form-buttons">' . $html . '</div></form>';
+}
+
+/**
+ * A form's fields for a read-only account: the same labels and current values, in a
+ * disabled fieldset with no button. Fields with nothing in them (a box for a new value,
+ * the authenticator code) and ask-first ticks are left out, unless their hint says
+ * something, when they show "Not set"; '' if nothing is left.
+ */
+function ui_read_only(string $inner, string $class = ''): string
+{
+    $inner = (string) preg_replace_callback('~<label class="field">.*?</label>~s', static function (array $m): string {
+        $f = $m[0];
+        if (str_contains($f, '<select')) {
+            return $f;
+        }
+        if (preg_match('~<textarea[^>]*>(.*?)</textarea>~s', $f, $t)) {
+            return trim($t[1]) !== '' ? $f : '';
+        }
+        if (preg_match('~<input[^>]*\svalue="[^"]+"~', $f)) {
+            return $f;
+        }
+        // Empty, but its hint says something (such as "No video yet"): show it as not set.
+        return str_contains($f, '<small>')
+            ? str_replace('<input ', '<input placeholder="Not set" ', (string) preg_replace('~\splaceholder="[^"]*"~', '', $f)) : '';
+    }, $inner);
+    $inner = (string) preg_replace('~<label class="tick[^"]*"><input type="checkbox" name="(live_ok|asked|confirm)"[^>]*>.*?</label>~s', '', $inner);
+    if (!preg_match('~<select|<textarea|<input(?![^>]*type="hidden")|class="pill|<p|<ul|<table|<div~', $inner)) {
+        return '';
+    }
+    $classes = trim('ro-form ' . str_replace('post', '', $class));
+    return '<fieldset class="' . h($classes) . '" disabled>' . $inner . '</fieldset>';
 }
 
 /** $html for an owner, '' for a read-only account: for links and buttons that lead to a change. */

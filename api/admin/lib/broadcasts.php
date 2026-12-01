@@ -182,7 +182,7 @@ function admin_bc_step_message(PDO $pdo, ?array $b): string
             $inner .= '<h3 class="sub-head">What fills each part</h3><p class="muted small">For each person, from their details, or the same text for everyone.</p>';
             foreach ($slots as $key => $field) {
                 $label = $key[0] === 'b' ? '{{' . substr($key, 1) . '}}' : 'The link in button ' . ((int) substr($key, 1) + 1);
-                $inner .= '<div class="fields">'
+                $inner .= '<div class="fields fill-row">'
                     . ui_select($label . ' is filled with', 'fields[' . $key . ']', TG_WA_FIELDS, $field)
                     . ui_field('Text for ' . $label, 'fixed[' . $key . ']', 'maxlength="200" autocomplete="off" value="' . h((string) ($b['fields']['fixed'][$key] ?? '')) . '"',
                         'Used when it is filled with "Text you type".')

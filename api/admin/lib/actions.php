@@ -55,16 +55,17 @@ function admin_code_ok(PDO $pdo, array $config): bool
 
 function admin_handle_post(PDO $pdo, array $config): void
 {
-    // A read-only account changes nothing: refused here, before any action below runs.
-    // (Signing out is handled in index.php before this.) The forms are not drawn for
-    // viewers either, so this only meets a hand-made or stale request.
-    if (admin_read_only()) {
-        tg_audit($config, admin_actor(), 'readonly_refused', mb_substr(is_string($_POST['action'] ?? null) ? $_POST['action'] : '', 0, 40));
-        admin_flash('bad', 'Read-only account. Nothing changed.');
-        admin_done();
-    }
     if (!admin_token_ok()) {
         admin_flash('bad', 'This page was open too long. Nothing changed. Try again.');
+        admin_done();
+    }
+    // A read-only account changes nothing: refused here, before any action below runs.
+    // (Signing out is handled in index.php before this.) The page token is checked first,
+    // so a forged cross-site POST is not logged as a viewer's try. The one exception is
+    // making new backup codes for their own two-step sign-in (ADMIN_VIEWER_ACTIONS).
+    if (admin_read_only() && !in_array($_POST['action'] ?? null, ADMIN_VIEWER_ACTIONS, true)) {
+        tg_audit($config, admin_actor(), 'readonly_refused', mb_substr(is_string($_POST['action'] ?? null) ? $_POST['action'] : '', 0, 40));
+        admin_flash('bad', 'Read-only account. Nothing changed.');
         admin_done();
     }
     $action = (string) ($_POST['action'] ?? '');

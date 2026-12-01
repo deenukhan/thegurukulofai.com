@@ -148,7 +148,7 @@ function admin_wat_list(PDO $pdo, array $config, int $now, ?array $metaNames): s
     $note = $blocked ? 'Deleted recently, so Meta blocks these names for now: ' . implode(', ', array_map(static fn($b) => h($b['name']) . ' (until about '
         . h(tg_wat_name_free_date((string) $b['deleted_at'])) . ')', $blocked)) . '.' : '';
     return ui_card('Your templates', ui_table([['Template', ''], ['Category', ''], ['Status', ''], ['Quality', ''], ['Sent, 30 days', 'num'], ['', 'num']], $table,
-        ['empty' => 'No templates of your own yet. Write one below.', 'note' => $note]),
+        ['empty' => admin_read_only() ? 'No templates of your own yet.' : 'No templates of your own yet. Write one below.', 'note' => $note]),
         ['size' => 'full', 'flush' => true, 'id' => 'templates', 'sub' => 'Meta must approve each one before it can be sent. Approved wording can\'t be changed: duplicate it instead.']);
 }
 
@@ -216,7 +216,7 @@ function admin_wat_form(array $config, ?array $t): string
     }
     $inner .= '</div>';
 
-    return ui_card($new ? 'New template' : 'Edit draft', ui_post('wat_save', ['id' => $t['id'], '#' => 'edit'], $inner, 'Save draft', 'primary', 'make'),
+    return ui_card($new ? 'New template' : (admin_read_only() ? 'The draft' : 'Edit draft'), ui_post('wat_save', ['id' => $t['id'], '#' => 'edit'], $inner, 'Save draft', 'primary', 'make'),
         ['size' => 'two-thirds', 'id' => 'edit', 'sub' => $new ? 'Saved as a draft. Nothing goes to Meta until you submit it.' : 'Save, fix anything the checks list, then submit.']);
 }
 
@@ -227,7 +227,9 @@ function admin_wat_preview(PDO $pdo, array $config, ?array $t, ?array $metaNames
         return ui_card('Preview and checks', ui_empty('Nothing to check yet', 'Save a draft to see how it looks and what Meta would refuse.'),
             ['size' => 'third', 'id' => 'preview']);
     }
-    $html = ui_wa_bubble(tg_wat_render($t, tg_wat_sample_values($t)));
+    // A draft shows its bubble here, beside the form. A submitted one already shows it in its
+    // Message card, so this card keeps to its status.
+    $html = $t['status'] === 'DRAFT' ? ui_wa_bubble(tg_wat_render($t, tg_wat_sample_values($t))) : '';
     if ($t['status'] === 'DRAFT') {
         $c = tg_wat_check($config, $pdo, $t, $metaNames, $now);
         $items = [];
@@ -266,7 +268,9 @@ function admin_wat_preview(PDO $pdo, array $config, ?array $t, ?array $metaNames
             . '<p class="notice">' . icon('info') . 'Wording Meta has seen can\'t be changed. Duplicate it to make a new version under a new name.</p>'
             . ui_post('wat_duplicate', ['id' => $t['id']], '', 'Duplicate to edit', 'quiet', 'stack');
     }
-    return ui_card('Preview and checks', $html, ['size' => 'third', 'id' => 'preview', 'sub' => 'Shown with your examples.']);
+    return $t['status'] === 'DRAFT'
+        ? ui_card('Preview and checks', $html, ['size' => 'third', 'id' => 'preview', 'sub' => 'Shown with your examples.'])
+        : ui_card('Status at Meta', $html, ['size' => 'third', 'id' => 'preview']);
 }
 
 /** The seven booking templates in code: shown, never changed here. */

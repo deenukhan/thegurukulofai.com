@@ -6,7 +6,7 @@ return static function (array $d): array {
     // users), one named user, the nightly check or the system.
     $chips = ['' => 'Everything', 'admin' => 'Dashboard'];
     foreach (array_keys(admin_config_users($d['config']['admin'] ?? [])) as $user) {
-        $chips['u:' . $user] = admin_display_name($user);
+        $chips['u:' . $user] = '@' . $user;
     }
     $chips += ['reconcile' => 'Nightly check', 'system' => 'System'];
     $raw = (string) ($_GET['who'] ?? '');
@@ -45,7 +45,7 @@ return static function (array $d): array {
         [$label, $tone] = $names[$a['action']] ?? [ucfirst(str_replace('_', ' ', $a['action'])), 'neutral'];
         $table[] = [
             h(when($a['at'], 'j M Y, g:i A')),
-            h(admin_actor_label((string) $a['actor'])),
+            h(admin_actor_label((string) $a['actor'], (string) $a['action'])),
             ui_pill($label, $tone),
             '<span class="log">' . h($a['detail']) . '</span>',
             '<span class="muted">' . h((string) $a['ip']) . '</span>',

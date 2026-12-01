@@ -41,7 +41,7 @@ return static function (array $d): array {
         ];
     }
     $cols = [['Class', 'nowrap'], ['Link and passcode', ''], ['Message to paste', '']];
-    $table = ui_card('Your recordings', '<div class="rec-list">' . ui_table($cols, $list, ['empty' => 'No recordings yet. Add the first one below.']) . '</div>',
+    $table = ui_card('Your recordings', '<div class="rec-list">' . ui_table($cols, $list, ['empty' => admin_read_only() ? 'No recordings yet.' : 'No recordings yet. Add the first one below.']) . '</div>',
         ['wide' => true, 'flush' => true, 'id' => 'list', 'sub' => 'Click a box once to select all of it, then copy.']);
 
     // ---------- Add one ----------

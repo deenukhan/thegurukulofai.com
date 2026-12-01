@@ -319,6 +319,9 @@ function admin_checks(PDO $pdo, array $config, int $now): array
     }
 
     // ---- Sign-in ----
+    foreach (admin_users_problems(is_array($config['admin'] ?? null) ? $config['admin'] : []) as [, $detail]) {
+        $add('bad', 'Sign-in', 'The dashboard users block has a mistake', $detail . ' Fix it in the private config.');
+    }
     if (ADMIN_TWO_STEP) {
         $add('ok', 'Sign-in', 'Two-step sign-in is on');
     } else {

@@ -35,7 +35,7 @@ require __DIR__ . '/lib/actions.php';
 $config = rp_config();
 date_default_timezone_set('Asia/Kolkata'); // the store keeps IST times
 
-const ADMIN_CSS_VERSION = 23;
+const ADMIN_CSS_VERSION = 24;
 
 header('Cache-Control: no-store');
 header('X-Robots-Tag: noindex, nofollow');
@@ -46,7 +46,9 @@ header('Referrer-Policy: no-referrer');
 $admin = is_array($config['admin'] ?? null) ? $config['admin'] : [];
 $hash = (string) ($admin['password_hash'] ?? '');
 $users = admin_config_users($admin);
-define('ADMIN_NAMED_USERS', $users !== []);
+define('ADMIN_NAMED_USERS', admin_users_configured($admin)); // a users key at all: the single password is off
+// Stands in for an unknown name when no user is usable, so a wrong name still costs a full check.
+const ADMIN_DUMMY_HASH = '$2y$12$E/CX19RQCFy4qzvkbnHfAeKnZnf3KGGorGl5w74EpLvcjGyiAisWy';
 if (!ADMIN_NAMED_USERS && ($hash === '' || str_starts_with($hash, 'PASTE'))) {
     http_response_code(503);
     exit('Not available.');
@@ -228,7 +230,7 @@ if (!$signedIn) {
                 // same message. Without a users block, the single password as before.
                 $name = ADMIN_NAMED_USERS ? admin_username($typed) : '';
                 $known = !ADMIN_NAMED_USERS || isset($users[$name]);
-                $against = ADMIN_NAMED_USERS ? ($users[$name]['hash'] ?? reset($users)['hash']) : $hash;
+                $against = ADMIN_NAMED_USERS ? ($users[$name]['hash'] ?? ($users ? reset($users)['hash'] : ADMIN_DUMMY_HASH)) : $hash;
                 $passwordMatches = password_verify(is_string($_POST['password'] ?? null) ? $_POST['password'] : '', $against);
                 if (!admin_token_ok() || !$known || !$passwordMatches) {
                     [$fails] = admin_fails($config, true);
@@ -249,6 +251,12 @@ if (!$signedIn) {
                     exit;
                 }
             }
+        }
+        // A broken users block says so here, in general words (no usernames on a public page).
+        $setup = array_values(array_unique(array_column(admin_users_problems($admin), 0)));
+        if ($setup) {
+            $error = ($error !== '' ? $error . ' ' : '') . 'Dashboard setup: ' . implode(' ', $setup)
+                . ' Fix the admin users block in the private config; System health lists the details once an owner can sign in.';
         }
         admin_login_page('Welcome back', 'Sign in to see sales, people and messages.', $error,
             '<input type="hidden" name="action" value="login">'
@@ -368,7 +376,7 @@ $d = [
 ];
 
 $render = require __DIR__ . '/views/' . $key . '.php';
-$page = $render($d) + ['title' => $section['label'], 'intro' => $section['intro'], 'actions' => '', 'back' => null, 'body' => '', 'refresh' => 0, 'heading' => null];
+$page = $render($d) + ['title' => $section['label'], 'intro' => $section['intro'], 'actions' => '', 'back' => null, 'body' => '', 'refresh' => 0, 'heading' => null, 'class' => ''];
 
 // ---------- Menu ----------
 $checks = admin_checks($pdo, $config, $now);
@@ -389,7 +397,7 @@ foreach ($sections as $k => $s) {
         $badge = '<b class="badge badge-' . $badges[$k][1] . '" aria-label="' . (int) $badges[$k][0] . ($k === 'inbox' ? ' unread' : ' to check') . '">' . (int) $badges[$k][0] . '</b>';
     }
     $range = $s['range'] && $d['range']['key'] !== '30d' ? $d['range']['key'] : '';
-    $nav .= '<a class="nav-item' . ($on ? ' on' : '') . '"' . ($on ? ' aria-current="page"' : '')
+    $nav .= '<a class="nav-item' . ($on ? ' on' : '') . '"' . ($on ? ' aria-current="page"' : '') . ' title="' . h($s['label']) . '"'
         . ' href="' . h(admin_url(['view' => $k === 'overview' ? '' : $k, 'range' => $range])) . '">'
         . icon($s['icon']) . '<span>' . h($s['label']) . '</span>' . $badge . '</a>';
 }
@@ -451,4 +459,6 @@ admin_document($page['title'], '<a class="skip" href="#main">Skip to content</a>
     . '<h1>' . ($page['heading'] ?? h($page['title'])) . '</h1><p>' . h($page['intro']) . '</p></div>'
     . ($tools !== '' ? '<div class="page-tools">' . $tools . '</div>' : '') . '</header>'
     . $flashHtml . $page['body']
-    . '<footer class="page-foot">All times IST · Every change is logged · Loaded ' . h(date('j M, g:i A', $now)) . '</footer></main></div>', 'view-' . $key, (int) $page['refresh']);
+    . '<footer class="page-foot">All times IST · Every change is logged · Loaded ' . h(date('j M, g:i A', $now)) . '</footer></main></div>',
+    // is-after: a page after a change (it has a message) skips the entry motion.
+    trim('view-' . $key . ' ' . $page['class'] . ($flashHtml !== '' ? ' is-after' : '')), (int) $page['refresh']);

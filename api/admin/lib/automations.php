@@ -90,7 +90,7 @@ function admin_rule_list_kpis(PDO $pdo, int $now): string
 function admin_rule_kpis(array $r, array $s): string
 {
     return ui_kpis([
-        ['label' => 'Status', 'value' => $r['enabled'] ? 'On' : 'Off', 'note' => $r['enabled'] && $r['enabled_at'] ? 'Since ' . when($r['enabled_at']) : 'Switch it on below',
+        ['label' => 'Status', 'value' => $r['enabled'] ? 'On' : 'Off', 'note' => $r['enabled'] && $r['enabled_at'] ? 'Since ' . when($r['enabled_at']) : (admin_read_only() ? 'Not sending' : 'Switch it on below'),
          'tone' => $r['enabled'] ? 'good' : null],
         ['label' => 'Sent', 'value' => h(num($s['sent'])), 'note' => num($s['month']) . ' in the last 30 days'],
         ['label' => 'Read rate', 'value' => h(pct($s['seen'], $s['sent'])), 'note' => num($s['seen']) . ' read, ' . num($s['replied']) . ' replied'],
@@ -186,7 +186,7 @@ function admin_rule_list(PDO $pdo, array $config, int $now): string
         ];
     }
     return ui_card('Your rules', ui_table([['Rule', ''], ['When', ''], ['Sends', ''], ['Who', ''], ['', ''], ['Sent', 'num'], ['', 'num']], $table,
-        ['empty' => 'No rules yet. Make one below.']),
+        ['empty' => admin_read_only() ? 'No rules yet.' : 'No rules yet. Make one below.']),
         ['size' => 'full', 'flush' => true, 'id' => 'rules', 'sub' => 'Only things that happen after a rule is switched on count. Editing a rule switches it off.']);
 }
 
@@ -308,7 +308,7 @@ function admin_rule_form(PDO $pdo, array $config, ?array $r): string
             $tags[$v['audience'][$k]] = $v['audience'][$k];
         }
     }
-    $inner = ($r !== null && $r['enabled'] ? '<p class="notice notice-warn">' . icon('alert') . 'This rule is on. Saving switches it off and cancels its waiting messages. Check it, then switch it on again.</p>' : '')
+    $inner = ($r !== null && $r['enabled'] && !admin_read_only() ? '<p class="notice notice-warn">' . icon('alert') . 'This rule is on. Saving switches it off and cancels its waiting messages. Check it, then switch it on again.</p>' : '')
         . ui_field('Name', 'name', 'maxlength="80" required autocomplete="off" placeholder="Welcome after payment" value="' . h((string) $v['name']) . '"', 'Only you see it.')
         . ui_select('When', 'trigger_type', TG_RULE_TRIGGERS, (string) $v['trigger_type'])
         . '<div class="fields">'
@@ -329,7 +329,7 @@ function admin_rule_form(PDO $pdo, array $config, ?array $r): string
             $inner .= '<h3 class="sub-head">What fills each part</h3><p class="muted small">For each person, from their details, or the same text for everyone.</p>';
             foreach ($slots as $key => $field) {
                 $label = $key[0] === 'b' ? '{{' . substr($key, 1) . '}}' : 'The link in button ' . ((int) substr($key, 1) + 1);
-                $inner .= '<div class="fields">'
+                $inner .= '<div class="fields fill-row">'
                     . ui_select($label . ' is filled with', 'fields[' . $key . ']', TG_WA_FIELDS, $field)
                     . ui_field('Text for ' . $label, 'fixed[' . $key . ']', 'maxlength="200" autocomplete="off" value="' . h((string) ($v['fields']['fixed'][$key] ?? '')) . '"',
                         'Used when it is filled with "Text you type".')
@@ -348,7 +348,7 @@ function admin_rule_form(PDO $pdo, array $config, ?array $r): string
         . '<label class="tick tick-plain"><input type="checkbox" name="offers_box" value="1"' . ($v['audience']['offers_box'] ? ' checked' : '') . '> Only people who ticked the offers box at checkout</label>'
         . '<label class="tick tick-plain"><input type="checkbox" name="funnel" value="1"' . (!empty($v['funnel']) ? ' checked' : '') . '> Funnel message: skip anyone who got another funnel message in the last 20 hours</label>'
         . '<p class="muted small">Always: only people who agreed to booking updates or messaged you, never anyone who said STOP, and the test list while it is set.</p>';
-    return ui_card($r === null ? 'New rule' : 'Edit rule', ui_post('rule_save', ['r' => $r['id'] ?? '', '#' => 'edit'], $inner, $r === null ? 'Make the rule' : 'Save rule', 'primary', 'stack'),
+    return ui_card($r === null ? 'New rule' : (admin_read_only() ? 'The rule' : 'Edit rule'), ui_post('rule_save', ['r' => $r['id'] ?? '', '#' => 'edit'], $inner, $r === null ? 'Make the rule' : 'Save rule', 'primary', 'stack'),
         ['size' => 'half', 'id' => 'edit', 'sub' => $r === null ? 'It starts off. Switch it on once it looks right.' : tg_rule_trigger_text($r)]);
 }
 
@@ -392,7 +392,9 @@ function admin_rule_summary(PDO $pdo, array $config, array $r, int $now): string
                 : 'Filled with the newest person it would go to, or with sample details. Meta charges for it like any template.') . '</p>',
             'Send a test', 'quiet', 'stack');
     }
-    $html .= '<h3 class="sub-head" id="test">Test</h3>' . $test;
+    if (!admin_read_only()) { // a viewer can't send tests, so the section would only be instructions
+        $html .= '<h3 class="sub-head" id="test">Test</h3>' . $test;
+    }
     return ui_card('What it does', $html, ['size' => 'half', 'id' => 'about']);
 }
 

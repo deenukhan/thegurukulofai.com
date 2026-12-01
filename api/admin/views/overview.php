@@ -6,10 +6,15 @@ return static function (array $d): array {
     $next = m_next_session($d);
     $issues = array_filter(admin_checks($d['pdo'], $d['config'], $d['now']), static fn($c) => in_array($c['level'], ['bad', 'warn'], true));
 
+    // Anything that needs Deenu, kept short: the three most urgent (problems before warnings),
+    // and a link to System health for the rest, so the numbers and chart stay in view.
     $needs = '';
     if ($issues) {
-        $needs = ui_card(count($issues) === 1 ? '1 thing needs you' : count($issues) . ' things need you', ui_checks(array_values($issues)),
-            ['wide' => true, 'flush' => true]);
+        $issues = array_values($issues);
+        $n = count($issues);
+        $title = admin_read_only() ? ($n === 1 ? '1 thing needs attention' : $n . ' things need attention') : ($n === 1 ? '1 thing needs you' : $n . ' things need you');
+        $more = $n > 3 ? ui_button(($n - 3) . ' more in System health', admin_url(['view' => 'health']), 'quiet', 'arrow') : '';
+        $needs = ui_card($title, ui_checks(array_slice($issues, 0, 3)), ['wide' => true, 'flush' => true, 'action' => $more]);
     }
 
     // Trend chips: this period against the one before it, of the same length.

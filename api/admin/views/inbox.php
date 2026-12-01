@@ -158,8 +158,12 @@ return static function (array $d): array {
             'sub' => 'The last 200 messages. Text is kept for 30 days.',
             'action' => ui_button('Check for new messages', admin_url($here) . '#reply', 'quiet')]);
 
+        // The header carries the window as a pill too: on a phone the KPIs are hidden (is-thread).
+        $windowPill = $saidStop ? ui_pill('Said STOP', 'warn') : ($left > 0 ? ui_pill('Window open, ' . admin_inbox_span($left) . ' left', 'good') : ui_pill('Window closed', 'neutral'));
         return [
-            'title' => admin_inbox_name($wc),
+            'title'   => admin_inbox_name($wc),
+            'heading' => h(admin_inbox_name($wc)) . ' <span class="head-pill">' . $windowPill . '</span>',
+            'class'   => 'is-thread',
             'intro' => tg_wa_pretty($phone) . ($wc['closed_at'] !== null ? ' · marked done' : ''),
             'back'  => ['Inbox', $listUrl],
             'body'  => $body . ui_grid(...array_filter([$confirm, $chatCard, admin_inbox_person($pdo, $config, $wc, $now)])),

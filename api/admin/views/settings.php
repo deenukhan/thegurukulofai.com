@@ -116,8 +116,9 @@ return static function (array $d): array {
             ['Backup codes left', $left <= 2 ? ui_pill((string) $left, 'warn') : h((string) $left)],
             ['Signs out after', '30 minutes idle'],
         ])
-            . ui_owner('<details class="reset"><summary>Make new backup codes</summary>'
-            . ui_post('backup_codes_new', ['#' => 'security'], '<p class="muted small">The old codes stop working.</p>' . ui_code_input(), 'Make new codes', 'quiet', 'stack') . '</details>')
+            // A viewer may make new backup codes for their own sign-in (ADMIN_VIEWER_ACTIONS).
+            . '<details class="reset"><summary>Make new backup codes</summary>'
+            . ui_post('backup_codes_new', ['#' => 'security'], '<p class="muted small">The old codes stop working.</p>' . ui_code_input(), 'Make new codes', 'quiet', 'stack') . '</details>'
             . '<p class="notice">' . icon('info') . 'Lost your phone and your backup codes? In hPanel, open phpMyAdmin and delete your row in the admin_auth table' . (ADMIN_NAMED_USERS ? ' (user ' . h(admin_who()['user']) . ')' : '') . '. Your next sign-in sets it up again.</p>';
         $securityCard = ui_card('Sign-in security', $securityBody, ['id' => 'security']);
     }
@@ -145,7 +146,7 @@ return static function (array $d): array {
     $history = ui_card('Change history', ui_table(
         [['When', 'muted nowrap'], ['Setting', ''], ['Was', ''], ['Now', ''], ['', 'num']],
         $list, ['empty' => 'No changes yet. Everything comes from the config file.']
-    ), ['wide' => true, 'id' => 'history', 'flush' => true, 'sub' => 'Undo puts back the value from before that change.']);
+    ), ['wide' => true, 'id' => 'history', 'flush' => true, 'sub' => admin_read_only() ? 'Every change made here, newest first.' : 'Undo puts back the value from before that change.']);
 
     return [
         'intro' => 'The few things that change often. Each change is live at once' . (ADMIN_TWO_STEP ? ' and needs a code from your authenticator app.' : '.'),
@@ -199,7 +200,7 @@ function admin_coupon_video_setting(array $config, callable $reset): string
     return ui_post('setting_save', ['#' => 'whatsapp'],
             ui_field('Video on the checkout coupon', 'values[whatsapp.coupon_video]', 'maxlength="' . TG_WAT_HEADER_URL_MAX . '" autocomplete="off" spellcheck="false" inputmode="url" placeholder="https://'
                 . TG_WA_VIDEO_HOST . TG_WA_VIDEO_DIR . 'hi-im-deenu-1a2b3c4d.mp4" value="' . h($url) . '"', $state . ' Leave empty for none.')
-            . ui_code_input(), 'Save video', 'quiet', 'stack')
+            . ui_code_input(), 'Save video', 'primary', 'stack')
         . $reset('whatsapp.coupon_video', $from, 'whatsapp');
 }
 
@@ -223,6 +224,6 @@ function admin_broadcast_settings(array $config, callable $reset): string
             ui_field('Your WhatsApp number for tests', 'values[whatsapp.my_number]', 'inputmode="tel" autocomplete="off" placeholder="+91 98765 43210" value="'
                 . h((string) $mine !== '' && $mine !== null ? tg_wa_pretty((string) $mine) : '') . '"',
                 $listSet ? 'While the test list is set, tests go only to numbers on it, so this is used once the list is empty.' : 'Broadcast tests go here. Leave empty for none.')
-            . ui_code_input(), 'Save number', 'quiet', 'stack')
+            . ui_code_input(), 'Save number', 'primary', 'stack')
         . $reset('whatsapp.my_number', $mineFrom, 'whatsapp');
 }
