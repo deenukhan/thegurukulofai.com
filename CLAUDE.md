@@ -319,24 +319,32 @@ private config's `admin.users` block: `'deenu_khan' => ['hash' => …, 'role' =>
 'role' => 'viewer']` (sample in `config.sample.php`; hashes made with `password_hash`). Usernames are matched trimmed
 and in any case (letters, digits, `.`, `_`, `-`, up to 40). A wrong username and a wrong password give the same
 message, and an unknown name is checked against a real user's hash, so both take the same time.
-- **No usable users block** (missing, or every hash still `PASTE…`): the old single `admin.password_hash` signs in,
-  password only, as an owner, exactly as before. Once one user has a real hash, the single password stops working
-  and any single-password session is signed out.
+- **No `users` key at all:** the old single `admin.password_hash` signs in, password only, as an owner, exactly as
+  before. **Once the key exists** (even empty or broken) the single password never signs in and its sessions are
+  signed out, so a pasting mistake can't quietly reopen it. Hashes and roles are trimmed, roles any case.
+  Mistakes (a username with a space, a `PASTE` or malformed hash, an unknown role, no usable owner, an empty block)
+  show on the sign-in page in general words without usernames, and in System health with names
+  (`admin_users_problems`). The sample config keeps the block commented out for this reason.
 - The role is read from the config on **every request**; a user removed from it is signed out on their next click
   ("Your sign-in changed"). Any role but `owner` is a viewer.
 - **Viewer (Rishav) = sees everything, changes nothing** (Deenu confirmed he sees every page as Deenu does: emails,
-  numbers, chat text, inbox media, CSV downloads). Enforced in three places: (1) `admin_handle_post` refuses every POST
-  for a viewer before any action runs ("Read-only account. Nothing changed.", audited as `readonly_refused`); signing
-  out is the only POST a viewer can make (handled earlier in `index.php`). (2) `ui_post`, `ui_form`, `ui_tick` and
-  `ui_confirm` draw nothing for a viewer, and `ui_owner($html)` hides the links that lead to a change (Edit, Delete,
-  Undo, Resend, New broadcast, Send a test, Stop WhatsApp…); the inbox shows a read-only note instead of the reply box,
-  Contacts drops its tick column and tag form, Settings drops its reset and backup-code forms. (3) GET side effects:
-  a viewer opening a conversation does not mark it read. The Templates page's 10-minute status sync with Meta still
+  numbers, chat text, inbox media, CSV downloads). Enforced in three places: (1) `admin_handle_post` checks the page
+  token, then refuses every POST from a viewer before any action runs ("Read-only account. Nothing changed.", audited
+  as `readonly_refused`), except `ADMIN_VIEWER_ACTIONS` (only `backup_codes_new`, their own codes); signing out is
+  handled earlier in `index.php`. (2) No change controls: `ui_post` shows a viewer the form's **current values
+  read-only** (`ui_read_only`: a disabled fieldset, no button; empty boxes and the code box left out, an empty box
+  with a hint shown as "Not set"), or nothing for forms that only make or send something (`ADMIN_VIEWER_HIDDEN_FORMS`
+  in `lib/users.php`; add new create/send actions there). `ui_form`, `ui_tick`, `ui_confirm` draw nothing, a card
+  left empty is dropped, and `ui_owner($html)` hides links that lead to a change (Edit, Delete, Undo, Resend, New
+  broadcast, Send a test, Stop WhatsApp…). The inbox shows a read-only note instead of the reply box; Contacts has no
+  tick column. Owner-only wording is swapped for viewers ("things need attention", "The rule", "The draft").
+  (3) GET side effects: a viewer opening a conversation does not mark it read. The Templates page's 10-minute status sync with Meta still
   runs for a viewer (it mirrors Meta, it is not a change). New pages: build change controls only from those parts,
   or wrap them in `ui_owner`. The sidebar shows the signed-in name and a "Read-only" pill.
 - **Audit names the person:** actor `admin:<username>` for sign-ins, failed sign-ins (the typed name, cleaned, at
   most 40 characters), downloads and every change; `admin` is the single password (shown as "Shared password" once
-  named users exist). Activity log filters: Everything, Dashboard (all people), one chip per user, Nightly check, System.
+  named users exist). The Activity log shows people as `@username` and a failed sign-in as `Typed "name"`, so a typed
+  "system" can't pass for the System. Filters: Everything, Dashboard (all people), one chip per user, Nightly check, System.
 
 **Two-step sign-in is built but switched off** (Deenu's call, 21 Nov 2026): it turns on
 only with `'two_step' => true` in that `admin` block (`ADMIN_TWO_STEP` in `index.php`). When on,
@@ -345,6 +353,8 @@ sign-in also needs a 6-digit code from an authenticator app (`lib/totp.php`, one
 password-only sessions are sent back to sign in. Each person's first sign-in after switching it on sets up their own key.
 A viewer can sign in with their own code but cannot make new backup codes (that is a change). Lost phone and backup
 codes: delete that person's row in `admin_auth` in phpMyAdmin and they set it up afresh. Health shows an info line while it is off.
+Since schema 15 the keys are per username: if Deenu set two-step up under the single password, turning it on after
+switching to named users means he sets it up again under `deenu_khan` (the old `''` row is only for the single password).
 
 **What it can change (and nothing else):**
 - **Settings page:** the Zoom link, the WhatsApp community link, the coupon (pause, use limit), and a WhatsApp messages pause switch.
@@ -407,17 +417,23 @@ several buttons, `ui_tick` row boxes, `ui_pager`), so every page looks the same.
 
 - **Layout rule:** one row of four KPIs, then cards on a six-column grid sized `third`, `half`,
   `two-thirds` or `full`. Styles live only in `api/admin/admin.css` (bump `ADMIN_CSS_VERSION` in
-  `index.php` when it changes; 23 since the redesign). No JavaScript: the chart tooltips, the phone menu
+  `index.php` when it changes; 24 now). No JavaScript: the chart tooltips, the phone menu
   (a `#nav-open` checkbox) and the toasts are pure CSS.
 - **Design (redesign, 2 Dec 2026):** a light canvas, the sidebar as a floating white card (grouped, icon + label,
   the current page a filled pill), big white cards with a 24px radius and very soft shadows, large numbers, pill
   buttons, chips and period picker, soft status pills with a dot, rounded chart bars with today's bar hatched.
   Overview opens with a greeting ("Good evening, Deenu" + the date; the page's `heading` key) and its first KPI is
   the filled hero card; Revenue and Seats get trend chips against the previous period (`m_sales_before`, `trend`
-  in `ui_kpis`). Motion is CSS only and small: cards rise in with a short stagger, bars grow, hover lifts with a
-  soft glow, the toast slides in. All of it is off under `prefers-reduced-motion`, and on the inbox's 30-second
-  auto-refresh (`auto=1` adds `is-auto` to the body). Keep KPI markup exactly `kpi` / `kpi-label` / `kpi-value` /
-  `kpi-note` in that order: the test kit reads it. Below 860px the sidebar becomes a top bar with a Menu button.
+  in `ui_kpis`); "things need you" shows the three most urgent and links to System health for the rest.
+  Cards keep their own height (`align-items: start`). Chart bars are at least 3:1 against white in every set.
+  Motion is CSS only and quick (about 0.25 s): the KPIs and first two cards rise in, bars grow, buttons glow on
+  hover (cards don't lift), the toast slides in. Off under `prefers-reduced-motion`, on the inbox's 30-second
+  auto-refresh (`auto=1` adds `is-auto`) and on the page after a change (`is-after`, when a toast shows).
+  Keep KPI markup exactly `kpi` / `kpi-label` / `kpi-value` / `kpi-note` in that order: the test kit reads it.
+  Widths: above 1180px the full sidebar; 861–1180px an icon rail (labels kept for screen readers, titles on hover)
+  with four KPIs across; 860px and below a top bar with a Menu button. A page can add a body class with its `class`
+  key (the conversation view uses `is-thread`, which hides its KPIs on a phone; the window state is a pill in the
+  header). Tables show a soft edge shadow when they scroll sideways. Content is at most 1600px wide, centred.
 - **Colour sets:** three token sets on `<html data-theme>`: `forest` (default: green `#17804C`, white text on it),
   `teal` (brand `#3ECFCF` with ink text, ink nav pill) and `lime` (`#B5EB6E` with dark text, dark-green buttons
   with lime text). Every rule uses tokens only; all text pairs pass WCAG AA (never white on teal or lime).
