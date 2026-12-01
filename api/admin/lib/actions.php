@@ -44,17 +44,25 @@ function admin_code_ok(PDO $pdo, array $config): bool
         admin_flash('bad', 'Too many wrong codes. Wait 15 minutes, then try again.');
         return false;
     }
-    if (totp_confirm($pdo, (string) ($_POST['code'] ?? ''), time())) {
+    if (totp_confirm($pdo, admin_who()['user'], (string) ($_POST['code'] ?? ''), time())) {
         return true;
     }
     admin_fails($config, true);
-    tg_audit($config, 'admin', 'code_failed', 'settings change');
+    tg_audit($config, admin_actor(), 'code_failed', 'settings change');
     admin_flash('bad', 'That code did not work, so nothing changed. Use the newest code from your authenticator app.');
     return false;
 }
 
 function admin_handle_post(PDO $pdo, array $config): void
 {
+    // A read-only account changes nothing: refused here, before any action below runs.
+    // (Signing out is handled in index.php before this.) The forms are not drawn for
+    // viewers either, so this only meets a hand-made or stale request.
+    if (admin_read_only()) {
+        tg_audit($config, admin_actor(), 'readonly_refused', mb_substr(is_string($_POST['action'] ?? null) ? $_POST['action'] : '', 0, 40));
+        admin_flash('bad', 'Read-only account. Nothing changed.');
+        admin_done();
+    }
     if (!admin_token_ok()) {
         admin_flash('bad', 'This page was open too long. Nothing changed. Try again.');
         admin_done();
@@ -138,8 +146,8 @@ function admin_handle_post(PDO $pdo, array $config): void
                 break;
             }
             [$plain, $hashes] = totp_backup_codes();
-            $pdo->prepare('UPDATE admin_auth SET backup_codes = ? WHERE id = 1')->execute([json_encode($hashes)]);
-            tg_audit($config, 'admin', 'backup_codes_new');
+            $pdo->prepare('UPDATE admin_auth SET backup_codes = ? WHERE user = ?')->execute([json_encode($hashes), admin_who()['user']]);
+            tg_audit($config, admin_actor(), 'backup_codes_new');
             admin_flash('good', 'New backup codes. The old ones no longer work. Save these somewhere safe.', ['codes' => $plain]);
             break;
 
@@ -151,7 +159,7 @@ function admin_handle_post(PDO $pdo, array $config): void
                 WHERE id = ? AND addon = 1 AND status = 'paid' AND product = ?");
             $q->execute($sent ? [tg_ist(time()), $id, $config['product']] : [$id, $config['product']]);
             if ($q->rowCount() > 0) {
-                tg_audit($config, 'admin', $sent ? 'addon_sent' : 'addon_unsent', 'booking ' . $id);
+                tg_audit($config, admin_actor(), $sent ? 'addon_sent' : 'addon_unsent', 'booking ' . $id);
                 admin_flash('good', $sent ? 'Marked as sent.' : 'Marked as not sent yet.');
             }
             break;
@@ -164,7 +172,7 @@ function admin_handle_post(PDO $pdo, array $config): void
             $q = $pdo->prepare("UPDATE bookings SET addon_sent_at = ? WHERE session_at = ? AND addon = 1 AND status = 'paid'
                 AND product = ? AND addon_sent_at IS NULL");
             $q->execute([tg_ist(time()), $at, $config['product']]);
-            tg_audit($config, 'admin', 'addon_sent', $q->rowCount() . ' buyers, session ' . $at);
+            tg_audit($config, admin_actor(), 'addon_sent', $q->rowCount() . ' buyers, session ' . $at);
             admin_flash('good', $q->rowCount() . ' add-on buyer' . ($q->rowCount() === 1 ? '' : 's') . ' marked as sent.');
             break;
 
@@ -205,7 +213,7 @@ function admin_handle_post(PDO $pdo, array $config): void
                 admin_flash('bad', 'Meta could not be reached, so nothing was submitted. Check the token in the private config.');
                 break;
             }
-            tg_audit($config, 'admin', 'whatsapp_submit', implode('; ', array_map(static fn($r) => $r[0] . ': ' . $r[1], $result)));
+            tg_audit($config, admin_actor(), 'whatsapp_submit', implode('; ', array_map(static fn($r) => $r[0] . ': ' . $r[1], $result)));
             admin_flash('good', 'Sent to Meta. ' . implode('. ', array_map(static fn($r) => $r[0] . ': ' . $r[1], $result)) . '.');
             break;
 
@@ -216,7 +224,7 @@ function admin_handle_post(PDO $pdo, array $config): void
             [$status, $body] = tg_wa_graph($config, 'POST', rawurlencode((string) $config['whatsapp']['waba_id']) . '/subscribed_apps');
             admin_wa_forget($config);
             $ok = $status >= 200 && $status < 300;
-            tg_audit($config, 'admin', 'whatsapp_subscribe', $ok ? 'connected' : tg_wa_error_text($config, $status, $body));
+            tg_audit($config, admin_actor(), 'whatsapp_subscribe', $ok ? 'connected' : tg_wa_error_text($config, $status, $body));
             admin_flash($ok ? 'good' : 'bad', $ok ? 'Connected. Meta now sends delivery news and replies to this site.'
                 : 'Meta refused: ' . tg_wa_error_text($config, $status, $body));
             break;
@@ -234,7 +242,7 @@ function admin_handle_post(PDO $pdo, array $config): void
                 ['messaging_product' => 'whatsapp', 'pin' => $pin]);
             admin_wa_forget($config);
             $ok = $status >= 200 && $status < 300;
-            tg_audit($config, 'admin', 'whatsapp_register', $ok ? 'registered' : tg_wa_error_text($config, $status, $body));
+            tg_audit($config, admin_actor(), 'whatsapp_register', $ok ? 'registered' : tg_wa_error_text($config, $status, $body));
             admin_flash($ok ? 'good' : 'bad', $ok ? 'Registered. The number can send now. Save the PIN in your password manager.'
                 : 'Meta refused: ' . tg_wa_error_text($config, $status, $body));
             break;
@@ -338,7 +346,7 @@ function admin_wa_test(PDO $pdo, array $config, string $template, string $to): v
     tg_wa_log_out($pdo, $to, ['kind' => 'template', 'body' => $shown['body'], 'buttons' => $shown['buttons'],
         'template' => $t['name'], 'category' => $t['category'] ?? 'UTILITY', 'sent_by' => 'test', 'wa_id' => $result['id'],
         'outbox_id' => $outboxId, 'status' => $result['ok'] ? 'sent' : 'failed', 'error' => $result['ok'] ? null : $result['error']], rp_now($config));
-    tg_audit($config, 'admin', 'whatsapp_test', $template . ' to ' . tg_wa_pretty($to) . ': ' . ($result['ok'] ? 'sent' : $result['error']));
+    tg_audit($config, admin_actor(), 'whatsapp_test', $template . ' to ' . tg_wa_pretty($to) . ': ' . ($result['ok'] ? 'sent' : $result['error']));
     admin_flash($result['ok'] ? 'good' : 'bad', $result['ok']
         ? 'Sent to ' . tg_wa_pretty($to) . '. Check your phone. Delivered and read show in the send log within a minute.'
         : 'Not sent. ' . admin_wa_next_step((string) $result['error']));
@@ -373,7 +381,7 @@ function admin_resend_confirmation(PDO $pdo, array $config, int $bookingId): voi
     ];
     $route = '';
     if (!rp_send_buyer_email($config, $sale, $route)) {
-        tg_audit($config, 'admin', 'resend_failed', $paymentId . ': ' . $route);
+        tg_audit($config, admin_actor(), 'resend_failed', $paymentId . ': ' . $route);
         admin_flash('bad', 'The mail server did not take it, so it was not sent. Try again in a few minutes. The reason is in the Activity log.');
         return;
     }
@@ -386,6 +394,6 @@ function admin_resend_confirmation(PDO $pdo, array $config, int $bookingId): voi
         @file_put_contents($marker, 'sent by hand');
     }
     @unlink(admin_private($config) . '/razorpay-mailfail/' . $paymentId);
-    tg_audit($config, 'admin', 'resend_confirm', $paymentId . ' to ' . $b['email']);
+    tg_audit($config, admin_actor(), 'resend_confirm', $paymentId . ' to ' . $b['email']);
     admin_flash('good', 'Confirmation email sent again to ' . $b['email'] . '.');
 }

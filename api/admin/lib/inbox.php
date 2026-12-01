@@ -315,7 +315,7 @@ function admin_inbox_person(PDO $pdo, array $config, array $wc, int $now): strin
             'Turn WhatsApp back on', 'quiet', 'stack');
     } else {
         $pairs[] = ['WhatsApp messages', ui_pill('On', 'good')];
-        $stop = '<p class="notice"><a class="row-link" href="' . h(admin_url($back + ['ask' => 'optout'])) . '#confirm">Stop WhatsApp for this number</a></p>';
+        $stop = ui_owner('<p class="notice"><a class="row-link" href="' . h(admin_url($back + ['ask' => 'optout'])) . '#confirm">Stop WhatsApp for this number</a></p>');
     }
 
     $tags = rows($pdo, 'SELECT tag FROM wa_tags WHERE wa_contact_id = ? ORDER BY tag', [$id]);
@@ -361,7 +361,7 @@ function admin_inbox_action(PDO $pdo, array $config, string $action): void
                 ->execute([$title, $body, tg_ist($now), tg_ist($now)]);
             $id = (int) $pdo->lastInsertId();
         }
-        tg_audit($config, 'admin', 'whatsapp_quick_saved', 'quick reply ' . $id . ', ' . mb_strlen($body) . ' chars');
+        tg_audit($config, admin_actor(), 'whatsapp_quick_saved', 'quick reply ' . $id . ', ' . mb_strlen($body) . ' chars');
         admin_flash('good', 'Quick reply saved.');
         return;
     }
@@ -370,7 +370,7 @@ function admin_inbox_action(PDO $pdo, array $config, string $action): void
         $q = $pdo->prepare('DELETE FROM wa_quick_replies WHERE id = ?');
         $q->execute([$id]);
         if ($q->rowCount() > 0) {
-            tg_audit($config, 'admin', 'whatsapp_quick_deleted', 'quick reply ' . $id);
+            tg_audit($config, admin_actor(), 'whatsapp_quick_deleted', 'quick reply ' . $id);
             admin_flash('good', 'Quick reply deleted.');
         }
         return;
@@ -419,7 +419,7 @@ function admin_inbox_action(PDO $pdo, array $config, string $action): void
             $sent = tg_wa_send_text_result($config, $phone, $text);
             tg_wa_log_out($pdo, $phone, ['kind' => 'text', 'body' => $text, 'sent_by' => 'admin', 'wa_id' => $sent['id'],
                 'status' => $sent['ok'] ? 'sent' : 'failed', 'error' => $sent['error'], 'billable' => false], $now);
-            tg_audit($config, 'admin', 'whatsapp_reply', $who . ', ' . mb_strlen($text) . ' chars' . ($sent['ok'] ? '' : ': not sent, ' . $sent['error']));
+            tg_audit($config, admin_actor(), 'whatsapp_reply', $who . ', ' . mb_strlen($text) . ' chars' . ($sent['ok'] ? '' : ': not sent, ' . $sent['error']));
             if ($sent['ok']) {
                 // Blue ticks on their phone for the message we just answered.
                 $last = (string) (value($pdo, "SELECT wa_id FROM wa_messages WHERE wa_contact_id = ? AND direction = 'in' AND wa_id IS NOT NULL
@@ -480,7 +480,7 @@ function admin_inbox_action(PDO $pdo, array $config, string $action): void
             tg_wa_log_out($pdo, $phone, ['kind' => 'template', 'body' => $shown['body'], 'buttons' => $shown['buttons'], 'template' => $t['name'],
                 'category' => $t['category'] ?? 'UTILITY', 'sent_by' => 'admin', 'wa_id' => $result['id'], 'outbox_id' => $outboxId,
                 'status' => $result['ok'] ? 'sent' : 'failed', 'error' => $result['error']], $now);
-            tg_audit($config, 'admin', 'whatsapp_template_one', $t['name'] . ' to ' . $who . ': ' . ($result['ok'] ? 'sent' : $result['error']));
+            tg_audit($config, admin_actor(), 'whatsapp_template_one', $t['name'] . ' to ' . $who . ': ' . ($result['ok'] ? 'sent' : $result['error']));
             admin_flash($result['ok'] ? 'good' : 'bad', $result['ok'] ? 'Template sent to ' . tg_wa_pretty($phone) . '. When they reply, the window opens again.'
                 : 'Not sent. ' . admin_wa_next_step((string) $result['error']));
             return;
@@ -489,7 +489,7 @@ function admin_inbox_action(PDO $pdo, array $config, string $action): void
         case 'wa_thread_open':
             $done = $action === 'wa_thread_done';
             $pdo->prepare('UPDATE wa_contacts SET closed_at = ' . ($done ? '?' : 'NULL') . ' WHERE id = ?')->execute($done ? [tg_ist($now), $id] : [$id]);
-            tg_audit($config, 'admin', $done ? 'whatsapp_done' : 'whatsapp_reopened', $who);
+            tg_audit($config, admin_actor(), $done ? 'whatsapp_done' : 'whatsapp_reopened', $who);
             admin_flash('good', $done ? 'Marked done.' : 'Reopened.');
             return;
 
@@ -519,7 +519,7 @@ function admin_inbox_action(PDO $pdo, array $config, string $action): void
             $pdo->prepare('INSERT INTO wa_inbound (wa_id, phone, kind, received_at) VALUES (?, ?, ?, ?)')
                 ->execute(['admin:' . $id . ':' . $now . ':' . bin2hex(random_bytes(3)), $phone, $kind, tg_ist($now)]);
             $ids = tg_wa_apply_stop($pdo, $config, $phone, $kind, $now);
-            tg_audit($config, 'admin', $kind === 'stop' ? 'whatsapp_stop_by_admin' : 'whatsapp_start_by_admin',
+            tg_audit($config, admin_actor(), $kind === 'stop' ? 'whatsapp_stop_by_admin' : 'whatsapp_start_by_admin',
                 $who . ($ids ? ', contact ' . implode(', ', $ids) : ''));
             admin_flash('good', $kind === 'stop' ? 'WhatsApp stopped for ' . tg_wa_pretty($phone) . '. Queued WhatsApp messages to them are cancelled. Emails still go.'
                 : 'WhatsApp is back on for ' . tg_wa_pretty($phone) . '. Reminders still ahead of them will go.');
@@ -537,7 +537,7 @@ function admin_inbox_action(PDO $pdo, array $config, string $action): void
             } else {
                 $pdo->prepare('DELETE FROM wa_tags WHERE wa_contact_id = ? AND tag = ?')->execute([$id, $tag]);
             }
-            tg_audit($config, 'admin', $action === 'wa_tag_add' ? 'whatsapp_tag_added' : 'whatsapp_tag_removed', $who . ': ' . $tag);
+            tg_audit($config, admin_actor(), $action === 'wa_tag_add' ? 'whatsapp_tag_added' : 'whatsapp_tag_removed', $who . ': ' . $tag);
             admin_flash('good', $action === 'wa_tag_add' ? 'Tag ' . $tag . ' added.' : 'Tag ' . $tag . ' removed.');
             return;
     }
@@ -604,7 +604,7 @@ function admin_inbox_send_custom(PDO $pdo, array $config, array $wc, array $t, i
     tg_wa_log_out($pdo, $phone, ['kind' => 'template', 'body' => tg_wat_text($shown), 'buttons' => $shown['buttons'], 'template' => $fresh['name'],
         'category' => $fresh['meta_category'] ?: $fresh['category'], 'sent_by' => 'admin', 'wa_id' => $result['id'], 'outbox_id' => $outboxId,
         'status' => $result['ok'] ? 'sent' : 'failed', 'error' => $result['error']], $now);
-    tg_audit($config, 'admin', 'whatsapp_template_one', $fresh['name'] . ' to ' . $who . ': ' . ($result['ok'] ? 'sent' : $result['error']));
+    tg_audit($config, admin_actor(), 'whatsapp_template_one', $fresh['name'] . ' to ' . $who . ': ' . ($result['ok'] ? 'sent' : $result['error']));
     admin_flash($result['ok'] ? 'good' : 'bad', $result['ok'] ? 'Template sent to ' . tg_wa_pretty($phone) . '. When they reply, the window opens again.'
         : 'Not sent. ' . admin_wa_next_step((string) $result['error']));
 }

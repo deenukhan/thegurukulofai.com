@@ -6,12 +6,15 @@
  * people from the business number), WhatsApp templates, broadcasts, automation rules
  * and tags on WhatsApp contacts.
  *
- * Not linked from anywhere and kept out of search. Sign-in is the password (hash in
- * the private config's `admin` block). Two-step sign-in (a code from an authenticator
- * app, lib/totp.php) is off unless the admin block has 'two_step' => true; with it on,
- * every settings change also needs a fresh code. Five wrong tries from one address
- * lock it for 15 minutes. It signs out after 30 minutes idle. Sign-ins and downloads
- * are written to the audit table.
+ * Not linked from anywhere and kept out of search. Sign-in is a username and password
+ * per person (the private config's admin 'users' block, lib/users.php), or, with no
+ * users block, the old single password (admin.password_hash). An owner can change
+ * things; a viewer sees everything and changes nothing. Two-step sign-in (a code from
+ * an authenticator app, lib/totp.php) is off unless the admin block has
+ * 'two_step' => true; with it on, each person has their own app key, and every settings
+ * change also needs a fresh code. Five wrong tries from one address lock it for
+ * 15 minutes. It signs out after 30 minutes idle. Sign-ins, downloads and changes are
+ * written to the audit table with the person's name.
  *
  * Pages are listed in lib/sections.php; each one is a file in views/.
  */
@@ -20,6 +23,7 @@ require dirname(__DIR__) . '/razorpay/store.php';
 require dirname(__DIR__) . '/razorpay/emails.php';
 require dirname(__DIR__) . '/razorpay/whatsapp.php';
 require __DIR__ . '/lib/helpers.php';
+require __DIR__ . '/lib/users.php';
 require __DIR__ . '/lib/ui.php';
 require __DIR__ . '/lib/checks.php';
 require __DIR__ . '/lib/whatsapp.php';
@@ -38,8 +42,11 @@ header("Content-Security-Policy: default-src 'none'; style-src 'self' 'unsafe-in
 header('X-Frame-Options: DENY');
 header('Referrer-Policy: no-referrer');
 
-$hash = (string) ($config['admin']['password_hash'] ?? '');
-if ($hash === '' || str_starts_with($hash, 'PASTE')) {
+$admin = is_array($config['admin'] ?? null) ? $config['admin'] : [];
+$hash = (string) ($admin['password_hash'] ?? '');
+$users = admin_config_users($admin);
+define('ADMIN_NAMED_USERS', $users !== []);
+if (!ADMIN_NAMED_USERS && ($hash === '' || str_starts_with($hash, 'PASTE'))) {
     http_response_code(503);
     exit('Not available.');
 }
@@ -144,9 +151,25 @@ function admin_document(string $title, string $body, string $bodyClass = '', int
     exit;
 }
 
+// ---------- Who this session belongs to ----------
+// A session names its user ('' for the single password). It stays valid only while
+// that fits the config: a named user still in the users block, or '' with no users
+// block. So a user removed from the config, or the switch to named users, signs out.
+$signedOutNote = '';
+if (!empty($_SESSION['auth']) || !empty($_SESSION['pw_ok'])) {
+    $sessionUser = is_string($_SESSION['user'] ?? null) ? $_SESSION['user'] : '';
+    if (ADMIN_NAMED_USERS ? isset($users[$sessionUser]) : $sessionUser === '') {
+        admin_who(['user' => $sessionUser, 'role' => ADMIN_NAMED_USERS ? $users[$sessionUser]['role'] : 'owner']);
+    } else {
+        $_SESSION = [];
+        session_regenerate_id(true);
+        $signedOutNote = 'Your sign-in changed. Sign in again.';
+    }
+}
+
 // ---------- Sign out, and idle timeout ----------
 if (($_POST['action'] ?? '') === 'logout' && admin_token_ok()) {
-    tg_audit($config, 'admin', 'logout');
+    tg_audit($config, admin_actor(), 'logout');
     $_SESSION = [];
     session_destroy();
     header('Location: ./');
@@ -155,6 +178,7 @@ if (($_POST['action'] ?? '') === 'logout' && admin_token_ok()) {
 if (!empty($_SESSION['auth']) && time() - (int) ($_SESSION['seen'] ?? 0) > ADMIN_IDLE) {
     $_SESSION = [];
     session_regenerate_id(true);
+    admin_who(['user' => '', 'role' => 'viewer']);
 }
 
 /** The sign-in card: logo, heading, any error, then the form fields (html). */
@@ -164,7 +188,8 @@ function admin_login_page(string $heading, string $text, string $error, string $
         . '<img src="/assets/images/logo-tgai.png" alt="The Gurukul of AI" class="login-logo">'
         . '<h1>' . h($heading) . '</h1><p class="muted">' . $text . '</p>'
         . ($error !== '' ? '<p class="login-error" role="alert">' . h($error) . '</p>' : '')
-        . '<form method="post"><input type="hidden" name="csrf" value="' . h(admin_token()) . '">' . $fields . '</form></div></main>', 'is-login');
+        . '<form method="post"><input type="hidden" name="csrf" value="' . h(admin_token()) . '">' . $fields . '</form></div>'
+        . '<p class="login-foot">The Gurukul of AI · Masterclass dashboard</p></main>', 'is-login');
 }
 
 function admin_code_field(string $label = 'Code from your authenticator app'): string
@@ -173,55 +198,72 @@ function admin_code_field(string $label = 'Code from your authenticator app'): s
         . '<input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required autofocus>';
 }
 
-// ---------- Sign in, step 1: the password ----------
+// ---------- Sign in, step 1: username and password ----------
 // Fully signed in means $_SESSION['auth'] is 'mfa' (password and code), or 'pw'
 // (password only) while two-step sign-in is off. Turning it on sends 'pw' sessions
 // back here. Anything else, such as an old 'admin' session, signs in again too.
 $signedIn = ($_SESSION['auth'] ?? '') === 'mfa' || (!ADMIN_TWO_STEP && ($_SESSION['auth'] ?? '') === 'pw');
 if (!$signedIn) {
-    $error = '';
+    $error = $signedOutNote;
     [$fails] = admin_fails($config);
     $passwordOk = !empty($_SESSION['pw_ok']) && time() - (int) $_SESSION['pw_ok'] < 300;
     $action = (string) ($_POST['action'] ?? '');
 
     if (!$passwordOk) {
+        $typed = is_string($_POST['username'] ?? null) ? $_POST['username'] : '';
         if ($action === 'login') {
             if ($fails >= ADMIN_MAX_FAILS) {
                 $error = 'Too many wrong tries. Wait 15 minutes.';
-            } elseif (!admin_token_ok() || !password_verify((string) ($_POST['password'] ?? ''), $hash)) {
-                [$fails] = admin_fails($config, true);
-                tg_audit($config, 'admin', 'login_failed');
-                $error = $fails >= ADMIN_MAX_FAILS ? 'Too many wrong tries. Wait 15 minutes.' : 'Wrong password.';
             } else {
-                session_regenerate_id(true);
-                if (!ADMIN_TWO_STEP) {
-                    admin_fails($config, false, true);
-                    $_SESSION = ['auth' => 'pw', 'seen' => time(), 'csrf' => bin2hex(random_bytes(16))];
-                    tg_audit($config, 'admin', 'login', 'password');
+                // Named users: an unknown name is checked against a real user's hash and then
+                // refused, so a wrong name and a wrong password take the same time and give the
+                // same message. Without a users block, the single password as before.
+                $name = ADMIN_NAMED_USERS ? admin_username($typed) : '';
+                $known = !ADMIN_NAMED_USERS || isset($users[$name]);
+                $against = ADMIN_NAMED_USERS ? ($users[$name]['hash'] ?? reset($users)['hash']) : $hash;
+                $passwordMatches = password_verify(is_string($_POST['password'] ?? null) ? $_POST['password'] : '', $against);
+                if (!admin_token_ok() || !$known || !$passwordMatches) {
+                    [$fails] = admin_fails($config, true);
+                    tg_audit($config, ADMIN_NAMED_USERS ? admin_actor(admin_typed_name($typed)) : 'admin', 'login_failed',
+                        ADMIN_NAMED_USERS ? ($known ? 'wrong password' : 'no such user') : '');
+                    $error = $fails >= ADMIN_MAX_FAILS ? 'Too many wrong tries. Wait 15 minutes.'
+                        : (ADMIN_NAMED_USERS ? 'Wrong username or password.' : 'Wrong password.');
                 } else {
-                    $_SESSION = ['pw_ok' => time(), 'csrf' => bin2hex(random_bytes(16))];
+                    session_regenerate_id(true);
+                    if (!ADMIN_TWO_STEP) {
+                        admin_fails($config, false, true);
+                        $_SESSION = ['auth' => 'pw', 'user' => $name, 'seen' => time(), 'csrf' => bin2hex(random_bytes(16))];
+                        tg_audit($config, admin_actor($name), 'login', 'password');
+                    } else {
+                        $_SESSION = ['pw_ok' => time(), 'user' => $name, 'csrf' => bin2hex(random_bytes(16))];
+                    }
+                    header('Location: ./');
+                    exit;
                 }
-                header('Location: ./');
-                exit;
             }
         }
-        admin_login_page('Masterclass dashboard', 'Sign in to see sales, people and emails.', $error,
-            '<input type="hidden" name="action" value="login"><label for="pw">Password</label>'
-            . '<input id="pw" type="password" name="password" autocomplete="current-password" required autofocus>'
+        admin_login_page('Welcome back', 'Sign in to see sales, people and messages.', $error,
+            '<input type="hidden" name="action" value="login">'
+            . (ADMIN_NAMED_USERS ? '<label for="user">Username</label>'
+                . '<input id="user" name="username" value="' . h(admin_username($typed)) . '" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" required'
+                . ($typed === '' ? ' autofocus' : '') . '>' : '')
+            . '<label for="pw">Password</label>'
+            . '<input id="pw" type="password" name="password" autocomplete="current-password" required' . (!ADMIN_NAMED_USERS || $typed !== '' ? ' autofocus' : '') . '>'
             . '<button type="submit" class="btn btn-primary">' . (ADMIN_TWO_STEP ? 'Continue' : 'Sign in') . '</button>');
     }
 
-    // ---------- Step 2: a code from the authenticator app ----------
+    // ---------- Step 2: a code from the authenticator app (each person has their own key) ----------
+    $who = (string) ($_SESSION['user'] ?? '');
     $pdo = tg_db($config);
     if ($pdo === null) {
         admin_login_page('The database is not answering', 'Check the db block in the private config, then reload this page.', '', '');
     }
-    $record = totp_record($pdo);
-    $finish = static function (string $how) use ($config): void {
+    $record = totp_record($pdo, $who);
+    $finish = static function (string $how) use ($config, $who): void {
         admin_fails($config, false, true);
         session_regenerate_id(true);
-        $_SESSION = ['auth' => 'mfa', 'seen' => time(), 'csrf' => bin2hex(random_bytes(16))] + array_intersect_key($_SESSION, ['flash' => 1]);
-        tg_audit($config, 'admin', 'login', $how);
+        $_SESSION = ['auth' => 'mfa', 'user' => $who, 'seen' => time(), 'csrf' => bin2hex(random_bytes(16))] + array_intersect_key($_SESSION, ['flash' => 1]);
+        tg_audit($config, admin_actor($who), 'login', $how);
         header('Location: ./');
         exit;
     };
@@ -238,10 +280,10 @@ if (!$signedIn) {
                 $error = 'That code did not match. Check the app shows "Gurukul" and try the newest code.';
             } else {
                 [$plain, $hashes] = totp_backup_codes();
-                $save = $pdo->prepare('INSERT IGNORE INTO admin_auth (id, totp_secret, backup_codes, last_step) VALUES (1, ?, ?, ?)');
-                $save->execute([$secret, json_encode($hashes), $step]); // this code is now used up
+                $save = $pdo->prepare('INSERT IGNORE INTO admin_auth (user, totp_secret, backup_codes, last_step) VALUES (?, ?, ?, ?)');
+                $save->execute([$who, $secret, json_encode($hashes), $step]); // this code is now used up
                 if ($save->rowCount() === 1) {
-                    tg_audit($config, 'admin', 'mfa_setup');
+                    tg_audit($config, admin_actor($who), 'mfa_setup');
                     $_SESSION['flash'] = ['tone' => 'good', 'text' => 'Two-step sign-in is on. Save these backup codes somewhere safe, such as your password manager. Each works once, if you ever lose your phone.', 'codes' => $plain];
                     unset($_SESSION['new_secret']);
                     $finish('set up two-step sign-in');
@@ -253,7 +295,7 @@ if (!$signedIn) {
         admin_login_page('Set up two-step sign-in', 'One time only. From now on, signing in needs your password and a 6-digit code from your phone.', $error,
             '<input type="hidden" name="action" value="mfa_setup">'
             . '<ol class="setup-steps"><li>Install <strong>Google Authenticator</strong> (or any authenticator app) on your phone.</li>'
-            . '<li>On your phone, tap <a href="' . h(totp_uri($secret)) . '">this link</a>. Or in the app tap <strong>+</strong>, then <strong>Enter a setup key</strong>, name it Gurukul, and type this key:</li></ol>'
+            . '<li>On your phone, tap <a href="' . h(totp_uri($secret, $who)) . '">this link</a>. Or in the app tap <strong>+</strong>, then <strong>Enter a setup key</strong>, name it Gurukul, and type this key:</li></ol>'
             . '<p class="setup-key"><code>' . h($grouped) . '</code></p>'
             . '<p class="muted small">Keep this key private. Anyone with it can make your codes.</p>'
             . admin_code_field('3. Type the 6-digit code the app shows')
@@ -263,15 +305,15 @@ if (!$signedIn) {
     if ($action === 'mfa' && admin_token_ok()) {
         if ($fails >= ADMIN_MAX_FAILS) {
             $error = 'Too many wrong tries. Wait 15 minutes.';
-        } elseif (($how = totp_sign_in($pdo, (string) ($_POST['code'] ?? ''), time())) !== null) {
+        } elseif (($how = totp_sign_in($pdo, $who, (string) ($_POST['code'] ?? ''), time())) !== null) {
             if ($how === 'backup') {
-                $left = count(json_decode((string) (totp_record($pdo)['backup_codes'] ?? '[]'), true) ?: []);
+                $left = count(json_decode((string) (totp_record($pdo, $who)['backup_codes'] ?? '[]'), true) ?: []);
                 $_SESSION['flash'] = ['tone' => 'warn', 'text' => 'You signed in with a backup code. ' . $left . ' left. Make new ones in Settings if you are running low.'];
             }
             $finish($how === 'backup' ? 'backup code' : 'app code');
         } else {
             [$fails] = admin_fails($config, true);
-            tg_audit($config, 'admin', 'code_failed');
+            tg_audit($config, admin_actor($who), 'code_failed');
             $error = $fails >= ADMIN_MAX_FAILS ? 'Too many wrong tries. Wait 15 minutes.' : 'That code did not work. Codes change every 30 seconds, and each works once.';
         }
     }
@@ -378,12 +420,15 @@ if (is_array($flash)) {
             . '<label for="toast-close" class="toast-x" aria-label="Close">' . icon('x') . '</label></div>';
 }
 
+$me = admin_display_name(admin_who()['user']);
 $back = $page['back'] ? '<a class="back" href="' . h($page['back'][1]) . '">' . icon('back') . h($page['back'][0]) . '</a>' : '';
 
 admin_document($page['title'], '<a class="skip" href="#main">Skip to content</a><div class="app">'
     . '<aside class="side"><a class="brand" href="./"><img src="/assets/images/favicon.png" alt="" width="32" height="32">'
     . '<span><strong>Gurukul</strong><small>Masterclass dashboard</small></span></a>'
     . '<nav class="nav" aria-label="Dashboard">' . $nav . '</nav>'
+    . '<div class="side-user"><span class="avatar" aria-hidden="true">' . h(strtoupper(substr($me !== '' ? $me : 'Y', 0, 1))) . '</span>'
+    . '<span class="side-user-name">' . h($me !== '' ? $me : 'You') . '</span>' . (admin_read_only() ? ui_pill('Read-only', 'info') : '') . '</div>'
     . '<form class="side-foot" method="post"><input type="hidden" name="action" value="logout">'
     . '<input type="hidden" name="csrf" value="' . h(admin_token()) . '">'
     . '<button type="submit" class="nav-item">' . icon('logout') . '<span>Sign out</span></button></form></aside>'

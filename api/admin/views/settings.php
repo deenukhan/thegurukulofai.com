@@ -14,7 +14,7 @@ return static function (array $d): array {
         return $from === 'dashboard' ? ui_pill('Set here', 'info') : ui_pill('From the config file', 'neutral');
     };
     $reset = static function (string $name, string $from, string $anchor): string {
-        if ($from !== 'dashboard') {
+        if ($from !== 'dashboard' || admin_read_only()) {
             return '';
         }
         return '<details class="reset"><summary>Use the config file value instead</summary>'
@@ -109,16 +109,16 @@ return static function (array $d): array {
             ['Signs out after', '30 minutes idle'],
         ]) . '<p class="notice">' . icon('info') . '<span>To turn it on, add <code>\'two_step\' => true</code> to the admin block of the private config. The next sign-in then sets it up with your phone.</span></p>', ['id' => 'security']);
     } else {
-        $auth = totp_record($pdo);
+        $auth = totp_record($pdo, admin_who()['user']);
         $left = count(json_decode((string) ($auth['backup_codes'] ?? '[]'), true) ?: []);
         $securityBody = ui_facts([
             ['Two-step sign-in', ui_pill('On', 'good') . ' <span class="muted">since ' . h(when($auth['enabled_at'] ?? null, 'j M Y')) . '</span>'],
             ['Backup codes left', $left <= 2 ? ui_pill((string) $left, 'warn') : h((string) $left)],
             ['Signs out after', '30 minutes idle'],
         ])
-            . '<details class="reset"><summary>Make new backup codes</summary>'
-            . ui_post('backup_codes_new', ['#' => 'security'], '<p class="muted small">The old codes stop working.</p>' . ui_code_input(), 'Make new codes', 'quiet', 'stack') . '</details>'
-            . '<p class="notice">' . icon('info') . 'Lost your phone and your backup codes? In hPanel, open phpMyAdmin and empty the admin_auth table. The next sign-in sets it up again.</p>';
+            . ui_owner('<details class="reset"><summary>Make new backup codes</summary>'
+            . ui_post('backup_codes_new', ['#' => 'security'], '<p class="muted small">The old codes stop working.</p>' . ui_code_input(), 'Make new codes', 'quiet', 'stack') . '</details>')
+            . '<p class="notice">' . icon('info') . 'Lost your phone and your backup codes? In hPanel, open phpMyAdmin and delete your row in the admin_auth table' . (ADMIN_NAMED_USERS ? ' (user ' . h(admin_who()['user']) . ')' : '') . '. Your next sign-in sets it up again.</p>';
         $securityCard = ui_card('Sign-in security', $securityBody, ['id' => 'security']);
     }
 
@@ -139,7 +139,7 @@ return static function (array $d): array {
         }
         $undo = $c['id'] == $undoId
             ? ui_post('setting_undo', ['id' => $c['id'], '#' => 'history'], ui_code_input(), 'Undo now', 'primary', 'inline')
-            : ui_button('Undo', admin_url(['view' => 'settings', 'undo' => $c['id']]) . '#c' . (int) $c['id'], 'quiet');
+            : ui_owner(ui_button('Undo', admin_url(['view' => 'settings', 'undo' => $c['id']]) . '#c' . (int) $c['id'], 'quiet'));
         $list[] = ['<span class="anchor" id="c' . (int) $c['id'] . '"></span>' . h(when($c['at'], 'j M, g:i A')), h($defs[$c['name']]['label']), $show($c['name'], $c['old_value']), $show($c['name'], $c['new_value']), $undo];
     }
     $history = ui_card('Change history', ui_table(

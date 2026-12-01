@@ -41,8 +41,7 @@ return static function (array $d): array {
         foreach ($r['tags'] as $t) {
             $tags .= ui_pill($t, 'info');
         }
-        $table[] = [
-            ui_tick('phones[]', $r['phone'], 'Tick ' . $name),
+        $table[] = array_merge(admin_read_only() ? [] : [ui_tick('phones[]', $r['phone'], 'Tick ' . $name)], [
             ($href !== '' ? '<a class="person" href="' . h($href) . '">' . h($name) . '</a>' : h($name))
                 . '<small class="sub">' . h(tg_wa_pretty($r['phone'])) . ($r['email'] !== '' ? ' · ' . h($r['email']) : '') . '</small>',
             ui_pill($types[$r['type']][0], $types[$r['type']][1]),
@@ -51,17 +50,18 @@ return static function (array $d): array {
             $r['consent'] !== null ? h($r['consent']) . ($r['messaged'] ? '<small class="sub">and messaged you</small>' : '')
                 : ($r['messaged'] ? 'Messaged you' : '<span class="muted">No</span>'),
             $r['stop'] ? ui_pill('Said STOP', 'warn') : ($r['marketing_off'] ? ui_pill('Marketing off', 'neutral') : '<span class="muted">—</span>'),
-        ];
+        ]);
     }
 
     $tools = '<div class="toolbar">' . ui_chips($chips, $show, 'show', array_diff_key($base, ['show' => 1]))
         . ui_search($q, array_diff_key($base, ['q' => 1]), 'Search name, number or email') . '</div>';
     $from = $total === 0 ? 0 : ($page - 1) * ADMIN_WAC_PAGE + 1;
     $shown = $total === 0 ? 'Nobody matches.' : 'Showing ' . num($from) . ' to ' . num($from + count($slice) - 1) . ' of ' . num($total) . '.';
-    $tableHtml = ui_table([['', 'tick-col'], ['Person', ''], ['Type', ''], ['Tags', ''], ['Last message', 'muted nowrap'], ['Consent', ''], ['STOP', '']],
+    // A read-only account gets no tick boxes and no tag form (it can't change tags).
+    $tableHtml = ui_table(array_merge(admin_read_only() ? [] : [['', 'tick-col']], [['Person', ''], ['Type', ''], ['Tags', ''], ['Last message', 'muted nowrap'], ['Consent', ''], ['STOP', '']]),
         $table, ['empty' => 'Nobody matches.']);
     $tagRules = admin_wac_tag_rules($pdo);
-    $form = $slice
+    $form = $slice && !admin_read_only()
         ? ui_form('wac_tag', ['#' => 'contacts'], $tableHtml . '<div class="bulk">'
             . ui_field('Tag', 'tag', 'maxlength="30" required pattern="[A-Za-z0-9][A-Za-z0-9-]{0,29}" placeholder="for-example-vip" autocomplete="off"',
                 'Letters, numbers and hyphens. For the people you ticked on this page. Tags added here never send a message: '

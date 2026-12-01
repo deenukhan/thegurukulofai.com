@@ -195,7 +195,7 @@ function admin_coupon_create(PDO $pdo, array $config): void
             admin_coupon_fail('A coupon called ' . $code . ' already exists. Choose another code.');
         }
         $id = (int) $pdo->lastInsertId();
-        tg_audit($config, 'admin', 'coupon_made', $code . ': ' . $shown);
+        tg_audit($config, admin_actor(), 'coupon_made', $code . ': ' . $shown);
         admin_flash('good', 'Coupon ' . $code . ' is ready: ' . $shown . '. Its link is below, ready to copy.');
         $_POST['back'] = './?view=coupons#c' . $id;
         admin_done();
@@ -218,7 +218,7 @@ function admin_coupon_create(PDO $pdo, array $config): void
         admin_coupon_fail('Could not find enough unused codes. Try a different start for the codes.');
     }
     $pdo->commit();
-    tg_audit($config, 'admin', 'coupon_made', $count . ' codes, batch ' . $batch . ($prefix !== '' ? ', ' . $prefix . '-…' : '') . ': ' . $shown);
+    tg_audit($config, admin_actor(), 'coupon_made', $count . ' codes, batch ' . $batch . ($prefix !== '' ? ', ' . $prefix . '-…' : '') . ': ' . $shown);
     admin_flash('good', $count . ' codes are ready: ' . $shown . '. Download them below to share.');
     $_POST['back'] = './?view=coupons&batch=' . $batch . '#list';
     admin_done();
@@ -249,7 +249,7 @@ function admin_coupon_action(PDO $pdo, array $config, string $action): void
 
     if ($action === 'coupon_delete') {
         $pdo->prepare("DELETE FROM coupons WHERE {$where}")->execute([$arg]);
-        tg_audit($config, 'admin', 'coupon_deleted', $detail);
+        tg_audit($config, admin_actor(), 'coupon_deleted', $detail);
         admin_flash('good', 'Deleted ' . $what . '. ' . ($batch !== '' ? 'They stop' : 'It stops') . ' working now.');
         if ($batch !== '') {
             $_POST['back'] = './?view=coupons#list';
@@ -258,7 +258,7 @@ function admin_coupon_action(PDO $pdo, array $config, string $action): void
     }
     $pause = $action === 'coupon_pause';
     $pdo->prepare("UPDATE coupons SET paused = ? WHERE {$where}")->execute([$pause ? 1 : 0, $arg]);
-    tg_audit($config, 'admin', $pause ? 'coupon_paused' : 'coupon_resumed', $detail);
+    tg_audit($config, admin_actor(), $pause ? 'coupon_paused' : 'coupon_resumed', $detail);
     admin_flash('good', $pause
         ? 'Paused ' . $what . '. Nobody can use ' . ($batch !== '' ? 'them' : 'it') . ' until you resume.'
         : 'Resumed ' . $what . '. ' . ($batch !== '' ? 'They work' : 'It works') . ' again, inside ' . ($batch !== '' ? 'their' : 'its') . ' dates and use limit.');

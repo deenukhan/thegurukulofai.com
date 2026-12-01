@@ -63,7 +63,7 @@ function admin_recording_action(PDO $pdo, array $config, string $action): void
         $pdo->prepare('INSERT INTO recordings (session_date, title, url, passcode, note) VALUES (?, ?, ?, ?, ?)')
             ->execute([$date, $title, $url, $passcode, $note]);
         $id = (int) $pdo->lastInsertId();
-        tg_audit($config, 'admin', 'recording_added', $date . ($title !== '' ? ', ' . $title : ''));
+        tg_audit($config, admin_actor(), 'recording_added', $date . ($title !== '' ? ', ' . $title : ''));
         admin_flash('good', 'Saved the recording for ' . $day->format('j M Y') . '. To send it to the add-on buyers, open that class under Sessions and press Send recording.');
         $_POST['back'] = './?view=recordings#r' . $id;
         return;
@@ -80,7 +80,7 @@ function admin_recording_action(PDO $pdo, array $config, string $action): void
             return;
         }
         $pdo->prepare('DELETE FROM recordings WHERE id = ?')->execute([$id]);
-        tg_audit($config, 'admin', 'recording_deleted', $rec['session_date'] . ($rec['title'] !== '' ? ', ' . $rec['title'] : ''));
+        tg_audit($config, admin_actor(), 'recording_deleted', $rec['session_date'] . ($rec['title'] !== '' ? ', ' . $rec['title'] : ''));
         admin_flash('good', 'Deleted the recording for ' . date('j M Y', strtotime($rec['session_date'])) . '.');
         $_POST['back'] = './?view=recordings#list';
     }
@@ -170,7 +170,7 @@ function admin_recording_send(PDO $pdo, array $config, string $at): void
         $mark->execute([$due, $b['id']]);
     }
     $n = count($buyers);
-    tg_audit($config, 'admin', 'recording_sent', $n . ' buyers (' . $emails . ' emails, ' . $messages . ' WhatsApp), session ' . $at);
+    tg_audit($config, admin_actor(), 'recording_sent', $n . ' buyers (' . $emails . ' emails, ' . $messages . ' WhatsApp), session ' . $at);
     admin_flash('good', 'Recording on its way to ' . $n . ' add-on buyer' . ($n === 1 ? '' : 's') . ': ' . $emails . ' email' . ($emails === 1 ? '' : 's')
         . ' and ' . $messages . ' WhatsApp message' . ($messages === 1 ? '' : 's') . '. They go out within 5 minutes. Each is marked "add-on sent".');
 }

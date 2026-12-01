@@ -368,7 +368,7 @@ function admin_nudge_card(PDO $pdo, array $config, int $now): string
         WHERE cp.batch = ? AND p.status = 'paid' AND p.paid_at >= ?", [TG_NUDGE_BATCH, $month]);
     $on = tg_nudge_on($config);
     $facts = ui_facts([
-        ['Status', ($on ? ui_pill('On', 'good') : ui_pill('Off', 'neutral')) . ' <a class="row-link" href="' . h(admin_url(['view' => 'settings'])) . '#whatsapp">Change in Settings</a>'],
+        ['Status', ($on ? ui_pill('On', 'good') : ui_pill('Off', 'neutral')) . ui_owner(' <a class="row-link" href="' . h(admin_url(['view' => 'settings'])) . '#whatsapp">Change in Settings</a>')],
         ['Sent, last 30 days', h(num((int) $k['sent'])) . ' <span class="muted">· ' . h(num((int) $k['seen'])) . ' read</span>'],
         ['Paid with the coupon', h(num((int) $won['n'])) . ' <span class="muted">· ' . h(money((int) $won['paise'])) . ' recovered</span>'],
     ]);

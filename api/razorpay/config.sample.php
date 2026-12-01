@@ -89,6 +89,18 @@ return [
     // never the password. Make the hash on your own computer (see the setup steps).
     'admin' => [
         'password_hash' => 'PASTE_PASSWORD_HASH_HERE',
+        // Named users: each person signs in with their own username and password.
+        // 'owner' can change things; 'viewer' sees every page (emails, numbers, chats,
+        // downloads) but changes nothing. Make each hash on your own computer with
+        //   php -r 'echo password_hash("their password", PASSWORD_DEFAULT), PHP_EOL;'
+        // Usernames: letters, numbers, dot, dash, underscore; any case. Once one user here
+        // has a real hash, the single password_hash above no longer signs in (lines still
+        // reading PASTE are ignored, so this block does nothing until a hash is pasted).
+        // Remove a person's line and they are signed out on their next click.
+        'users' => [
+            'deenu_khan' => ['hash' => 'PASTE_PASSWORD_HASH_HERE', 'role' => 'owner'],
+            'rishav'     => ['hash' => 'PASTE_PASSWORD_HASH_HERE', 'role' => 'viewer'],
+        ],
         // Two-step sign-in: true asks for a code from an authenticator app at sign-in
         // and on every settings change. Leave it out (or false) for password only.
         // 'two_step' => true,

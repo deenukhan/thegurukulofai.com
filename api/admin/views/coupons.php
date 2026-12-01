@@ -49,7 +49,7 @@ return static function (array $d): array {
 
     // ---------- Download a batch's codes and links ----------
     if ($batch !== '' && ($_GET['export'] ?? '') === 'csv' && $coupons) {
-        tg_audit($config, 'admin', 'export_csv', 'coupons: batch ' . $batch . ', ' . count($coupons) . ' codes');
+        tg_audit($config, admin_actor(), 'export_csv', 'coupons: batch ' . $batch . ', ' . count($coupons) . ' codes');
         $lines = [];
         foreach (array_reverse($coupons) as $c) {
             $lines[] = [$c['code'], admin_coupon_link($c['code']), admin_coupon_discount($c), number_format(admin_coupon_seat($config, $c) / 100, 2, '.', ''),
@@ -81,7 +81,7 @@ return static function (array $d): array {
         $toggle = (int) $c['paused'] === 1
             ? ui_post('coupon_resume', ['id' => $id, '#' => 'c' . $id], ui_code_input(), 'Resume', 'quiet', 'inline')
             : ui_post('coupon_pause', ['id' => $id, '#' => 'c' . $id], ui_code_input(), 'Pause', 'quiet', 'inline');
-        $delete = '<a class="row-link" href="' . h(admin_url(['view' => 'coupons', 'batch' => $batch, 'show' => $show === 'live' ? '' : $show, 'delete' => $id])) . '#confirm">Delete</a>';
+        $delete = ui_owner('<a class="row-link" href="' . h(admin_url(['view' => 'coupons', 'batch' => $batch, 'show' => $show === 'live' ? '' : $show, 'delete' => $id])) . '#confirm">Delete</a>');
         return [
             '<span class="anchor" id="c' . $id . '"></span><span class="coupon-code">' . h($c['code']) . '</span> ' . admin_coupon_pill($c, $now)
                 . ($c['note'] !== '' && $batch === '' ? '<small class="sub">' . h($c['note']) . '</small>' : '')
@@ -120,7 +120,7 @@ return static function (array $d): array {
             . ui_button('Download codes', admin_url(['view' => 'coupons', 'batch' => $batch, 'export' => 'csv']), 'primary', 'download')
             . ui_post('coupon_pause', ['batch' => $batch, '#' => 'list'], ui_code_input(), 'Pause all', 'quiet', 'inline')
             . ($anyPaused ? ui_post('coupon_resume', ['batch' => $batch, '#' => 'list'], ui_code_input(), 'Resume all', 'quiet', 'inline') : '')
-            . ui_button('Delete all', admin_url(['view' => 'coupons', 'batch' => $batch, 'delete' => 'all']) . '#confirm', 'quiet') . '</div></div>';
+            . ui_owner(ui_button('Delete all', admin_url(['view' => 'coupons', 'batch' => $batch, 'delete' => 'all']) . '#confirm', 'quiet')) . '</div></div>';
         $list = array_map($row, $coupons);
         $title = count($coupons) . ' codes' . ($first['note'] !== '' ? ': ' . $first['note'] : '');
         return [

@@ -37,7 +37,7 @@ return static function (array $d): array {
             'title'   => $r['name'],
             'intro'   => ($r['enabled'] ? 'On' : 'Off') . ' · ' . tg_rule_trigger_text($r),
             'back'    => ['Automations', $listUrl],
-            'actions' => $r['preset'] === null || tg_rule_is_funnel_preset($r['preset']) ? ui_button('Delete rule', admin_url($here + ['ask' => 'delete']) . '#confirm', 'quiet') : ui_pill('Ready-made', 'info'),
+            'actions' => $r['preset'] === null || tg_rule_is_funnel_preset($r['preset']) ? ui_owner(ui_button('Delete rule', admin_url($here + ['ask' => 'delete']) . '#confirm', 'quiet')) : ui_pill('Ready-made', 'info'),
             'body'    => admin_rule_kpis($r, $s) . ui_grid(...array_filter([
                 $confirm,
                 admin_rule_form($pdo, $config, $r),

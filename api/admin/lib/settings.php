@@ -147,7 +147,7 @@ function admin_setting_write(PDO $pdo, array $config, string $name, $value): boo
     $pdo->prepare('INSERT INTO setting_changes (name, old_value, new_value, ip) VALUES (?, ?, ?, ?)')
         ->execute([$name, $old, $new, rp_clean($_SERVER['REMOTE_ADDR'] ?? '', 45)]);
     $show = admin_setting_defs()[$name]['show'];
-    tg_audit($config, 'admin', $value === null ? 'setting_reset' : 'setting_changed',
+    tg_audit($config, admin_actor(), $value === null ? 'setting_reset' : 'setting_changed',
         $name . ': ' . ($value === null ? 'back to the config file' : $show($value)));
     return true;
 }

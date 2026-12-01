@@ -61,7 +61,7 @@ return static function (array $d): array {
                 'title'   => $b['name'],
                 'intro'   => 'Draft · ' . $intro,
                 'back'    => ['Broadcasts', $listUrl],
-                'actions' => ui_button('Delete draft', admin_url($here + ['ask' => 'delete']) . '#confirm', 'quiet'),
+                'actions' => ui_owner(ui_button('Delete draft', admin_url($here + ['ask' => 'delete']) . '#confirm', 'quiet')),
                 'body'    => admin_bc_kpis($b, $plan, []) . ui_grid(...array_filter([
                     $confirm,
                     admin_bc_step_message($pdo, $b),
@@ -113,14 +113,14 @@ return static function (array $d): array {
     // ---------- Every broadcast ----------
     $cap = tg_wa_cap_state($pdo, $config, $now);
     $limit = ui_card('Daily limit', ui_facts([
-        ['Limit', h(num($cap['cap'])) . ' people in any 24 hours <a class="row-link" href="' . h(admin_url(['view' => 'settings'])) . '#whatsapp">Change in Settings</a>'],
+        ['Limit', h(num($cap['cap'])) . ' people in any 24 hours' . ui_owner(' <a class="row-link" href="' . h(admin_url(['view' => 'settings'])) . '#whatsapp">Change in Settings</a>')],
         ['Reached in the last 24 hours', h(num(count($cap['used'])))],
         ['Kept for booking messages', h(num($cap['reserve']))],
         ['Room for broadcasts now', h(num($cap['room']))],
     ]) . '<p class="muted small">Every template counts, booking messages too. Booking messages always go; broadcasts wait for room. '
         . 'Marketing never goes between 9 PM and 9 AM.</p>', ['size' => 'full', 'id' => 'limit']);
     return [
-        'actions' => ui_button('New broadcast', admin_url(['view' => 'broadcasts', 'b' => 'new']), 'primary', 'send'),
+        'actions' => ui_owner(ui_button('New broadcast', admin_url(['view' => 'broadcasts', 'b' => 'new']), 'primary', 'send')),
         'body'    => admin_bc_list_kpis($pdo, $now) . ui_grid(...array_filter([admin_bc_list($pdo, $now), $limit])),
     ];
 };

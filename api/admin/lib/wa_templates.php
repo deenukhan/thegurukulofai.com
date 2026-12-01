@@ -128,12 +128,12 @@ function admin_wat_list(PDO $pdo, array $config, int $now, ?array $metaNames): s
             $status .= '<small class="sub">' . h(($t['status'] === 'DRAFT' ? 'Last submit refused: ' : 'Meta says: ') . $t['reason']) . '</small>';
         }
         $s = $sent[$t['name']] ?? null;
-        $actions = '<a class="row-link" href="' . h(admin_url(['view' => 'wa_templates', 'edit' => $id])) . '#edit">' . ($t['status'] === 'DRAFT' ? 'Edit' : 'Open') . '</a>';
+        $actions = '<a class="row-link" href="' . h(admin_url(['view' => 'wa_templates', 'edit' => $id])) . '#edit">' . ($t['status'] === 'DRAFT' && !admin_read_only() ? 'Edit' : 'Open') . '</a>';
         if ($ready) {
             $actions .= ui_post('wat_submit', ['id' => $id, '#' => 'templates'], '', 'Submit', 'link', 'inline');
         }
         $actions .= ui_post('wat_duplicate', ['id' => $id], '', 'Duplicate', 'link', 'inline')
-            . '<a class="row-link" href="' . h(admin_url(['view' => 'wa_templates', 'delete' => $id])) . '#confirm">Delete</a>';
+            . ui_owner('<a class="row-link" href="' . h(admin_url(['view' => 'wa_templates', 'delete' => $id])) . '#confirm">Delete</a>');
         $table[] = [
             '<span class="tpl-name">' . h($t['name']) . '</span><small class="sub clip">' . h($snippet) . '</small>',
             admin_wat_category_pills($t),
@@ -383,7 +383,7 @@ function admin_wat_action(PDO $pdo, array $config, string $action): void
         } else {
             admin_wat_synced($config, $n);
         }
-        tg_audit($config, 'admin', 'wa_template_sync', $n === null ? 'Meta not reached' : $n . ' changed');
+        tg_audit($config, admin_actor(), 'wa_template_sync', $n === null ? 'Meta not reached' : $n . ' changed');
         admin_flash($n === null ? 'bad' : 'good', $n === null ? 'Meta could not be reached. Nothing changed.'
             : ($n === 0 ? 'Up to date. Meta has nothing new.' : $n . ' template' . ($n === 1 ? '' : 's') . ' updated.'));
         return;
@@ -427,7 +427,7 @@ function admin_wat_action(PDO $pdo, array $config, string $action): void
                 examples = ?, fields = ?, updated_at = ? WHERE id = ? AND status = 'DRAFT'")->execute([...$values, $at, $id]);
         }
         $errors = tg_wat_check($config, $pdo, $t + ['id' => $id], admin_wat_meta_names($config), $now)['errors'];
-        tg_audit($config, 'admin', 'wa_template_saved', $t['name'] . ' (template ' . $id . '), ' . count($errors) . ' to fix');
+        tg_audit($config, admin_actor(), 'wa_template_saved', $t['name'] . ' (template ' . $id . '), ' . count($errors) . ' to fix');
         admin_flash($errors ? 'warn' : 'good', $errors
             ? 'Saved. ' . count($errors) . ' thing' . (count($errors) === 1 ? '' : 's') . ' to fix before submitting.'
             : 'Saved. Ready to submit.');
@@ -460,7 +460,7 @@ function admin_wat_action(PDO $pdo, array $config, string $action): void
             @set_time_limit(60);
             $r = tg_wat_submit($config, $pdo, $t['id'], $now);
             admin_wa_forget($config);
-            tg_audit($config, 'admin', 'wa_template_submitted', $t['name'] . ': ' . ($r['ok'] ? 'Meta says ' . strtolower((string) $r['status']) : 'refused, ' . $r['error']));
+            tg_audit($config, admin_actor(), 'wa_template_submitted', $t['name'] . ': ' . ($r['ok'] ? 'Meta says ' . strtolower((string) $r['status']) : 'refused, ' . $r['error']));
             admin_flash($r['ok'] ? 'good' : 'bad', $r['ok']
                 ? 'Sent to Meta for review. ' . $t['name'] . ' is ' . ($r['status'] === 'APPROVED' ? 'approved already.' : 'in review. Meta usually answers within minutes, sometimes a day.')
                 : 'Meta refused it, so it is still a draft. ' . $r['error']);
@@ -480,7 +480,7 @@ function admin_wat_action(PDO $pdo, array $config, string $action): void
                 return;
             }
             $pdo->prepare('UPDATE wa_templates SET header_url = ?, updated_at = ? WHERE id = ?')->execute([$url, $at, $t['id']]);
-            tg_audit($config, 'admin', 'wa_template_video', $t['name'] . ': ' . basename((string) parse_url($url, PHP_URL_PATH)));
+            tg_audit($config, admin_actor(), 'wa_template_video', $t['name'] . ': ' . basename((string) parse_url($url, PHP_URL_PATH)));
             admin_flash('good', 'Saved. Messages from ' . $t['name'] . ' carry the new video from now on. Waiting messages use it too.');
             $_POST['back'] = './?view=wa_templates&edit=' . $t['id'] . '#preview';
             return;
@@ -493,7 +493,7 @@ function admin_wat_action(PDO $pdo, array $config, string $action): void
                 ->execute([$name, $t['language'], $t['category'], $t['header_text'], $t['header_type'] ?? null, $t['header_url'] ?? null, $t['body'], $t['footer'],
                     $json($t['buttons']), $json($t['examples']), $json($t['fields']), $t['id'], $at, $at]);
             $new = (int) $pdo->lastInsertId();
-            tg_audit($config, 'admin', 'wa_template_copied', $t['name'] . ' copied as ' . $name . ' (template ' . $new . ')');
+            tg_audit($config, admin_actor(), 'wa_template_copied', $t['name'] . ' copied as ' . $name . ' (template ' . $new . ')');
             admin_flash('good', 'Copied as ' . $name . '. Change it, then submit it.');
             $_POST['back'] = './?view=wa_templates&edit=' . $new . '#edit';
             return;
@@ -525,7 +525,7 @@ function admin_wat_action(PDO $pdo, array $config, string $action): void
             }
             $r = tg_wat_delete($config, $pdo, $t['id'], $now);
             admin_wa_forget($config);
-            tg_audit($config, 'admin', 'wa_template_deleted', $t['name'] . ($r['ok'] ? ($r['meta'] ? ': deleted at Meta' : ': draft removed') : ': Meta refused, ' . $r['error']));
+            tg_audit($config, admin_actor(), 'wa_template_deleted', $t['name'] . ($r['ok'] ? ($r['meta'] ? ': deleted at Meta' : ': draft removed') : ': Meta refused, ' . $r['error']));
             admin_flash($r['ok'] ? 'good' : 'bad', !$r['ok'] ? 'Meta refused to delete it, so nothing changed. ' . $r['error']
                 : ($r['meta'] ? $t['name'] . ' is deleted at Meta. Meta blocks the name until about ' . tg_wat_name_free_date($at) . '.'
                 : 'Draft ' . $t['name'] . ' deleted.'));

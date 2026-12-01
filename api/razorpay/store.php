@@ -98,9 +98,12 @@ function tg_db_enabled(array $config): bool
  * Version 14 (WhatsApp video funnel) adds a video header to wa_templates (header_type,
  * header_url) and wa_rules.funnel (one funnel message a day per person), and seeds the
  * ready-made funnel rules (off) once.
+ * Version 15 (named dashboard users) gives each dashboard user their own two-step row
+ * (admin_auth.user, '' for the old single password) and widens audit.actor to fit
+ * 'admin:<username>'.
  */
 /** The table layout version. Raise it with every change below. */
-const TG_DB_VERSION = 14;
+const TG_DB_VERSION = 15;
 
 function tg_db_migrate(PDO $pdo, array $config): void
 {
@@ -162,7 +165,7 @@ function tg_db_migrate(PDO $pdo, array $config): void
     $pdo->exec("CREATE TABLE IF NOT EXISTS audit (
         id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
         at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        actor VARCHAR(20) NOT NULL COMMENT 'admin, reconcile or system',
+        actor VARCHAR(20) NOT NULL COMMENT 'admin, reconcile or system (widened to 64 in version 15)',
         action VARCHAR(40) NOT NULL,
         detail VARCHAR(500) NOT NULL DEFAULT '',
         ip VARCHAR(45) NULL,
@@ -555,6 +558,23 @@ function tg_db_migrate(PDO $pdo, array $config): void
         foreach (TG_RULE_FUNNEL as $key => $f) {
             $seed->execute([$f['name'], $f['trigger'], $f['value'], $f['delay'], json_encode($f['audience'] ?: new stdClass()), $f['funnel'] ? 1 : 0, $key, $seedAt, $seedAt]);
         }
+    }
+
+    // ---- Version 15: named dashboard users ----
+    // One two-step row per person. The old single-password row (id 1) keeps user ''.
+    $has->execute(['admin_auth', 'user']);
+    if ((int) $has->fetchColumn() === 0) {
+        tg_db_alter($pdo, "ALTER TABLE admin_auth
+            MODIFY id TINYINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'One row per dashboard user',
+            ADD COLUMN user VARCHAR(40) NOT NULL DEFAULT '' COMMENT 'Username; empty for the old single password' AFTER id,
+            ADD UNIQUE KEY uniq_user (user)");
+    }
+    // 'admin:<username>' needs more than 20 characters.
+    $width = $pdo->prepare('SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?');
+    $width->execute(['audit', 'actor']);
+    if ((int) $width->fetchColumn() < 64) {
+        $pdo->exec("ALTER TABLE audit MODIFY actor VARCHAR(64) NOT NULL COMMENT 'admin or admin:<user> (dashboard), reconcile or system'");
     }
 
     @file_put_contents($marker, (string) time());

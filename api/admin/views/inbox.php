@@ -4,7 +4,8 @@
  *   the list (default)      reloads itself every 30 seconds and holds no forms but search;
  *   one conversation (?c=)  never reloads, so a half-typed reply is never lost;
  *   manage (?manage=1)      quick replies and the reply emails switch; never reloads either.
- * Opening a conversation marks it read (a display flag only, so not audited).
+ * Opening a conversation marks it read (a display flag only, so not audited), except
+ * for a read-only account, which changes nothing: it stays unread for the owner.
  */
 require_once dirname(__DIR__) . '/lib/settings.php';
 
@@ -28,7 +29,7 @@ return static function (array $d): array {
             return ['title' => 'Not found', 'back' => ['Inbox', $listUrl],
                 'body' => admin_inbox_kpis($pdo, $now) . ui_grid(ui_card('', ui_empty('This conversation is not in the inbox.'), ['size' => 'full']))];
         }
-        if ((int) $wc['unread'] > 0) {
+        if ((int) $wc['unread'] > 0 && !admin_read_only()) {
             $pdo->prepare('UPDATE wa_contacts SET unread = 0 WHERE id = ?')->execute([$c]);
         }
         $phone = (string) $wc['phone'];
@@ -150,6 +151,9 @@ return static function (array $d): array {
             $compose .= '<p class="notice notice-bad">' . icon('alert') . h($replyWhy) . '</p>';
         }
 
+        if (admin_read_only()) {
+            $compose = '<p class="notice">' . icon('info') . 'Read-only account: you can read this conversation, but not reply or send templates.</p>';
+        }
         $chatCard = ui_card('Conversation', $chat . '<div id="reply" class="anchor"></div>' . $compose, ['size' => 'two-thirds', 'id' => 'chat',
             'sub' => 'The last 200 messages. Text is kept for 30 days.',
             'action' => ui_button('Check for new messages', admin_url($here) . '#reply', 'quiet')]);
@@ -173,7 +177,7 @@ return static function (array $d): array {
                 $editing = $qr;
             }
             $rowsQ[] = ['<strong>' . h($qr['title']) . '</strong><small class="sub clip">' . h(mb_substr(str_replace("\n", ' ', $qr['body']), 0, 90)) . '</small>',
-                '<div class="row-actions"><a class="row-link" href="' . h(admin_url(['view' => 'inbox', 'manage' => '1', 'eqr' => $qr['id']])) . '#quick">Edit</a>'
+                '<div class="row-actions">' . ui_owner('<a class="row-link" href="' . h(admin_url(['view' => 'inbox', 'manage' => '1', 'eqr' => $qr['id']])) . '#quick">Edit</a>')
                 . ui_post('wa_quick_delete', ['id' => $qr['id'], '#' => 'quick'], '', 'Delete', 'link', 'inline') . '</div>'];
         }
         $quickCard = ui_card('Quick replies', ui_table([['Reply', ''], ['', 'num']], $rowsQ, ['empty' => 'No quick replies yet.'])

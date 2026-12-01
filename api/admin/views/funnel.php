@@ -48,7 +48,7 @@ return static function (array $d): array {
         array_merge([$d['product'], tg_ist($d['now'] - 45 * 60)], $argsB));
 
     if (($_GET['export'] ?? '') === 'csv') {
-        tg_audit($d['config'], 'admin', 'export_csv', 'abandoned: ' . count($abandoned) . ' rows, ' . $d['range']['label']);
+        tg_audit($d['config'], admin_actor(), 'export_csv', 'abandoned: ' . count($abandoned) . ' rows, ' . $d['range']['label']);
         $lines = [];
         foreach ($abandoned as $b) {
             $lines[] = [$b['created_at'], $b['name'], $b['email'], $b['phone'] !== '' ? '+91' . $b['phone'] : '',

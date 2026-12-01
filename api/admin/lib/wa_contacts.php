@@ -177,7 +177,7 @@ function admin_wac_kpis(PDO $pdo, array $config): string
 function admin_wac_export(PDO $pdo, array $config, array $filter): void
 {
     $list = admin_wac_list($pdo, $config, $filter);
-    tg_audit($config, 'admin', 'export_csv', 'whatsapp contacts: ' . count($list) . ' rows' . (($filter['show'] ?? '') !== '' ? ', ' . $filter['show'] : '')
+    tg_audit($config, admin_actor(), 'export_csv', 'whatsapp contacts: ' . count($list) . ' rows' . (($filter['show'] ?? '') !== '' ? ', ' . $filter['show'] : '')
         . (($filter['q'] ?? '') !== '' ? ', searched' : ''));
     $types = ['buyer' => 'buyer', 'lead' => 'lead', 'whatsapp' => 'whatsapp only'];
     $lines = [];
@@ -248,7 +248,7 @@ function admin_wac_action(PDO $pdo, array $config, string $action): void
         }
     }
     $n = count($phones);
-    tg_audit($config, 'admin', $op === 'add' ? 'whatsapp_tag_added' : 'whatsapp_tag_removed',
+    tg_audit($config, admin_actor(), $op === 'add' ? 'whatsapp_tag_added' : 'whatsapp_tag_removed',
         'tag ' . $tag . ' ' . ($op === 'add' ? 'added to ' : 'removed from ') . $changed . ' of ' . $n . ' ticked');
     $people = static fn(int $k): string => num($k) . ($k === 1 ? ' person' : ' people');
     if ($op === 'add') {

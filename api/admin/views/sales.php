@@ -26,7 +26,7 @@ return static function (array $d): array {
 
     if (($_GET['export'] ?? '') === 'csv') {
         $all = rows($pdo, $sql, $params);
-        tg_audit($d['config'], 'admin', 'export_csv', 'sales: ' . count($all) . ' rows, ' . $d['range']['label']);
+        tg_audit($d['config'], admin_actor(), 'export_csv', 'sales: ' . count($all) . ' rows, ' . $d['range']['label']);
         $lines = [];
         foreach ($all as $b) {
             $lines[] = [$b['paid_at'], $b['name'], $b['email'], $b['phone'] !== '' ? '+91' . $b['phone'] : '', session_label($b['session_at']),
@@ -81,7 +81,7 @@ return static function (array $d): array {
             h(session_label($b['session_at'])),
             '<span class="clip">' . h(m_source($b)) . '</span>',
             admin_confirmation_pill($conf)
-                . (in_array($conf['state'], ['missing', 'retrying'], true) ? '<a class="row-link" href="' . h(admin_url(['view' => 'people', 'id' => $b['contact_id'], 'resend' => $b['booking_id']])) . '">Send by hand</a>' : '')
+                . (in_array($conf['state'], ['missing', 'retrying'], true) ? ui_owner('<a class="row-link" href="' . h(admin_url(['view' => 'people', 'id' => $b['contact_id'], 'resend' => $b['booking_id']])) . '">Send by hand</a>') : '')
                 . ($conf['tries'] > 0 && $conf['state'] === 'sent' ? '<small class="sub">after ' . $conf['tries'] . ' failed tr' . ($conf['tries'] === 1 ? 'y' : 'ies') . '</small>' : ''),
             $amount,
         ];

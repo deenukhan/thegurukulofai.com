@@ -4,9 +4,9 @@
  * Microsoft Authenticator, 1Password and the like), the standard TOTP method
  * (RFC 6238: HMAC-SHA1, 30 seconds, 6 digits), plus one-time backup codes.
  *
- * The key lives in the admin_auth table. To start over (a lost phone and no
- * backup codes), delete that table's row in hPanel > Databases > phpMyAdmin:
- * the next sign-in sets it up again.
+ * Each person has their own key: one admin_auth row per username (user '' is the old
+ * single password). To start over (a lost phone and no backup codes), delete that
+ * person's row in hPanel > Databases > phpMyAdmin: their next sign-in sets it up again.
  */
 
 const TOTP_STEP = 30;
@@ -70,9 +70,9 @@ function totp_match(string $base32, string $code, int $now, int $after = 0): ?in
 }
 
 /** The link that adds the key to an authenticator app when tapped on a phone. */
-function totp_uri(string $base32): string
+function totp_uri(string $base32, string $user = ''): string
 {
-    return 'otpauth://totp/' . rawurlencode('Gurukul dashboard') . '?' . http_build_query([
+    return 'otpauth://totp/' . rawurlencode('Gurukul dashboard' . ($user !== '' ? ':' . $user : '')) . '?' . http_build_query([
         'secret' => $base32, 'issuer' => 'Gurukul', 'digits' => 6, 'period' => TOTP_STEP,
     ]);
 }
@@ -88,10 +88,12 @@ function totp_backup_codes(): array
     return [$plain, array_map(static fn($c) => password_hash($c, PASSWORD_DEFAULT), $plain)];
 }
 
-/** The admin's two-step record, or null before it is set up. */
-function totp_record(PDO $pdo): ?array
+/** A person's two-step record ('' for the single password), or null before it is set up. */
+function totp_record(PDO $pdo, string $user): ?array
 {
-    $row = $pdo->query('SELECT * FROM admin_auth WHERE id = 1')->fetch();
+    $q = $pdo->prepare('SELECT * FROM admin_auth WHERE user = ?');
+    $q->execute([$user]);
+    $row = $q->fetch();
     return $row ?: null;
 }
 
@@ -99,17 +101,17 @@ function totp_record(PDO $pdo): ?array
  * Checks a sign-in code: an authenticator code (used once) or a backup code (then
  * crossed off). Returns 'app', 'backup' or null.
  */
-function totp_sign_in(PDO $pdo, string $code, int $now): ?string
+function totp_sign_in(PDO $pdo, string $user, string $code, int $now): ?string
 {
-    $rec = totp_record($pdo);
+    $rec = totp_record($pdo, $user);
     if ($rec === null) {
         return null;
     }
     $step = totp_match($rec['totp_secret'], $code, $now, (int) $rec['last_step']);
     if ($step !== null) {
         // Only the request that moves last_step forward wins, so a code can't be used twice at once.
-        $claim = $pdo->prepare('UPDATE admin_auth SET last_step = ? WHERE id = 1 AND last_step < ?');
-        $claim->execute([$step, $step]);
+        $claim = $pdo->prepare('UPDATE admin_auth SET last_step = ? WHERE id = ? AND last_step < ?');
+        $claim->execute([$step, $rec['id'], $step]);
         return $claim->rowCount() === 1 ? 'app' : null;
     }
     $typed = strtolower(trim($code));
@@ -121,7 +123,7 @@ function totp_sign_in(PDO $pdo, string $code, int $now): ?string
     foreach ($hashes as $i => $hash) {
         if (password_verify($typed, $hash)) {
             unset($hashes[$i]);
-            $pdo->prepare('UPDATE admin_auth SET backup_codes = ? WHERE id = 1')->execute([json_encode(array_values($hashes))]);
+            $pdo->prepare('UPDATE admin_auth SET backup_codes = ? WHERE id = ?')->execute([json_encode(array_values($hashes)), $rec['id']]);
             return 'backup';
         }
     }
@@ -129,8 +131,8 @@ function totp_sign_in(PDO $pdo, string $code, int $now): ?string
 }
 
 /** True when a code from the app is right now. Used to confirm each settings change. */
-function totp_confirm(PDO $pdo, string $code, int $now): bool
+function totp_confirm(PDO $pdo, string $user, string $code, int $now): bool
 {
-    $rec = totp_record($pdo);
+    $rec = totp_record($pdo, $user);
     return $rec !== null && totp_match($rec['totp_secret'], $code, $now) !== null;
 }

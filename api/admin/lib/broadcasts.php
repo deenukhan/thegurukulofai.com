@@ -349,7 +349,7 @@ function admin_bc_results(PDO $pdo, array $b, array $s, int $now): string
     if (in_array($b['status'], ['scheduled', 'sending'], true)) {
         $html .= '<p class="notice">' . icon('info') . h($b['status'] === 'scheduled' && tg_wa_ts((string) $b['send_at']) > $now
             ? 'Starts ' . when($b['send_at']) . '.' : 'Going out in batches every 5 minutes, within your daily limit.') . '</p>'
-            . ui_button('Cancel the rest', admin_url(['view' => 'broadcasts', 'b' => $b['id'], 'ask' => 'cancel']) . '#confirm', 'quiet');
+            . ui_owner(ui_button('Cancel the rest', admin_url(['view' => 'broadcasts', 'b' => $b['id'], 'ask' => 'cancel']) . '#confirm', 'quiet'));
     } elseif ($b['status'] === 'done') {
         $ready = $b['finished_at'] !== null && tg_wa_ts((string) $b['finished_at']) + TG_BC_RESEND_AFTER <= $now;
         $unread = (int) value($pdo, "SELECT COUNT(*) FROM outbox WHERE source = 'broadcast' AND source_id = ? AND status = 'sent' AND read_at IS NULL", [$b['id']]);
@@ -517,7 +517,7 @@ function admin_bc_action(PDO $pdo, array $config, string $action): void
                 $pdo->prepare("UPDATE wa_broadcasts SET name = ?, template_id = ?, fields = ?, audience = ?, test_hash = ?, updated_at = ? WHERE id = ? AND status = 'draft'")
                     ->execute([$new['name'], $new['template_id'], $json($new['fields']), $json($new['audience']), $keep ? $b['test_hash'] : null, $at, $id]);
             }
-            tg_audit($config, 'admin', 'broadcast_saved', $new['name'] . ' (broadcast ' . $id . '), ' . $step . ': ' . tg_bc_audience_text($new['audience']));
+            tg_audit($config, admin_actor(), 'broadcast_saved', $new['name'] . ' (broadcast ' . $id . '), ' . $step . ': ' . tg_bc_audience_text($new['audience']));
             $retest = $b !== null && $b['test_hash'] !== null && !hash_equals((string) $b['test_hash'], tg_bc_hash($new));
             admin_flash('good', 'Saved.' . ($retest ? ' It changed since the test, so send a new test before sending.' : ''));
             $_POST['back'] = $page($id, $step === 'message' ? ($b === null ? 'step2' : 'step1') : 'preview');
@@ -572,7 +572,7 @@ function admin_bc_action(PDO $pdo, array $config, string $action): void
                 $pdo->prepare('UPDATE wa_broadcasts SET test_hash = ?, test_at = ?, test_to = ?, updated_at = ? WHERE id = ?')
                     ->execute([tg_bc_hash($b), $at, $to, $at, $id]);
             }
-            tg_audit($config, 'admin', 'broadcast_test', $label . ' to ' . tg_wa_pretty($to) . ': ' . ($result['ok'] ? 'sent' : $result['error']));
+            tg_audit($config, admin_actor(), 'broadcast_test', $label . ' to ' . tg_wa_pretty($to) . ': ' . ($result['ok'] ? 'sent' : $result['error']));
             admin_flash($result['ok'] ? 'good' : 'bad', $result['ok']
                 ? 'Test sent to ' . tg_wa_pretty($to) . ', filled with ' . ($first['name'] !== '' ? tg_first_name($first['name']) . '\'s' : 'the first person\'s') . ' details. Check your phone.'
                 : 'The test was not sent. ' . admin_wa_next_step((string) $result['error']));
@@ -596,7 +596,7 @@ function admin_bc_action(PDO $pdo, array $config, string $action): void
             $q->execute([$id]);
             $n = $q->rowCount();
             $pdo->prepare("UPDATE wa_broadcasts SET status = 'cancelled', cancelled_at = ?, updated_at = ? WHERE id = ?")->execute([$at, $at, $id]);
-            tg_audit($config, 'admin', 'broadcast_cancelled', $label . ': ' . $n . ' not sent');
+            tg_audit($config, admin_actor(), 'broadcast_cancelled', $label . ': ' . $n . ' not sent');
             admin_flash('good', 'Cancelled. ' . num($n) . ' ' . ($n === 1 ? 'person' : 'people') . ' will not get it. Messages already sent stay sent.');
             $_POST['back'] = $page($id);
             return;
@@ -615,7 +615,7 @@ function admin_bc_action(PDO $pdo, array $config, string $action): void
                 ->execute([$name, $b['template_id'], json_encode($b['fields'], JSON_UNESCAPED_UNICODE),
                     json_encode(['base' => 'not_read_of', 'parent' => $id]), $id, $at, $at]);
             $new = (int) $pdo->lastInsertId();
-            tg_audit($config, 'admin', 'broadcast_resend', $label . ' copied as broadcast ' . $new . ' for people who did not read');
+            tg_audit($config, admin_actor(), 'broadcast_resend', $label . ' copied as broadcast ' . $new . ' for people who did not read');
             admin_flash('good', 'A new draft for people who did not read. Test it, then confirm it.');
             $_POST['back'] = $page($new, 'preview');
             return;
@@ -626,7 +626,7 @@ function admin_bc_action(PDO $pdo, array $config, string $action): void
                 return;
             }
             $pdo->prepare("DELETE FROM wa_broadcasts WHERE id = ? AND status = 'draft'")->execute([$id]);
-            tg_audit($config, 'admin', 'broadcast_deleted', $label);
+            tg_audit($config, admin_actor(), 'broadcast_deleted', $label);
             admin_flash('good', 'Draft ' . $b['name'] . ' deleted.');
             $_POST['back'] = './?view=broadcasts';
             return;
@@ -743,7 +743,7 @@ function admin_bc_confirm(PDO $pdo, array $config, array $b, int $now): void
         return;
     }
     $span = count($days) . ' day' . (count($days) === 1 ? '' : 's');
-    tg_audit($config, 'admin', 'broadcast_confirmed', $b['name'] . ': ' . $queued . ' people over ' . $span . ', ' . money($queued * $rate) . ' est.');
+    tg_audit($config, admin_actor(), 'broadcast_confirmed', $b['name'] . ': ' . $queued . ' people over ' . $span . ', ' . money($queued * $rate) . ' est.');
     admin_flash('good', 'Confirmed. ' . num($queued) . ' ' . ($queued === 1 ? 'person' : 'people') . ', '
         . ($start > $now ? 'starting ' . date('j M, g:i A', $start) : 'starting within 5 minutes') . ', over ' . $span . ' at your daily limit.' . $note);
     $_POST['back'] = './?view=broadcasts&b=' . $id;

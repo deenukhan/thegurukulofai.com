@@ -2,18 +2,30 @@
 /** Activity log: the audit table, newest first, 100 to a page. */
 return static function (array $d): array {
     $pdo = $d['pdo'];
-    $who = in_array($_GET['who'] ?? '', ['admin', 'reconcile', 'system'], true) ? (string) $_GET['who'] : '';
+    // Who: everything, everyone on the dashboard ('admin', and 'admin:<user>' for named
+    // users), one named user, the nightly check or the system.
+    $chips = ['' => 'Everything', 'admin' => 'Dashboard'];
+    foreach (array_keys(admin_config_users($d['config']['admin'] ?? [])) as $user) {
+        $chips['u:' . $user] = admin_display_name($user);
+    }
+    $chips += ['reconcile' => 'Nightly check', 'system' => 'System'];
+    $raw = (string) ($_GET['who'] ?? '');
+    $who = isset($chips[$raw]) ? $raw : '';
     $page = max(1, (int) ($_GET['p'] ?? 1));
     $per = 100;
 
-    $where = $who === '' ? '1 = 1' : 'actor = ?';
-    $args = $who === '' ? [] : [$who];
+    [$where, $args] = match (true) {
+        $who === ''                 => ['1 = 1', []],
+        $who === 'admin'            => ["(actor = 'admin' OR actor LIKE 'admin:%')", []],
+        str_starts_with($who, 'u:') => ['actor = ?', ['admin:' . substr($who, 2)]],
+        default                     => ['actor = ?', [$who]],
+    };
     $total = (int) value($pdo, "SELECT COUNT(*) FROM audit WHERE {$where}", $args);
     $list = rows($pdo, "SELECT at, actor, action, detail, ip FROM audit WHERE {$where} ORDER BY id DESC LIMIT {$per} OFFSET " . (($page - 1) * $per), $args);
 
     $names = [
         'login'        => ['Signed in', 'good'],
-        'login_failed' => ['Wrong password', 'bad'],
+        'login_failed' => ['Sign-in failed', 'bad'],
         'logout'       => ['Signed out', 'neutral'],
         'export_csv'   => ['Downloaded a CSV', 'info'],
         'run'          => ['Nightly Razorpay check', 'neutral'],
@@ -26,14 +38,14 @@ return static function (array $d): array {
         'addon_unsent'   => ['Add-on unmarked', 'info'],
         'resend_confirm' => ['Resent confirmation', 'info'],
         'resend_failed'  => ['Resend failed', 'bad'],
+        'readonly_refused' => ['Refused: read-only', 'warn'],
     ];
-    $actors = ['admin' => 'You', 'reconcile' => 'Nightly check', 'system' => 'System'];
     $table = [];
     foreach ($list as $a) {
         [$label, $tone] = $names[$a['action']] ?? [ucfirst(str_replace('_', ' ', $a['action'])), 'neutral'];
         $table[] = [
             h(when($a['at'], 'j M Y, g:i A')),
-            h($actors[$a['actor']] ?? $a['actor']),
+            h(admin_actor_label((string) $a['actor'])),
             ui_pill($label, $tone),
             '<span class="log">' . h($a['detail']) . '</span>',
             '<span class="muted">' . h((string) $a['ip']) . '</span>',
@@ -50,8 +62,7 @@ return static function (array $d): array {
             . '</nav>';
     }
 
-    $body = ui_grid(ui_card('Everything that happened', ui_chips(['' => 'Everything', 'admin' => 'You', 'reconcile' => 'Nightly check', 'system' => 'System'],
-        $who, 'who', ['view' => 'activity'])
+    $body = ui_grid(ui_card('Everything that happened', ui_chips($chips, $who, 'who', ['view' => 'activity'])
         . ui_table([['When', 'muted nowrap'], ['Who', ''], ['What', ''], ['Details', ''], ['Address', 'muted']], $table, ['empty' => 'Nothing logged yet.'])
         . $pager, ['wide' => true, 'flush' => true, 'sub' => num($total) . ' entries']));
     return ['body' => $body];

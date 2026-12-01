@@ -169,11 +169,11 @@ function admin_rule_list(PDO $pdo, array $config, int $now): string
         $id = $r['id'];
         $s = $stats[$id] ?? admin_rule_no_stats();
         $open = admin_url(['view' => 'automations', 'r' => $id]);
-        $actions = '<a class="row-link" href="' . h($open) . '#edit">Edit</a>'
+        $actions = '<a class="row-link" href="' . h($open) . '#edit">' . (admin_read_only() ? 'Open' : 'Edit') . '</a>'
             . ($r['enabled'] ? ui_post('rule_off', ['r' => $id, '#' => 'rules'], '', 'Switch off', 'link', 'inline')
                 : ui_post('rule_on', ['r' => $id, '#' => 'rules'], '', 'Switch on', 'link', 'inline'))
-            . '<a class="row-link" href="' . h($open) . '#test">Send a test</a>'
-            . ($r['preset'] === null || tg_rule_is_funnel_preset($r['preset']) ? '<a class="row-link" href="' . h(admin_url(['view' => 'automations', 'r' => $id, 'ask' => 'delete'])) . '#confirm">Delete</a>' : '');
+            . ui_owner('<a class="row-link" href="' . h($open) . '#test">Send a test</a>'
+            . ($r['preset'] === null || tg_rule_is_funnel_preset($r['preset']) ? '<a class="row-link" href="' . h(admin_url(['view' => 'automations', 'r' => $id, 'ask' => 'delete'])) . '#confirm">Delete</a>' : ''));
         $table[] = [
             '<a class="person" href="' . h($open) . '">' . h($r['name']) . '</a>' . ($r['preset'] !== null ? ' ' . ui_pill('Ready-made', 'info') : '')
                 . ($r['funnel'] ? ' ' . ui_pill('Funnel', 'neutral') : ''),
@@ -209,7 +209,7 @@ function admin_rule_presets(PDO $pdo): string
                 . ($t['status'] === 'APPROVED' ? '. Ready to switch on.' : ($t['status'] === 'DRAFT' ? '. Finish and submit it in Templates.' : '.')) . '</p>';
         $html .= '<div class="preset"><h3 class="sub-head">' . h($r['name']) . ' ' . admin_rule_status_pill($r) . '</h3>'
             . '<p>' . h($p['about']) . '</p>' . $step
-            . ui_button('Set up', admin_url(['view' => 'automations', 'r' => $r['id']]) . '#edit', 'quiet')
+            . ui_button(admin_read_only() ? 'Open' : 'Set up', admin_url(['view' => 'automations', 'r' => $r['id']]) . '#edit', 'quiet')
             . ($live ? ' ' . ui_button('Open template', admin_url(['view' => 'wa_templates', 'edit' => $t['id']]) . '#edit', 'quiet') : '')
             . '</div>';
     }
@@ -245,7 +245,7 @@ function admin_rule_funnel(PDO $pdo, array $config, int $now): string
         $on ? ui_pill('On', 'good') : ui_pill('Off', 'neutral'),
         h(num((int) $l1['sent'])) . '<small class="sub">' . h(num((int) $l1['seen'])) . ' read</small>',
         h(num((int) $l1['paid7'])) . '<small class="sub">' . h(pct((int) $l1['paid7'], (int) $l1['sent'])) . '</small>',
-        '<div class="row-actions"><a class="row-link" href="' . h(admin_url(['view' => 'automations'])) . '#builtin">Switch</a></div>',
+        '<div class="row-actions">' . ui_owner('<a class="row-link" href="' . h(admin_url(['view' => 'automations'])) . '#builtin">Switch</a>') . '</div>',
     ];
     foreach (TG_RULE_FUNNEL as $key => $f) {
         $r = $rules[$key] ?? null;
@@ -268,7 +268,7 @@ function admin_rule_funnel(PDO $pdo, array $config, int $now): string
             admin_rule_status_pill($r),
             h(num($s['sent'])) . '<small class="sub">' . h(num($s['seen'])) . ' read</small>',
             $lead ? h(num($s['paid7'])) . '<small class="sub">' . h(pct($s['paid7'], $s['sent'])) . '</small>' : '<span class="muted">—</span>',
-            '<div class="row-actions"><a class="row-link" href="' . h($open) . '#edit">Set up</a>'
+            '<div class="row-actions"><a class="row-link" href="' . h($open) . '#edit">' . (admin_read_only() ? 'Open' : 'Set up') . '</a>'
                 . ($r['enabled'] ? ui_post('rule_off', ['r' => $r['id'], '#' => 'funnel'], '', 'Switch off', 'link', 'inline')
                     : (admin_rule_cannot_start($pdo, $config, $r) === null ? ui_post('rule_on', ['r' => $r['id'], '#' => 'funnel'], '', 'Switch on', 'link', 'inline') : ''))
                 . '</div>',
@@ -614,7 +614,7 @@ function admin_rule_action(PDO $pdo, array $config, string $action): void
                 $json($s['examples']), $json($s['fields']), $at, $at]);
         $tid = (int) $pdo->lastInsertId();
         $pdo->prepare("UPDATE wa_rules SET template_id = ?, fields = NULL, enabled = 0, updated_at = ? WHERE id = ?")->execute([$tid, $at, $r['id']]);
-        tg_audit($config, 'admin', 'rule_preset_template', $r['name'] . ' (rule ' . $r['id'] . '): draft template ' . $name . ' (template ' . $tid . ')');
+        tg_audit($config, admin_actor(), 'rule_preset_template', $r['name'] . ' (rule ' . $r['id'] . '): draft template ' . $name . ' (template ' . $tid . ')');
         admin_flash('good', $funnel
             ? 'The draft ' . $name . ' is ready, with the words from the scripts. Upload its video (' . ($s['video'] ?? 'the step\'s video')
                 . ') with scripts/bunny-upload-whatsapp.sh, paste the link into the draft, then submit it to Meta. The rule can be switched on once it is approved.'
@@ -659,7 +659,7 @@ function admin_rule_action(PDO $pdo, array $config, string $action): void
                         . '. Check it, then switch it on again.';
                 }
             }
-            tg_audit($config, 'admin', 'rule_saved', $new['name'] . ' (rule ' . $id . '): ' . tg_rule_trigger_text($new) . ($off !== '' ? ', switched off' : ''));
+            tg_audit($config, admin_actor(), 'rule_saved', $new['name'] . ' (rule ' . $id . '): ' . tg_rule_trigger_text($new) . ($off !== '' ? ', switched off' : ''));
             admin_flash($off !== '' ? 'warn' : 'good', 'Saved.' . ($off !== '' ? $off : ($r === null ? ' It is off. Switch it on when it looks right.' : '')));
             $_POST['back'] = $page($id, 'edit');
             return;
@@ -675,14 +675,14 @@ function admin_rule_action(PDO $pdo, array $config, string $action): void
                 return;
             }
             $pdo->prepare('UPDATE wa_rules SET enabled = 1, enabled_at = ?, updated_at = ? WHERE id = ?')->execute([$at, $at, $id]);
-            tg_audit($config, 'admin', 'rule_on', $label);
+            tg_audit($config, admin_actor(), 'rule_on', $label);
             admin_flash('good', 'On. Only things that happen from now on count.');
             return;
 
         case 'rule_off':
             $pdo->prepare('UPDATE wa_rules SET enabled = 0, updated_at = ? WHERE id = ?')->execute([$at, $id]);
             $n = tg_rule_cancel_queued($pdo, $id, 'Rule switched off');
-            tg_audit($config, 'admin', 'rule_off', $label . ': ' . $n . ' waiting cancelled');
+            tg_audit($config, admin_actor(), 'rule_off', $label . ': ' . $n . ' waiting cancelled');
             admin_flash('good', 'Off.' . ($n > 0 ? ' ' . num($n) . ' waiting message' . ($n === 1 ? ' was' : 's were') . ' cancelled.' : ''));
             return;
 
@@ -697,7 +697,7 @@ function admin_rule_action(PDO $pdo, array $config, string $action): void
             }
             $n = tg_rule_cancel_queued($pdo, $id, 'Rule deleted');
             $pdo->prepare("DELETE FROM wa_rules WHERE id = ? AND (preset IS NULL OR preset LIKE 'funnel%')")->execute([$id]);
-            tg_audit($config, 'admin', 'rule_deleted', $label . ': ' . $n . ' waiting cancelled');
+            tg_audit($config, admin_actor(), 'rule_deleted', $label . ': ' . $n . ' waiting cancelled');
             admin_flash('good', 'Rule ' . $r['name'] . ' deleted.' . ($n > 0 ? ' ' . num($n) . ' waiting message' . ($n === 1 ? ' was' : 's were') . ' cancelled.' : ''));
             $_POST['back'] = './?view=automations';
             return;
@@ -751,7 +751,7 @@ function admin_rule_action(PDO $pdo, array $config, string $action): void
             tg_wa_log_out($pdo, $to, ['kind' => $t !== null ? 'template' : 'text', 'body' => $body, 'buttons' => $shown['buttons'], 'template' => $t['name'] ?? null,
                 'category' => $t !== null ? tg_wat_category($t) : null, 'sent_by' => 'test', 'wa_id' => $result['id'], 'outbox_id' => (int) $pdo->lastInsertId(),
                 'status' => $result['ok'] ? 'sent' : 'failed', 'error' => $result['ok'] ? null : $result['error'], 'billable' => $t !== null ? null : false], $now);
-            tg_audit($config, 'admin', 'rule_test', $label . ' to ' . tg_wa_pretty($to) . ': ' . ($result['ok'] ? 'sent' : $result['error']));
+            tg_audit($config, admin_actor(), 'rule_test', $label . ' to ' . tg_wa_pretty($to) . ': ' . ($result['ok'] ? 'sent' : $result['error']));
             admin_flash($result['ok'] ? 'good' : 'bad', $result['ok']
                 ? 'Test sent to ' . tg_wa_pretty($to) . ($who !== '' ? ', filled with ' . tg_first_name($who) . '\'s details' : '') . '. Check your phone.'
                 : 'The test was not sent. ' . admin_wa_next_step((string) $result['error']));

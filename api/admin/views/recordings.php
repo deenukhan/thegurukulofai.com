@@ -33,7 +33,7 @@ return static function (array $d): array {
             '<span class="anchor" id="r' . $id . '"></span><strong>' . h($date) . '</strong>'
                 . ($r['title'] !== '' ? '<small class="sub">' . h($r['title']) . '</small>' : '')
                 . ($r['note'] !== '' ? '<small class="sub">' . h($r['note']) . '</small>' : '')
-                . '<a class="row-link" href="' . h(admin_url(['view' => 'recordings', 'delete' => $id])) . '#confirm">Delete</a>',
+                . ui_owner('<a class="row-link" href="' . h(admin_url(['view' => 'recordings', 'delete' => $id])) . '#confirm">Delete</a>'),
             '<a class="row-link" href="' . h($r['url']) . '" target="_blank" rel="noopener noreferrer">Open recording</a>'
                 . ui_copy($r['url'])
                 . ($r['passcode'] !== '' ? '<small class="sub">Passcode</small>' . ui_copy($r['passcode']) : '<small class="sub">No passcode</small>'),

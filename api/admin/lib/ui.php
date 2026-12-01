@@ -4,6 +4,10 @@
  * whole dashboard looks and behaves the same, and a new page is quick to add.
  *
  * Callers pass text already escaped with h() wherever a parameter says "html".
+ *
+ * Read-only accounts (lib/users.php): ui_post, ui_form, ui_tick and ui_confirm draw
+ * nothing for them, so no page shows a form or button that changes something. The
+ * server refuses their POSTs anyway (lib/actions.php); this keeps the pages honest.
  */
 
 /** Line icons, 20px, drawn with the text colour. */
@@ -287,6 +291,9 @@ function admin_here(): string
  */
 function ui_post(string $action, array $hidden, string $inner, string $button, string $kind = 'quiet', string $class = ''): string
 {
+    if (admin_read_only()) {
+        return '';
+    }
     $anchor = (string) ($hidden['#'] ?? '');
     unset($hidden['#']);
     $fields = '<input type="hidden" name="action" value="' . h($action) . '">'
@@ -360,6 +367,9 @@ function ui_select(string $label, string $name, array $options, string $current,
  */
 function ui_confirm(string $title, string $html, string $form, string $cancelHref): string
 {
+    if (admin_read_only()) {
+        return ''; // a viewer can't confirm anything, so the ask-first card is not shown
+    }
     return ui_card($title, $html . '<div class="confirm-actions">' . $form . ui_button('Cancel', $cancelHref, 'quiet') . '</div>',
         ['size' => 'full', 'id' => 'confirm']);
 }
@@ -518,6 +528,9 @@ function ui_chat(array $messages, int $now): string
  */
 function ui_form(string $action, array $hidden, string $inner, array $buttons, string $class = ''): string
 {
+    if (admin_read_only()) {
+        return '';
+    }
     $anchor = (string) ($hidden['#'] ?? '');
     unset($hidden['#']);
     $fields = '<input type="hidden" name="action" value="' . h($action) . '">'
@@ -533,9 +546,18 @@ function ui_form(string $action, array $hidden, string $inner, array $buttons, s
     return '<form method="post" class="' . h(trim('post ' . $class)) . '">' . $fields . $inner . '<div class="form-buttons">' . $html . '</div></form>';
 }
 
+/** $html for an owner, '' for a read-only account: for links and buttons that lead to a change. */
+function ui_owner(string $html): string
+{
+    return admin_read_only() ? '' : $html;
+}
+
 /** A tick box for one row of a table inside ui_form. $label is read by screen readers only. */
 function ui_tick(string $name, string $value, string $label): string
 {
+    if (admin_read_only()) {
+        return '';
+    }
     return '<label class="row-tick"><input type="checkbox" name="' . h($name) . '" value="' . h($value) . '"><span class="visually-hidden">' . h($label) . '</span></label>';
 }
 

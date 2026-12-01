@@ -45,7 +45,7 @@ return static function (array $d): array {
                 m_status_pill($b, $d['now']) . ($b['fail_reason'] ? '<small class="sub">' . h($b['fail_reason']) . '</small>' : ''),
                 $b['session_at'] ? '<a href="' . h(admin_url(['view' => 'sessions', 'at' => $b['session_at']])) . '">' . h(session_label($b['session_at'])) . '</a>' : '—',
                 h(money((int) $b['amount_paise'])) . ($b['addon'] ? '<small class="sub">with add-on' . ($b['status'] === 'paid' ? ($b['addon_sent_at'] ? ', sent' : ', not sent yet') : '') . '</small>' : '') . ($b['coupon'] ? '<small class="sub">coupon</small>' : ''),
-                $conf ? admin_confirmation_pill($conf) . '<a class="row-link" href="' . h(admin_url(['view' => 'people', 'id' => $id, 'resend' => $b['id']])) . '">Resend</a>' : '<span class="muted">—</span>',
+                $conf ? admin_confirmation_pill($conf) . ui_owner('<a class="row-link" href="' . h(admin_url(['view' => 'people', 'id' => $id, 'resend' => $b['id']])) . '">Resend</a>') : '<span class="muted">—</span>',
                 $b['status'] === 'paid' ? ((int) $b['join_clicks'] > 0 ? ui_pill('Opened ' . (int) $b['join_clicks'] . '×', 'good') : '<span class="muted">Not yet</span>') : '<span class="muted">—</span>',
                 '<span class="clip">' . h(m_source($b)) . '</span>',
             ];
@@ -104,7 +104,7 @@ return static function (array $d): array {
 
     if (($_GET['export'] ?? '') === 'csv') {
         $all = rows($pdo, $sql, $args);
-        tg_audit($d['config'], 'admin', 'export_csv', 'people: ' . count($all) . ' rows' . ($show !== '' ? ', ' . $show : ''));
+        tg_audit($d['config'], admin_actor(), 'export_csv', 'people: ' . count($all) . ' rows' . ($show !== '' ? ', ' . $show : ''));
         $lines = [];
         foreach ($all as $p) {
             $lines[] = [$p['name'], $p['email'], $p['phone'] !== '' ? '+91' . $p['phone'] : '', (int) $p['paid'] > 0 ? 'buyer' : 'lead',

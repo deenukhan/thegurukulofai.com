@@ -23,7 +23,7 @@ return static function (array $d): array {
         }
 
         if (($_GET['export'] ?? '') === 'csv') {
-            tg_audit($d['config'], 'admin', 'export_csv', 'session ' . $at . ': ' . count($buyers) . ' rows');
+            tg_audit($d['config'], admin_actor(), 'export_csv', 'session ' . $at . ': ' . count($buyers) . ' rows');
             $lines = [];
             foreach ($buyers as $b) {
                 $lines[] = [$b['name'], $b['email'], $b['phone'] !== '' ? '+91' . $b['phone'] : '', $b['addon'] ? 'yes' : 'no',
@@ -118,8 +118,8 @@ return static function (array $d): array {
         $recordingAction = '';
         if ($past && $toSend > 0) {
             $recordingAction = $recording !== null
-                ? ui_button('Send recording to ' . $toSend, admin_url(['view' => 'sessions', 'at' => $at, 'ask' => 'recording']) . '#confirm', 'primary', 'send')
-                : ui_button('Save the recording first', admin_url(['view' => 'recordings']), 'quiet');
+                ? ui_owner(ui_button('Send recording to ' . $toSend, admin_url(['view' => 'sessions', 'at' => $at, 'ask' => 'recording']) . '#confirm', 'primary', 'send'))
+                : ui_owner(ui_button('Save the recording first', admin_url(['view' => 'recordings']), 'quiet'));
         }
 
         $buyerCard = ui_card('Buyers', ui_table(
