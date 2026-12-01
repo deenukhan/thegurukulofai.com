@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Build the colour variants of /ai-video-editing-masterclass/.
 
+Only gold is kept (Deenu's pick, 2 Dec 2026). Teal and violet were tried in
+commit 3a7f6ed and dropped; their settings are in that commit if wanted again.
+
 The base page (ai-video-editing-masterclass/index.html + css/ai-video-editing.css)
 is the source of truth. This script recolours every colour in them by role and
 writes, for each theme:
@@ -43,28 +46,6 @@ KEEP = {
 }
 
 THEMES = {
-    'teal': {
-        'name': 'Midnight Teal',
-        'hue': 186, 'spread': 0.45,
-        'sat_dark': 0.95, 'sat_light': 0.85,
-        'button_hue': 152, 'button_sat': 1.0,
-        'extra': """
-.cc .g-light { background-image: linear-gradient(100deg, #0b8f8f 0%, #0e9fae 30%, #1688c9 62%, #2f6be0 100%); }
-.cc .g-dark { background-image: linear-gradient(100deg, #5fe0d8, #7fd8ff 38%, #b5c8ff 68%, #e6f2ff); }
-""",
-    },
-    'violet': {
-        'name': 'Royal Violet',
-        'hue': 262, 'spread': 0.45,
-        'sat_dark': 1.0, 'sat_light': 0.9,
-        'button_hue': 336, 'button_sat': 1.0,
-        'extra': """
-.cc .g-light { background-image: linear-gradient(100deg, #6d28d9 0%, #9333ea 30%, #c026d3 60%, #e11d74 100%); }
-.cc .g-dark { background-image: linear-gradient(100deg, #c4b5fd, #e3a6ff 35%, #f9a8d4 68%, #ffd0dc); }
-.cc .cta { background: #db2777; box-shadow: 0 6px 18px #db277733; }
-.cc .cta:hover { background: #be185d; }
-""",
-    },
     'gold': {
         'name': 'Black & Gold',
         'hue': 40, 'spread': 0.12,
