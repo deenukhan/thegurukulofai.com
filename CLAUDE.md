@@ -434,11 +434,9 @@ several buttons, `ui_tick` row boxes, `ui_pager`), so every page looks the same.
   with four KPIs across; 860px and below a top bar with a Menu button. A page can add a body class with its `class`
   key (the conversation view uses `is-thread`, which hides its KPIs on a phone; the window state is a pill in the
   header). Tables show a soft edge shadow when they scroll sideways. Content is at most 1600px wide, centred.
-- **Colour sets:** three token sets on `<html data-theme>`: `forest` (default: green `#17804C`, white text on it),
-  `teal` (brand `#3ECFCF` with ink text, ink nav pill) and `lime` (`#B5EB6E` with dark text, dark-green buttons
-  with lime text). Every rule uses tokens only; all text pairs pass WCAG AA (never white on teal or lime).
-  **Temporary switcher:** `lib/theme.php`, `?theme=x` kept in the session, three swatches under "Colours" in the
-  sidebar. Once Deenu picks, follow the removal steps at the top of `lib/theme.php`.
+- **Colours:** the lime set, chosen by Deenu on 2 Dec 2026: `#B5EB6E` highlights with dark text, dark-green buttons
+  and nav pill with lime text. One token block at the top of `admin.css`; every rule uses tokens only, and all text
+  pairs pass WCAG AA (never white on lime). The forest and teal trial sets and their switcher were removed.
 - **Health checks** (Overview, System health, the menu badge) are all in `admin_checks` in
   `lib/checks.php`. Add a new check there and it appears everywhere.
 - **Data it reads:** the contact store; the webhook's sent markers (confirmation and Meta status per

@@ -4,58 +4,13 @@
    six-column grid. Every page is built from the same parts (lib/ui.php),
    styled only here. No JavaScript: menus, toasts and tooltips are CSS.
 
-   Colours are tokens. <html data-theme="forest|teal|lime"> picks a set
-   (lib/theme.php). Rules below use only the tokens, never raw colours,
+   Colours are tokens (the lime set, at the top). Rules below use only the
+   tokens, never raw colours,
    except the WhatsApp look-alikes, which copy WhatsApp on purpose.
    ========================================================================== */
 
-/* ---------- Colour sets ---------- */
-:root,
-[data-theme="forest"] {
-  --canvas: #ECEFEC;
-  --card: #FFFFFF;
-  --raised: #F5F7F5;      /* fields, table head, quiet fills inside a card */
-  --hover: #F1F4F1;
-  --ink: #142019;
-  --slate: #3F4A44;
-  --muted: #5C6660;
-  --line: #E2E7E3;
-  --line-soft: #EEF1EE;
-  --axis: #CBD3CD;
-  --accent: #17804C;      /* filled things: the highlighted KPI, bars, toggles */
-  --on-accent: #FFFFFF;
-  --accent-soft: #E0F0E6; /* washes behind selected things */
-  --accent-text: #12663D; /* accent-coloured words on white */
-  --nav-on: #17804C;  --on-nav: #FFFFFF;  --nav-icon-on: #FFFFFF;
-  --btn: #17804C;     --on-btn: #FFFFFF;  --btn-hover: #136F41;
-  --bar: #58A27B;     --bar-hover: #3F8E63;  --bar-now: #145F3A;  --bar-stripe: rgba(255, 255, 255, 0.28);
-  --ring: rgba(23, 128, 76, 0.22);
-  --glow: rgba(23, 128, 76, 0.16);
-  --shadow-rgb: 20, 40, 28;
-}
-[data-theme="teal"] {
-  --canvas: #F0F1F3;
-  --card: #FFFFFF;
-  --raised: #F6F6F8;
-  --hover: #F3F4F6;
-  --ink: #1A1A1A;
-  --slate: #4A4A4A;
-  --muted: #626262;
-  --line: #E6E6EA;
-  --line-soft: #F0F0F3;
-  --axis: #CFCFD4;
-  --accent: #3ECFCF;
-  --on-accent: #1A1A1A;
-  --accent-soft: #E0F6F6;
-  --accent-text: #0B6E6E;
-  --nav-on: #1A1A1A;  --on-nav: #FFFFFF;  --nav-icon-on: #3ECFCF;
-  --btn: #3ECFCF;     --on-btn: #1A1A1A;  --btn-hover: #65DADA;
-  --bar: #2E9A9A;     --bar-hover: #1F7F7F;  --bar-now: #1A1A1A;  --bar-stripe: rgba(62, 207, 207, 0.45);
-  --ring: rgba(62, 207, 207, 0.3);
-  --glow: rgba(62, 207, 207, 0.28);
-  --shadow-rgb: 26, 26, 26;
-}
-[data-theme="lime"] {
+/* ---------- Colours: lime, chosen by Deenu on 2 Dec 2026 ---------- */
+:root {
   --canvas: #ECEEE7;
   --card: #FFFFFF;
   --raised: #F5F6F1;
@@ -177,16 +132,6 @@ code { font: 12px var(--mono); color: var(--slate); }
 .icon-btn .icon { width: 16px; height: 16px; }
 .icon-btn:hover { color: var(--ink); border-color: var(--axis); box-shadow: 0 0 0 4px var(--ring); }
 
-/* Temporary colour switcher (lib/theme.php). Delete with it. */
-.swatches { display: flex; align-items: center; gap: 8px; padding: 2px 8px 2px; color: var(--muted); font-size: 11.5px; font-weight: 600; }
-.swatches span { margin-right: auto; letter-spacing: 0.06em; text-transform: uppercase; font-size: 10.5px; }
-.swatch { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--card); box-shadow: 0 0 0 1px var(--line); text-decoration: none; transition: transform 0.15s ease, box-shadow 0.15s ease; }
-.swatch:hover { transform: scale(1.12); }
-.swatch.on { box-shadow: 0 0 0 2px var(--ink); }
-.swatch-forest { background: linear-gradient(135deg, #17804C 50%, #E0F0E6 50%); }
-.swatch-teal { background: linear-gradient(135deg, #3ECFCF 50%, #1A1A1A 50%); }
-.swatch-lime { background: linear-gradient(135deg, #B5EB6E 50%, #1F3311 50%); }
-
 .main { width: 100%; max-width: 1600px; margin: 0 auto; padding: 30px 36px 48px; }
 .page-head { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px 24px; margin-bottom: 26px; }
 .page-title { min-width: 0; }
@@ -294,9 +239,7 @@ code { font: 12px var(--mono); color: var(--slate); }
 .view-overview .kpis > .kpi:first-child .kpi-label,
 .view-overview .kpis > .kpi:first-child .kpi-note,
 .view-overview .kpis > .kpi:first-child .kpi-trend { color: var(--on-accent); }
-.view-overview .kpis > .kpi:first-child .trend { background: var(--on-accent); color: var(--accent); }
-[data-theme="teal"] .view-overview .kpis > .kpi:first-child .trend,
-[data-theme="lime"] .view-overview .kpis > .kpi:first-child .trend { background: var(--ink); color: var(--accent); }
+.view-overview .kpis > .kpi:first-child .trend { background: var(--ink); color: var(--accent); }
 
 /* ---------- Cards ---------- */
 .grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; align-items: start; }
@@ -809,7 +752,7 @@ th.tick-col, td.tick-col { width: 48px; padding-right: 0; }
   .app { grid-template-columns: 80px minmax(0, 1fr); }
   .side { align-items: center; padding: 14px 8px 10px; }
   .side-top { padding: 0 0 10px; }
-  .brand span, .side-user-text .side-user-name, .swatches span {
+  .brand span, .side-user-text .side-user-name {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
   }
   .nav { align-items: center; width: 100%; margin: 0; padding: 0; }
@@ -821,7 +764,6 @@ th.tick-col, td.tick-col { width: 48px; padding-right: 0; }
   }
   .nav-item .badge { position: absolute; top: 1px; right: 0; min-width: 16px; padding: 0 4px; font-size: 10px; line-height: 16px; }
   .side-bottom { align-items: center; width: 100%; padding: 10px 0 0; }
-  .swatches { flex-direction: column; gap: 6px; padding: 0; }
   .side-user { flex-direction: column; gap: 6px; padding: 0; }
   .side-user-text { align-items: center; }
   .side-user-text .pill { margin: 0; padding: 1px 6px; font-size: 10px; }

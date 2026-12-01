@@ -24,7 +24,6 @@ require dirname(__DIR__) . '/razorpay/emails.php';
 require dirname(__DIR__) . '/razorpay/whatsapp.php';
 require __DIR__ . '/lib/helpers.php';
 require __DIR__ . '/lib/users.php';
-require __DIR__ . '/lib/theme.php'; // temporary colour switcher
 require __DIR__ . '/lib/ui.php';
 require __DIR__ . '/lib/checks.php';
 require __DIR__ . '/lib/whatsapp.php';
@@ -35,7 +34,7 @@ require __DIR__ . '/lib/actions.php';
 $config = rp_config();
 date_default_timezone_set('Asia/Kolkata'); // the store keeps IST times
 
-const ADMIN_CSS_VERSION = 24;
+const ADMIN_CSS_VERSION = 25;
 
 header('Cache-Control: no-store');
 header('X-Robots-Tag: noindex, nofollow');
@@ -138,7 +137,7 @@ function admin_fails(array $config, bool $add = false, bool $clear = false): arr
 
 /**
  * The page skeleton: fonts, styles and the body. $refresh reloads the page after that
- * many seconds. The colour set is <html data-theme>; an auto-refresh adds is-auto to
+ * many seconds. An auto-refresh adds is-auto to
  * the body, which turns the entry animations off so the reload doesn't flicker.
  */
 function admin_document(string $title, string $body, string $bodyClass = '', int $refresh = 0): void
@@ -147,7 +146,7 @@ function admin_document(string $title, string $body, string $bodyClass = '', int
     $reload = $refresh > 0
         ? '<meta http-equiv="refresh" content="' . $refresh . ';url=' . h(admin_url(array_diff_key($_GET, ['auto' => 1]) + ['auto' => '1'])) . '">' : '';
     $bodyClass = trim($bodyClass . (($_GET['auto'] ?? '') === '1' ? ' is-auto' : ''));
-    echo '<!doctype html><html lang="en" data-theme="', h(admin_theme()), '"><head><meta charset="utf-8">',
+    echo '<!doctype html><html lang="en"><head><meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">', $reload,
         '<meta name="robots" content="noindex, nofollow">',
         '<title>', h($title), ' · Gurukul dashboard</title>',
@@ -174,8 +173,6 @@ if (!empty($_SESSION['auth']) || !empty($_SESSION['pw_ok'])) {
         $signedOutNote = 'Your sign-in changed. Sign in again.';
     }
 }
-
-admin_theme_switch(); // temporary: ?theme=x picks a colour set (signed in or not), then comes back here
 
 // ---------- Sign out, and idle timeout ----------
 if (($_POST['action'] ?? '') === 'logout' && admin_token_ok()) {
@@ -446,7 +443,7 @@ $side = '<input type="checkbox" id="nav-open" class="nav-open" aria-label="Menu"
     . '<span><strong>Gurukul</strong><small>Masterclass dashboard</small></span></a>'
     . '<label for="nav-open" class="menu-btn" aria-hidden="true">' . icon('menu') . '<span class="when-shut">Menu</span><span class="when-open">Close</span></label></div>'
     . '<nav class="nav" aria-label="Dashboard">' . $nav . '</nav>'
-    . '<div class="side-bottom">' . admin_theme_picker()
+    . '<div class="side-bottom">'
     . '<div class="side-user"><span class="avatar" aria-hidden="true">' . h(strtoupper(substr($me !== '' ? $me : 'Y', 0, 1))) . '</span>'
     . '<span class="side-user-text"><span class="side-user-name">' . h($me !== '' ? $me : 'You') . '</span>'
     . (admin_read_only() ? ui_pill('Read-only', 'info') : '') . '</span>'
