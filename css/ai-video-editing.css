@@ -98,8 +98,8 @@
 .cc .cta .guarantee { display: block; font-size: clamp(15px, 1vw, 18px); font-weight: 400; line-height: 1.35; color: #fff; }
 
 /* ---------- Banner ---------- */
-.cc-banner { background: #000d22; padding: 15px; text-align: center; line-height: 0; }
-.cc-banner a {
+.live-strip { background: #000d22; padding: 15px; text-align: center; line-height: 0; }
+.live-strip a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -116,8 +116,8 @@
   text-decoration: none;
   white-space: nowrap;
 }
-.cc-banner-short { display: none; }
-.cc-banner-dot { flex: none; width: 14px; height: 14px; border-radius: 50%; background: #2bd47a; box-shadow: 0 0 0 0 #2bd47a99; animation: ccLive 2s infinite; }
+.live-strip-short { display: none; }
+.live-strip-dot { flex: none; width: 14px; height: 14px; border-radius: 50%; background: #2bd47a; box-shadow: 0 0 0 0 #2bd47a99; animation: ccLive 2s infinite; }
 @keyframes ccLive { 70% { box-shadow: 0 0 0 10px #2bd47a00; } 100% { box-shadow: 0 0 0 0 #2bd47a00; } }
 
 /* ==========================================================================
@@ -814,18 +814,18 @@
 /* ==========================================================================
    06 CLIENT WORK (navy 2x2)
    ========================================================================== */
-.cc .ads-section { padding: clamp(64px, 6vw, 104px) 0; background: var(--navy); color: #fff; }
-.cc .ads-section .sec-copy { max-width: 1100px; }
-.cc .ads-h3 { margin: 42px 0 12px; color: #fff; text-align: center; font-size: clamp(25px, 2.15vw, 36px); font-weight: 700; line-height: 1.3; letter-spacing: -0.025em; text-wrap: balance; }
+.cc .client-section { padding: clamp(64px, 6vw, 104px) 0; background: var(--navy); color: #fff; }
+.cc .client-section .sec-copy { max-width: 1100px; }
+.cc .client-h3 { margin: 42px 0 12px; color: #fff; text-align: center; font-size: clamp(25px, 2.15vw, 36px); font-weight: 700; line-height: 1.3; letter-spacing: -0.025em; text-wrap: balance; }
 .cc .competition-copy { max-width: 1100px; margin: 0 auto 30px; color: #d1dcec; text-align: center; font-size: clamp(17px, 1.35vw, 21px); line-height: 1.6; text-wrap: pretty; }
-.cc .ad-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px; }
-.cc .ad-card { min-width: 0; }
-.cc .ad-frame { border: 1px solid #50658d; border-radius: 16px; background: #10213b; box-shadow: 0 12px 30px #0003; cursor: pointer; }
-.cc .ad-card figcaption { padding: 12px 4px 0; color: #c7d5eb; text-align: center; font-size: 15px; line-height: 1.4; }
+.cc .reel-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px; }
+.cc .reel-card { min-width: 0; }
+.cc .reel-frame { border: 1px solid #50658d; border-radius: 16px; background: #10213b; box-shadow: 0 12px 30px #0003; cursor: pointer; }
+.cc .reel-card figcaption { padding: 12px 4px 0; color: #c7d5eb; text-align: center; font-size: 15px; line-height: 1.4; }
 .cc .play-sq { position: absolute; z-index: 2; left: 50%; top: 50%; display: grid; place-items: center; width: 76px; height: 52px; border-radius: 4px; background: #6b4fd8e6; transform: translate(-50%, -50%); transition: background 0.15s, opacity 0.2s; }
 .cc .play-sq svg { width: 28px; height: 28px; fill: #fff; }
-.cc .ad-frame:hover .play-sq { background: #7f63f0; }
-.cc .ad-frame.is-playing .play-sq { opacity: 0; }
+.cc .reel-frame:hover .play-sq { background: #7f63f0; }
+.cc .reel-frame.is-playing .play-sq { opacity: 0; }
 
 /* ==========================================================================
    07 ON STAGE (white single showcase)
@@ -1115,7 +1115,7 @@
   .cc .learn-reassurance { font-size: 21px; margin-bottom: 9px; }
   .cc .sec-h, .cc .enroll-heading, .cc .instructor-heading, .cc .faq-heading, .cc .rb-title, .cc .yt-proof .sec-h { font-size: clamp(32px, 5.5vw, 46px); }
   .cc .sec-copy, .cc .rb-lede { font-size: 20px; line-height: 1.6; }
-  .cc .editing-section, .cc .clone-section, .cc .vfx-section, .cc .ads-section, .cc .thumbnail-section, .cc .studio-section, .cc .enroll-section, .cc #student-stories, .cc .instructor-section, .cc #aicc-faq, .cc .yt-proof { padding: 58px 0 64px; }
+  .cc .editing-section, .cc .clone-section, .cc .vfx-section, .cc .client-section, .cc .thumbnail-section, .cc .studio-section, .cc .enroll-section, .cc #student-stories, .cc .instructor-section, .cc #aicc-faq, .cc .yt-proof { padding: 58px 0 64px; }
   .cc .rb-inner { padding: 58px 0 64px; gap: 48px; }
   .cc .editing-copy { margin: 18px auto 32px; }
   .cc .editing-comparison { --gap: 30px; grid-template-columns: 1fr; }
@@ -1135,8 +1135,8 @@
   .cc .clone-outputs::before, .cc .clone-outputs::after { left: 25%; right: 25%; }
   .cc .clone-output:nth-child(n+3)::before { display: none; }
   .cc .clone-video.vframe--tall { width: 40%; margin-inline: auto; }
-  .cc .vfx-grid, .cc .ad-grid { gap: 20px; margin-top: 30px; }
-  .cc .ads-h3 { margin-top: 34px; font-size: 28px; }
+  .cc .vfx-grid, .cc .reel-grid { gap: 20px; margin-top: 30px; }
+  .cc .client-h3 { margin-top: 34px; font-size: 28px; }
   .cc .studio-comparison { border-radius: 14px; }
   .cc .enroll-heading { margin-bottom: 30px; }
   .cc .enroll-card { max-width: 620px; border-radius: 22px; margin-inline: auto; }
@@ -1164,11 +1164,11 @@
   .cc .yt-channel-totals { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 767px) {
-  .cc-banner { padding: 10px; }
-  .cc-banner a { font-size: clamp(17px, 5.4vw, 24px); gap: 9px; }
-  .cc-banner-long { display: none; }
-  .cc-banner-short { display: inline; }
-  .cc-banner-dot { width: 10px; height: 10px; }
+  .live-strip { padding: 10px; }
+  .live-strip a { font-size: clamp(17px, 5.4vw, 24px); gap: 9px; }
+  .live-strip-long { display: none; }
+  .live-strip-short { display: inline; }
+  .live-strip-dot { width: 10px; height: 10px; }
 }
 @media (max-width: 760px) {
   .cc .af-stage { aspect-ratio: auto; display: flex; flex-direction: column; padding: 12px; gap: 12px; }
@@ -1182,9 +1182,9 @@
   .cc .af-ruler, .cc .af-row { --cq: 1; }
 }
 @media (max-width: 700px) {
-  .cc .ad-grid { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 88%; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding-bottom: 8px; }
-  .cc .ad-grid::-webkit-scrollbar { display: none; }
-  .cc .ad-card { scroll-snap-align: center; }
+  .cc .reel-grid { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 88%; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding-bottom: 8px; }
+  .cc .reel-grid::-webkit-scrollbar { display: none; }
+  .cc .reel-card { scroll-snap-align: center; }
 }
 @media (max-width: 640px) {
   .cc .sp-inner { max-width: 500px; }
