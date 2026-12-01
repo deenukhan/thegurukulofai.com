@@ -315,7 +315,7 @@ name, email, WhatsApp number and the add-on. Razorpay's own window then takes th
 Dashboard at `/api/admin/`.
 
 **Named users and roles** (2 Dec 2026, `lib/users.php`). Each person signs in with a username and password from the
-private config's `admin.users` block: `'deenu_khan' => ['hash' => …, 'role' => 'owner'], 'rishav' => ['hash' => …,
+private config's `admin.users` block: `'deenu' => ['hash' => …, 'role' => 'owner'], 'rishav' => ['hash' => …,
 'role' => 'viewer']` (sample in `config.sample.php`; hashes made with `password_hash`). Usernames are matched trimmed
 and in any case (letters, digits, `.`, `_`, `-`, up to 40). A wrong username and a wrong password give the same
 message, and an unknown name is checked against a real user's hash, so both take the same time.
@@ -354,7 +354,7 @@ password-only sessions are sent back to sign in. Each person's first sign-in aft
 A viewer can sign in with their own code but cannot make new backup codes (that is a change). Lost phone and backup
 codes: delete that person's row in `admin_auth` in phpMyAdmin and they set it up afresh. Health shows an info line while it is off.
 Since schema 15 the keys are per username: if Deenu set two-step up under the single password, turning it on after
-switching to named users means he sets it up again under `deenu_khan` (the old `''` row is only for the single password).
+switching to named users means he sets it up again under `deenu` (the old `''` row is only for the single password).
 
 **What it can change (and nothing else):**
 - **Settings page:** the Zoom link, the WhatsApp community link, the coupon (pause, use limit), and a WhatsApp messages pause switch.

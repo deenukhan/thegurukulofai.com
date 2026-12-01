@@ -3,7 +3,7 @@
  * Who is signed in, and what they may do.
  *
  * Named users live in the private config's admin block:
- *   'users' => ['deenu_khan' => ['hash' => '$2y$...', 'role' => 'owner'],
+ *   'users' => ['deenu' => ['hash' => '$2y$...', 'role' => 'owner'],
  *               'rishav'     => ['hash' => '$2y$...', 'role' => 'viewer']]
  * An owner can change things. A viewer sees every page exactly as an owner does
  * (emails, numbers, chat text, media, CSV downloads) but changes nothing: every POST
@@ -151,7 +151,7 @@ function admin_typed_name(string $typed): string
     return $clean !== '' ? $clean : '?';
 }
 
-/** A username shown as a name: deenu_khan becomes Deenu Khan. '' for the single password. */
+/** A username shown as a name: deenu becomes Deenu, rishav becomes Rishav. '' for the single password. */
 function admin_display_name(string $user): string
 {
     return ucwords(str_replace(['_', '.', '-'], ' ', $user));

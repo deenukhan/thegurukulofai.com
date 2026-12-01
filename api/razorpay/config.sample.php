@@ -99,7 +99,7 @@ return [
         // sign-in page and in System health. Remove a person's line and they are signed
         // out on their next click.
         // 'users' => [
-        //     'deenu_khan' => ['hash' => 'PASTE_PASSWORD_HASH_HERE', 'role' => 'owner'],
+        //     'deenu' => ['hash' => 'PASTE_PASSWORD_HASH_HERE', 'role' => 'owner'],
         //     'rishav'     => ['hash' => 'PASTE_PASSWORD_HASH_HERE', 'role' => 'viewer'],
         // ],
         // Two-step sign-in: true asks for a code from an authenticator app at sign-in
