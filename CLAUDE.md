@@ -434,6 +434,8 @@ several buttons, `ui_tick` row boxes, `ui_pager`), so every page looks the same.
   with four KPIs across; 860px and below a top bar with a Menu button. A page can add a body class with its `class`
   key (the conversation view uses `is-thread`, which hides its KPIs on a phone; the window state is a pill in the
   header). Tables show a soft edge shadow when they scroll sideways. Content is at most 1600px wide, centred.
+- **No "ads" in class names:** ad blockers hide elements whose class says ads (the Ads page went blank behind one
+  when the body was classed `view-ads`, 2 Dec 2026). The body class is `page-<key>`, with the Ads page as `page-campaigns`.
 - **Colours:** the lime set, chosen by Deenu on 2 Dec 2026: `#B5EB6E` highlights with dark text, dark-green buttons
   and nav pill with lime text. One token block at the top of `admin.css`; every rule uses tokens only, and all text
   pairs pass WCAG AA (never white on lime). The forest and teal trial sets and their switcher were removed.

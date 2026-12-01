@@ -34,7 +34,7 @@ require __DIR__ . '/lib/actions.php';
 $config = rp_config();
 date_default_timezone_set('Asia/Kolkata'); // the store keeps IST times
 
-const ADMIN_CSS_VERSION = 25;
+const ADMIN_CSS_VERSION = 26;
 
 header('Cache-Control: no-store');
 header('X-Robots-Tag: noindex, nofollow');
@@ -457,5 +457,6 @@ admin_document($page['title'], '<a class="skip" href="#main">Skip to content</a>
     . ($tools !== '' ? '<div class="page-tools">' . $tools . '</div>' : '') . '</header>'
     . $flashHtml . $page['body']
     . '<footer class="page-foot">All times IST · Every change is logged · Loaded ' . h(date('j M, g:i A', $now)) . '</footer></main></div>',
-    // is-after: a page after a change (it has a message) skips the entry motion.
-    trim('view-' . $key . ' ' . $page['class'] . ($flashHtml !== '' ? ' is-after' : '')), (int) $page['refresh']);
+    // is-after: a page after a change (it has a message) skips the entry motion. The page class never says
+    // "ads": ad blockers hide a body classed view-ads (2 Dec 2026), so the Ads page is page-campaigns.
+    trim('page-' . str_replace('ads', 'campaigns', $key) . ' ' . $page['class'] . ($flashHtml !== '' ? ' is-after' : '')), (int) $page['refresh']);

@@ -140,7 +140,7 @@ code { font: 12px var(--mono); color: var(--slate); }
 .page-title .greet-name { color: var(--muted); font-weight: 600; }
 .head-pill { display: inline-block; margin-left: 6px; vertical-align: 5px; letter-spacing: 0; }
 .head-pill .pill { font-size: 12.5px; }
-.view-overview .page-title h1 { font-size: 36px; font-weight: 600; }
+.page-overview .page-title h1 { font-size: 36px; font-weight: 600; }
 .back {
   display: inline-flex; align-items: center; gap: 6px; margin-bottom: 12px; padding: 5px 12px 5px 8px;
   border-radius: 999px; background: var(--card); color: var(--slate); font-size: 13px; font-weight: 500; text-decoration: none;
@@ -231,15 +231,15 @@ code { font: 12px var(--mono); color: var(--slate); }
 .trend-flat { background: var(--neutral-bg); color: var(--slate); }
 
 /* The Overview's first number is the hero: filled with the accent colour. */
-.view-overview .kpis > .kpi:first-child { background: var(--accent); color: var(--on-accent); box-shadow: 0 10px 28px var(--glow); }
-.view-overview .kpis > .kpi:first-child::after {
+.page-overview .kpis > .kpi:first-child { background: var(--accent); color: var(--on-accent); box-shadow: 0 10px 28px var(--glow); }
+.page-overview .kpis > .kpi:first-child::after {
   content: ""; position: absolute; right: -40px; top: -40px; width: 150px; height: 150px; border-radius: 50%;
   background: radial-gradient(circle, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 70%); pointer-events: none;
 }
-.view-overview .kpis > .kpi:first-child .kpi-label,
-.view-overview .kpis > .kpi:first-child .kpi-note,
-.view-overview .kpis > .kpi:first-child .kpi-trend { color: var(--on-accent); }
-.view-overview .kpis > .kpi:first-child .trend { background: var(--ink); color: var(--accent); }
+.page-overview .kpis > .kpi:first-child .kpi-label,
+.page-overview .kpis > .kpi:first-child .kpi-note,
+.page-overview .kpis > .kpi:first-child .kpi-trend { color: var(--on-accent); }
+.page-overview .kpis > .kpi:first-child .trend { background: var(--ink); color: var(--accent); }
 
 /* ---------- Cards ---------- */
 .grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; align-items: start; }
@@ -265,9 +265,9 @@ code { font: 12px var(--mono); color: var(--slate); }
 .card-pad { padding: 10px 24px 4px; }
 .main > .card { margin-bottom: 14px; }
 /* Settings: the long WhatsApp card reads as two columns on a wide screen. */
-.view-settings #whatsapp .card-body { columns: 2 360px; column-gap: 48px; }
-.view-settings #whatsapp .card-body > * { break-inside: avoid; }
-.view-settings #whatsapp .card-body > .sub-head { break-after: avoid; }
+.page-settings #whatsapp .card-body { columns: 2 360px; column-gap: 48px; }
+.page-settings #whatsapp .card-body > * { break-inside: avoid; }
+.page-settings #whatsapp .card-body > .sub-head { break-after: avoid; }
 td .sub + .pill { margin-top: 5px; }
 /* The ask-first card stands out a little. */
 #confirm { box-shadow: 0 0 0 2px var(--accent), var(--shadow-up); }
@@ -794,7 +794,7 @@ th.tick-col, td.tick-col { width: 48px; padding-right: 0; }
   .nav-open:checked ~ .side .nav-group { grid-column: 1 / -1; margin: 12px 8px 2px; }
   .nav-open:checked ~ .side .side-bottom { display: flex; animation: rise 0.3s var(--ease) both; }
   .main { padding: 20px 16px 40px; }
-  .page-title h1, .view-overview .page-title h1 { font-size: 26px; }
+  .page-title h1, .page-overview .page-title h1 { font-size: 26px; }
   .page-tools { width: 100%; }
   .segmented { width: 100%; overflow-x: auto; }
   .segmented a { flex: 1; text-align: center; padding: 7px 8px; }
