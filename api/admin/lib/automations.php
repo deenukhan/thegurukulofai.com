@@ -28,19 +28,47 @@ function admin_rule_stats(PDO $pdo, int $now, ?int $id = null): array
             COALESCE(SUM(o.status = 'failed'), 0) AS failed,
             COALESCE(SUM(o.status IN ('expired', 'cancelled')), 0) AS not_sent,
             COALESCE(SUM(o.status IN ('queued', 'sending')), 0) AS waiting,
-            COALESCE(SUM(o.status = 'sent' AND o.sent_at >= ?), 0) AS month
+            COALESCE(SUM(o.status = 'sent' AND o.sent_at >= ?), 0) AS month,
+            COALESCE(SUM(o.status = 'sent' AND " . admin_rule_paid_sql() . "), 0) AS paid7
         FROM outbox o WHERE o.source = 'automation'" . ($id !== null ? ' AND o.source_id = ?' : '') . ' GROUP BY o.source_id',
-        $id !== null ? [tg_ist($now - 30 * 86400), $id] : [tg_ist($now - 30 * 86400)]);
+        $id !== null ? [tg_ist($now - 30 * 86400), admin_rule_product(), $id] : [tg_ist($now - 30 * 86400), admin_rule_product()]);
     foreach ($rows as $r) {
         $out[(int) $r['id']] = array_map('intval', $r);
     }
     return $out;
 }
 
+/** The product whose seats count as "paid" (set by the page from the config). */
+function admin_rule_product(?string $set = null): string
+{
+    static $product = '';
+    if ($set !== null) {
+        $product = $set;
+    }
+    return $product;
+}
+
+/**
+ * SQL: the person this sent message went to paid for a seat within 7 days after it was
+ * sent (any contact with that number, 10 digits or with 91). Takes the product as one argument.
+ */
+function admin_rule_paid_sql(): string
+{
+    return "EXISTS (SELECT 1 FROM bookings pb JOIN contacts pc ON pc.id = pb.contact_id
+        WHERE pb.status = 'paid' AND pb.product = ? AND (pc.phone = o.to_addr OR pc.phone = RIGHT(o.to_addr, 10))
+          AND COALESCE(pb.paid_at, pb.created_at) >= o.sent_at AND COALESCE(pb.paid_at, pb.created_at) < o.sent_at + INTERVAL 7 DAY)";
+}
+
+/** True for a rule about leads (people who have not paid): its results show who paid after it. */
+function admin_rule_is_lead(array $r): bool
+{
+    return in_array((string) $r['trigger_type'], ['unpaid', 'lead_before'], true);
+}
+
 /** An empty stats row. */
 function admin_rule_no_stats(): array
 {
-    return ['total' => 0, 'sent' => 0, 'delivered' => 0, 'seen' => 0, 'replied' => 0, 'failed' => 0, 'not_sent' => 0, 'waiting' => 0, 'month' => 0];
+    return ['total' => 0, 'sent' => 0, 'delivered' => 0, 'seen' => 0, 'replied' => 0, 'failed' => 0, 'not_sent' => 0, 'waiting' => 0, 'month' => 0, 'paid7' => 0];
 }
 
 /** The four numbers at the top of the list. */
@@ -66,8 +94,11 @@ function admin_rule_kpis(array $r, array $s): string
          'tone' => $r['enabled'] ? 'good' : null],
         ['label' => 'Sent', 'value' => h(num($s['sent'])), 'note' => num($s['month']) . ' in the last 30 days'],
         ['label' => 'Read rate', 'value' => h(pct($s['seen'], $s['sent'])), 'note' => num($s['seen']) . ' read, ' . num($s['replied']) . ' replied'],
-        ['label' => 'Waiting', 'value' => h(num($s['waiting'])), 'note' => $s['failed'] > 0 ? num($s['failed']) . ' failed' : 'To go when their time comes',
-         'tone' => $s['failed'] > 0 ? 'bad' : null],
+        admin_rule_is_lead($r)
+            ? ['label' => 'Paid within 7 days', 'value' => h(num($s['paid7'])), 'note' => pct($s['paid7'], $s['sent']) . ' of those sent · ' . num($s['waiting']) . ' waiting',
+               'tone' => $s['paid7'] > 0 ? 'good' : null]
+            : ['label' => 'Waiting', 'value' => h(num($s['waiting'])), 'note' => $s['failed'] > 0 ? num($s['failed']) . ' failed' : 'To go when their time comes',
+               'tone' => $s['failed'] > 0 ? 'bad' : null],
     ]);
 }
 
@@ -87,8 +118,8 @@ function admin_rule_builtin(PDO $pdo, array $config, int $now): string
     $state = $live ? ui_pill('On', 'good') : ui_pill(tg_wa_paused($config) ? 'Paused' : 'Off', 'neutral');
     $table = [];
     foreach (tg_wa_templates($config) as $key => $t) {
-        if ($key === 'reopen' || $key === 'recording') {
-            continue; // sent by hand (from the inbox, or a class page's Send recording), not automatic
+        if ($key === 'reopen' || $key === 'recording' || $key === 'nudge_video') {
+            continue; // sent by hand (inbox, Send recording), or the coupon's video version (shown with the funnel)
         }
         $s = $stats[$key] ?? ['sent' => 0, 'seen' => 0];
         if ($key === 'nudge') {
@@ -132,7 +163,8 @@ function admin_rule_list(PDO $pdo, array $config, int $now): string
 {
     $stats = admin_rule_stats($pdo, $now);
     $table = [];
-    foreach (rows($pdo, 'SELECT * FROM wa_rules ORDER BY preset IS NOT NULL, id') as $raw) {
+    // The funnel's ready-made steps are listed in their own card (admin_rule_funnel).
+    foreach (rows($pdo, "SELECT * FROM wa_rules WHERE preset IS NULL OR preset NOT LIKE 'funnel%' ORDER BY preset IS NOT NULL, id") as $raw) {
         $r = tg_rule_decode($raw);
         $id = $r['id'];
         $s = $stats[$id] ?? admin_rule_no_stats();
@@ -141,9 +173,10 @@ function admin_rule_list(PDO $pdo, array $config, int $now): string
             . ($r['enabled'] ? ui_post('rule_off', ['r' => $id, '#' => 'rules'], '', 'Switch off', 'link', 'inline')
                 : ui_post('rule_on', ['r' => $id, '#' => 'rules'], '', 'Switch on', 'link', 'inline'))
             . '<a class="row-link" href="' . h($open) . '#test">Send a test</a>'
-            . ($r['preset'] === null ? '<a class="row-link" href="' . h(admin_url(['view' => 'automations', 'r' => $id, 'ask' => 'delete'])) . '#confirm">Delete</a>' : '');
+            . ($r['preset'] === null || tg_rule_is_funnel_preset($r['preset']) ? '<a class="row-link" href="' . h(admin_url(['view' => 'automations', 'r' => $id, 'ask' => 'delete'])) . '#confirm">Delete</a>' : '');
         $table[] = [
-            '<a class="person" href="' . h($open) . '">' . h($r['name']) . '</a>' . ($r['preset'] !== null ? ' ' . ui_pill('Ready-made', 'info') : ''),
+            '<a class="person" href="' . h($open) . '">' . h($r['name']) . '</a>' . ($r['preset'] !== null ? ' ' . ui_pill('Ready-made', 'info') : '')
+                . ($r['funnel'] ? ' ' . ui_pill('Funnel', 'neutral') : ''),
             h(tg_rule_trigger_text($r)),
             admin_rule_what($pdo, $r),
             h(tg_rule_audience_text($r['audience'])),
@@ -163,7 +196,7 @@ function admin_rule_presets(PDO $pdo): string
     $html = '';
     foreach (rows($pdo, 'SELECT * FROM wa_rules WHERE preset IS NOT NULL ORDER BY id') as $raw) {
         $r = tg_rule_decode($raw);
-        $p = TG_RULE_PRESETS[$r['preset']] ?? null;
+        $p = TG_RULE_PRESETS[$r['preset']] ?? null; // the funnel's steps have their own card
         if ($p === null) {
             continue;
         }
@@ -184,6 +217,70 @@ function admin_rule_presets(PDO $pdo): string
         ['size' => 'half', 'id' => 'presets', 'sub' => 'Off until you switch them on. Each needs an approved template first.']);
 }
 
+/**
+ * The video funnel, step by step (L1 to A2): what each step does, its template and video,
+ * its switch, and its results (sent, read, and for leads, paid within 7 days of it).
+ * L1 is the built-in checkout coupon; its video version goes once Meta approves it.
+ */
+function admin_rule_funnel(PDO $pdo, array $config, int $now): string
+{
+    $stats = admin_rule_stats($pdo, $now);
+    $rules = [];
+    foreach (rows($pdo, "SELECT * FROM wa_rules WHERE preset LIKE 'funnel%'") as $raw) {
+        $rules[(string) $raw['preset']] = tg_rule_decode($raw);
+    }
+    $table = [];
+
+    // L1: the built-in checkout coupon, with its video once approved.
+    [$on] = admin_setting($config, 'whatsapp.checkout_coupon');
+    $video = tg_wa_system_video($config, 'nudge_video');
+    $using = tg_nudge_template($config) === 'nudge_video';
+    $l1 = row($pdo, "SELECT COUNT(*) AS sent, COALESCE(SUM(o.read_at IS NOT NULL), 0) AS seen, COALESCE(SUM(" . admin_rule_paid_sql() . "), 0) AS paid7
+        FROM outbox o WHERE o.source IS NULL AND o.template = 'nudge' AND o.status = 'sent' AND o.sent_at >= ?", [admin_rule_product(), tg_ist($now - 30 * 86400)]);
+    $table[] = [
+        '<span class="step">L1</span>',
+        'Checkout coupon<small class="sub">10 minutes after an unpaid checkout · built-in</small>',
+        ($using ? '<span class="tpl-name">mc_fv_l1_coupon</span> ' . ui_pill('Video', 'good')
+            : '<span class="tpl-name">mc_checkout_coupon</span>' . '<small class="sub">' . h($video === '' ? 'Video: set its link in Settings' : 'Video version waits for Meta\'s approval') . '</small>'),
+        $on ? ui_pill('On', 'good') : ui_pill('Off', 'neutral'),
+        h(num((int) $l1['sent'])) . '<small class="sub">' . h(num((int) $l1['seen'])) . ' read</small>',
+        h(num((int) $l1['paid7'])) . '<small class="sub">' . h(pct((int) $l1['paid7'], (int) $l1['sent'])) . '</small>',
+        '<div class="row-actions"><a class="row-link" href="' . h(admin_url(['view' => 'automations'])) . '#builtin">Switch</a></div>',
+    ];
+    foreach (TG_RULE_FUNNEL as $key => $f) {
+        $r = $rules[$key] ?? null;
+        if ($r === null) {
+            continue; // deleted
+        }
+        $s = $stats[$r['id']] ?? admin_rule_no_stats();
+        $t = !empty($r['template_id']) ? tg_wat_get($pdo, (int) $r['template_id']) : null;
+        $live = $t !== null && $t['status'] !== 'DELETED';
+        $what = $live ? '<span class="tpl-name">' . h($t['name']) . '</span> ' . admin_wat_status_pill($t)
+            . (tg_wat_is_video($t) && trim((string) $t['header_url']) === '' ? '<small class="sub">Video still to add: ' . h((string) ($f['template']['video'] ?? '')) . '</small>' : '')
+            : ui_post('preset_template', ['preset' => $key, '#' => 'funnel'], '', 'Make its template', 'link', 'inline');
+        $open = admin_url(['view' => 'automations', 'r' => $r['id']]);
+        $lead = admin_rule_is_lead($r);
+        $table[] = [
+            '<span class="step">' . h($f['step']) . '</span>',
+            '<a class="person" href="' . h($open) . '">' . h(preg_replace('/^Funnel [A-Z]\d: /', '', $r['name']) ?? $r['name']) . '</a>'
+                . ($r['funnel'] ? '' : ' ' . ui_pill('Not counted', 'neutral')) . '<small class="sub">' . h(tg_rule_trigger_text($r)) . ' · ' . h(tg_rule_audience_text($r['audience'])) . '</small>',
+            $what,
+            admin_rule_status_pill($r),
+            h(num($s['sent'])) . '<small class="sub">' . h(num($s['seen'])) . ' read</small>',
+            $lead ? h(num($s['paid7'])) . '<small class="sub">' . h(pct($s['paid7'], $s['sent'])) . '</small>' : '<span class="muted">—</span>',
+            '<div class="row-actions"><a class="row-link" href="' . h($open) . '#edit">Set up</a>'
+                . ($r['enabled'] ? ui_post('rule_off', ['r' => $r['id'], '#' => 'funnel'], '', 'Switch off', 'link', 'inline')
+                    : (admin_rule_cannot_start($pdo, $config, $r) === null ? ui_post('rule_on', ['r' => $r['id'], '#' => 'funnel'], '', 'Switch on', 'link', 'inline') : ''))
+                . '</div>',
+        ];
+    }
+    return ui_card('Video funnel', ui_table([['Step', ''], ['Message', ''], ['Template', ''], ['', ''], ['Sent', 'num'], ['Paid in 7 days', 'num'], ['', 'num']], $table)
+        . '<p class="table-note">Leads get L1 to L4, buyers B1 to B6, then A1 and A2. A step marked funnel is skipped for someone who got another funnel message '
+        . 'in the last 20 hours (booking reminders never count), and on session day L2 and L3 give way to L4. Paid in 7 days counts lead steps only. '
+        . 'Each step needs its template approved, with its video, before it can be switched on.</p>',
+        ['size' => 'full', 'flush' => true, 'id' => 'funnel', 'sub' => 'Short videos of you on WhatsApp, one a day at most. Everything starts off.']);
+}
+
 /** Templates a rule can use: the approved ones, plus the one it has now (even if not approved yet). */
 function admin_rule_template_options(PDO $pdo, ?array $r): array
 {
@@ -202,7 +299,7 @@ function admin_rule_template_options(PDO $pdo, ?array $r): array
 function admin_rule_form(PDO $pdo, array $config, ?array $r): string
 {
     $v = $r ?? ['id' => 0, 'name' => '', 'trigger_type' => 'paid', 'trigger_value' => '', 'delay_minutes' => 0, 'action' => 'template',
-        'template_id' => null, 'fields' => ['fields' => [], 'fixed' => []], 'reply_text' => '', 'audience' => tg_rule_clean_audience([]), 'enabled' => 0];
+        'template_id' => null, 'fields' => ['fields' => [], 'fixed' => []], 'reply_text' => '', 'audience' => tg_rule_clean_audience([]), 'enabled' => 0, 'funnel' => 0];
     $options = admin_rule_template_options($pdo, $r);
     $tid = $v['template_id'] !== null ? (string) $v['template_id'] : '';
     $tags = admin_bc_tags($pdo);
@@ -216,7 +313,7 @@ function admin_rule_form(PDO $pdo, array $config, ?array $r): string
         . ui_select('When', 'trigger_type', TG_RULE_TRIGGERS, (string) $v['trigger_type'])
         . '<div class="fields">'
         . ui_field('Minutes, hours, tag or keywords', 'trigger_value', 'maxlength="320" autocomplete="off" value="' . h((string) $v['trigger_value']) . '"',
-            'Checkout not paid: minutes (10 to 1,440). Before or after the class: hours (1 to 168). Tag: the tag. Keyword: up to 10, with commas.')
+            'Checkout not paid: minutes (10 to 10,080, which is 7 days). Before or after the class, or leads before the next class: hours (1 to 168). Tag: the tag. Keyword: up to 10, with commas.')
         . ui_field('Then wait (minutes)', 'delay_minutes', 'type="number" min="0" max="' . TG_RULE_DELAY_MAX . '" value="' . (int) $v['delay_minutes'] . '"',
             '0 sends at once. Up to 7 days.')
         . '</div>'
@@ -249,6 +346,7 @@ function admin_rule_form(PDO $pdo, array $config, ?array $r): string
         . ui_select('Leave out the tag', 'tag_out', ['' => 'None'] + $tags, $v['audience']['tag_out'])
         . '</div>'
         . '<label class="tick tick-plain"><input type="checkbox" name="offers_box" value="1"' . ($v['audience']['offers_box'] ? ' checked' : '') . '> Only people who ticked the offers box at checkout</label>'
+        . '<label class="tick tick-plain"><input type="checkbox" name="funnel" value="1"' . (!empty($v['funnel']) ? ' checked' : '') . '> Funnel message: skip anyone who got another funnel message in the last 20 hours</label>'
         . '<p class="muted small">Always: only people who agreed to booking updates or messaged you, never anyone who said STOP, and the test list while it is set.</p>';
     return ui_card($r === null ? 'New rule' : 'Edit rule', ui_post('rule_save', ['r' => $r['id'] ?? '', '#' => 'edit'], $inner, $r === null ? 'Make the rule' : 'Save rule', 'primary', 'stack'),
         ['size' => 'half', 'id' => 'edit', 'sub' => $r === null ? 'It starts off. Switch it on once it looks right.' : tg_rule_trigger_text($r)]);
@@ -263,6 +361,7 @@ function admin_rule_summary(PDO $pdo, array $config, array $r, int $now): string
         ['When', h(tg_rule_trigger_text($r))],
         ['Who', h(tg_rule_audience_text($r['audience']))],
         ['Sends', admin_rule_what($pdo, $r)],
+        ['Funnel', $r['funnel'] ? 'Yes: skipped for anyone who got another funnel message in the last 20 hours' : '<span class="muted">No</span>'],
     ]);
     if ($r['action'] === 'text') {
         $html .= ui_wa_bubble(['header' => '', 'body' => (string) $r['reply_text'], 'footer' => '', 'buttons' => []]);
@@ -388,7 +487,7 @@ function admin_rule_from_post(PDO $pdo, ?array $old): array
     if ($delay < 0 || $delay > TG_RULE_DELAY_MAX) {
         return [null, 'The wait is a whole number of minutes, 0 to 10,080 (7 days).'];
     }
-    if ($type === 'before_session' && $delay >= (int) $value * 60) {
+    if (in_array($type, ['before_session', 'lead_before'], true) && $delay >= (int) $value * 60) {
         return [null, 'That delay sends it after the class starts. Make the wait shorter than ' . tg_rule_span((int) $value * 60) . '.'];
     }
     // Not "action": that name carries the form's own action.
@@ -439,6 +538,7 @@ function admin_rule_from_post(PDO $pdo, ?array $old): array
         'reply_text'    => $reply !== '' ? $reply : null,
         'audience'      => tg_rule_clean_audience(['tag_in' => $text('tag_in'), 'tag_out' => $text('tag_out'), 'addon' => $text('addon'),
             'offers_box' => $text('offers_box') === '1']),
+        'funnel'        => $text('funnel') === '1' && $action === 'template' ? 1 : 0,
     ], null];
 }
 
@@ -476,7 +576,7 @@ function admin_rule_action(PDO $pdo, array $config, string $action): void
 
     if ($action === 'preset_template') {
         $key = is_string($_POST['preset'] ?? null) ? $_POST['preset'] : '';
-        $p = TG_RULE_PRESETS[$key] ?? null;
+        $p = tg_rule_preset($key);
         $raw = $p !== null ? row($pdo, 'SELECT * FROM wa_rules WHERE preset = ?', [$key]) : [];
         if (!$raw) {
             admin_flash('bad', 'That ready-made rule is not here. Nothing changed.');
@@ -494,16 +594,31 @@ function admin_rule_action(PDO $pdo, array $config, string $action): void
         if (tg_wat_is_system_name($config, $name) || value($pdo, 'SELECT 1 FROM wa_templates WHERE LOWER(name) = LOWER(?)', [$name])) {
             $name = admin_wat_next_name($pdo, $config, $name);
         }
-        // The link is left empty on purpose: the checks fail until you add your own page.
-        $buttons = [['type' => 'URL', 'text' => $s['button'], 'url' => '', 'example' => '']];
-        $pdo->prepare("INSERT INTO wa_templates (name, language, category, header_text, body, footer, buttons, examples, fields, status, created_at, updated_at)
-            VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, 'DRAFT', ?, ?)")
-            ->execute([$name, (string) ($config['whatsapp']['language'] ?? 'en'), $s['category'], $s['body'], TG_WA_FOOTER, $json($buttons),
+        // A link left empty on purpose fails the checks until you add your own page. The funnel's
+        // steps carry their buttons from the scripts doc ({site} becomes this site's address).
+        $funnel = tg_rule_is_funnel_preset($key);
+        $buttons = [];
+        if (isset($s['buttons'])) {
+            foreach ($s['buttons'] as $b) {
+                $buttons[] = $b['type'] === 'URL'
+                    ? ['type' => 'URL', 'text' => $b['text'], 'url' => str_replace('{site}', tg_site($config), (string) $b['url']), 'example' => '', 'field' => 'fixed']
+                    : ['type' => 'QUICK_REPLY', 'text' => $b['text']];
+            }
+        } elseif (isset($s['button'])) {
+            $buttons[] = ['type' => 'URL', 'text' => $s['button'], 'url' => '', 'example' => ''];
+        }
+        // The funnel's templates carry a video header; its link is added once the video is on Bunny.
+        $pdo->prepare("INSERT INTO wa_templates (name, language, category, header_text, header_type, header_url, body, footer, buttons, examples, fields, status, created_at, updated_at)
+            VALUES (?, ?, ?, NULL, ?, NULL, ?, ?, ?, ?, ?, 'DRAFT', ?, ?)")
+            ->execute([$name, (string) ($config['whatsapp']['language'] ?? 'en'), $s['category'], $funnel ? 'VIDEO' : null, $s['body'], TG_WA_FOOTER, $json($buttons),
                 $json($s['examples']), $json($s['fields']), $at, $at]);
         $tid = (int) $pdo->lastInsertId();
         $pdo->prepare("UPDATE wa_rules SET template_id = ?, fields = NULL, enabled = 0, updated_at = ? WHERE id = ?")->execute([$tid, $at, $r['id']]);
         tg_audit($config, 'admin', 'rule_preset_template', $r['name'] . ' (rule ' . $r['id'] . '): draft template ' . $name . ' (template ' . $tid . ')');
-        admin_flash('good', 'A suggested draft, ' . $name . ', is ready. Add your link to its button, then submit it to Meta. The rule can be switched on once it is approved.');
+        admin_flash('good', $funnel
+            ? 'The draft ' . $name . ' is ready, with the words from the scripts. Upload its video (' . ($s['video'] ?? 'the step\'s video')
+                . ') with scripts/bunny-upload-whatsapp.sh, paste the link into the draft, then submit it to Meta. The rule can be switched on once it is approved.'
+            : 'A suggested draft, ' . $name . ', is ready. Add your link to its button, then submit it to Meta. The rule can be switched on once it is approved.');
         $_POST['back'] = './?view=wa_templates&edit=' . $tid . '#edit';
         return;
     }
@@ -529,15 +644,15 @@ function admin_rule_action(PDO $pdo, array $config, string $action): void
                 return;
             }
             $values = [$new['name'], $new['trigger_type'], $new['trigger_value'], $new['delay_minutes'], $new['action'], $new['template_id'],
-                $json($new['fields']), $new['reply_text'], $json($new['audience'])];
+                $json($new['fields']), $new['reply_text'], $json($new['audience']), $new['funnel']];
             $off = '';
             if ($r === null) {
-                $pdo->prepare('INSERT INTO wa_rules (name, trigger_type, trigger_value, delay_minutes, action, template_id, fields, reply_text, audience, enabled, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)')->execute([...$values, $at, $at]);
+                $pdo->prepare('INSERT INTO wa_rules (name, trigger_type, trigger_value, delay_minutes, action, template_id, fields, reply_text, audience, funnel, enabled, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)')->execute([...$values, $at, $at]);
                 $id = (int) $pdo->lastInsertId();
             } else {
                 $pdo->prepare('UPDATE wa_rules SET name = ?, trigger_type = ?, trigger_value = ?, delay_minutes = ?, action = ?, template_id = ?, fields = ?,
-                    reply_text = ?, audience = ?, enabled = 0, updated_at = ? WHERE id = ?')->execute([...$values, $at, $id]);
+                    reply_text = ?, audience = ?, funnel = ?, enabled = 0, updated_at = ? WHERE id = ?')->execute([...$values, $at, $id]);
                 if ($r['enabled']) {
                     $n = tg_rule_cancel_queued($pdo, $id, 'Rule changed, so it was switched off');
                     $off = ' It was on, so it is off now' . ($n > 0 ? ' and ' . num($n) . ' waiting message' . ($n === 1 ? ' was' : 's were') . ' cancelled' : '')
@@ -576,12 +691,12 @@ function admin_rule_action(PDO $pdo, array $config, string $action): void
                 admin_flash('bad', 'Nothing changed. Confirm first.');
                 return;
             }
-            if ($r['preset'] !== null) {
+            if ($r['preset'] !== null && !tg_rule_is_funnel_preset($r['preset'])) {
                 admin_flash('bad', 'A ready-made rule can be switched off, not deleted. Nothing changed.');
                 return;
             }
             $n = tg_rule_cancel_queued($pdo, $id, 'Rule deleted');
-            $pdo->prepare('DELETE FROM wa_rules WHERE id = ? AND preset IS NULL')->execute([$id]);
+            $pdo->prepare("DELETE FROM wa_rules WHERE id = ? AND (preset IS NULL OR preset LIKE 'funnel%')")->execute([$id]);
             tg_audit($config, 'admin', 'rule_deleted', $label . ': ' . $n . ' waiting cancelled');
             admin_flash('good', 'Rule ' . $r['name'] . ' deleted.' . ($n > 0 ? ' ' . num($n) . ' waiting message' . ($n === 1 ? ' was' : 's were') . ' cancelled.' : ''));
             $_POST['back'] = './?view=automations';

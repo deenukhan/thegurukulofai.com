@@ -100,7 +100,10 @@ function admin_wa_heard(array $config): ?int
 function admin_wa_template_summary(array $config, ?array $states): array
 {
     $out = ['approved' => 0, 'total' => 0, 'missing' => 0, 'pending' => 0, 'rejected' => 0, 'recategorised' => 0];
-    foreach (tg_wa_templates($config) as $t) {
+    foreach (tg_wa_templates($config) as $key => $t) {
+        if (($t['header'] ?? '') === 'VIDEO' && tg_wa_system_video($config, (string) $key) === '' && !isset($states[$t['name']])) {
+            continue; // the video coupon counts only once its video is set (or it is with Meta)
+        }
         $out['total']++;
         $s = $states[$t['name']] ?? null;
         if ($s === null) {
@@ -256,7 +259,11 @@ function ui_wa_bubble(array $msg): string
     }
     $header = (string) ($msg['header'] ?? '');
     $footer = (string) ($msg['footer'] ?? '');
-    return '<div class="wa-chat"><div class="wa-bubble">' . ($header !== '' ? '<p class="wa-head">' . h($header) . '</p>' : '')
+    // A video header shows as a placeholder with the file's name ('-' when no link is set yet).
+    $video = (string) ($msg['video'] ?? '');
+    $media = $video !== '' ? '<div class="wa-video" role="img" aria-label="Video">' . icon('video') . '<span>'
+        . h($video === '-' ? 'Video: add its link' : basename((string) parse_url($video, PHP_URL_PATH))) . '</span></div>' : '';
+    return '<div class="wa-chat"><div class="wa-bubble' . ($media !== '' ? ' has-media' : '') . '">' . $media . ($header !== '' ? '<p class="wa-head">' . h($header) . '</p>' : '')
         . '<p class="wa-text">' . h($msg['body']) . '</p>'
         . ($footer !== '' ? '<p class="wa-foot">' . h($footer) . '</p>' : '') . '</div>'
         . ($buttons !== '' ? '<div class="wa-buttons">' . $buttons . '</div>' : '') . '</div>';

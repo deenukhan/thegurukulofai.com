@@ -283,10 +283,17 @@ function tg_outbox_run(array $config, int $now): array
                 }
                 $row['coupon_code'] = $coupon['code'];
                 $row['coupon_until'] = $coupon['until'];
+                // The video version (L1 of the funnel) once approved and its video is set.
+                $row['send_as'] = tg_nudge_template($config);
             }
             if ($channel === 'whatsapp') {
                 $values = tg_wa_values($config, $row['template'], $row);
-                $sent = tg_wa_send($config, $row['template'], $row['to_addr'], $values);
+                $sent = tg_wa_send($config, $row['send_as'] ?? $row['template'], $row['to_addr'], $values);
+                if (!$sent['ok'] && ($row['send_as'] ?? '') === 'nudge_video' && !$sent['retry']) {
+                    // Meta refused the video one (say it was paused since): the plain coupon goes instead.
+                    $row['send_as'] = 'nudge';
+                    $sent = tg_wa_send($config, 'nudge', $row['to_addr'], $values);
+                }
                 $ok = $sent['ok'];
                 $messageId = $sent['id'];
                 $route = (string) $sent['error'];
@@ -359,13 +366,14 @@ function tg_wa_paused_now(array $config): bool
 /** Stores one booking WhatsApp message in the inbox, with the words the buyer saw. */
 function tg_outbox_log_wa(PDO $pdo, array $config, array $row, ?array $values, bool $ok, ?string $messageId, string $error, int $now): void
 {
-    $t = tg_wa_templates($config)[$row['template']] ?? null;
+    $key = (string) ($row['send_as'] ?? $row['template']);
+    $t = tg_wa_templates($config)[$key] ?? null;
     $text = null;
     $buttons = [];
     if ($t !== null && $values !== null) {
         try {
-            $shown = tg_wa_render($config, $row['template'], $values);
-            $text = $shown['body'];
+            $shown = tg_wa_render($config, $key, $values);
+            $text = ($shown['video'] !== '' ? "[a video]\n\n" : '') . $shown['body'];
             $buttons = $shown['buttons'];
         } catch (Throwable $e) {
             $text = null;
@@ -485,13 +493,16 @@ function tg_outbox_bulk(PDO $pdo, array $config, int $now, array &$sum, array &$
             $key = 'r' . $sourceId;
             if (!array_key_exists($key, $sources)) {
                 try {
-                    $sources[$key] = tg_wa_value($pdo, 'SELECT enabled FROM wa_rules WHERE id = ?', [$sourceId]);
+                    $q2 = $pdo->prepare('SELECT * FROM wa_rules WHERE id = ?');
+                    $q2->execute([$sourceId]);
+                    $sources[$key] = $q2->fetch() ?: null;
                 } catch (Throwable $e) {
-                    $sources[$key] = '1'; // before version 10: nothing to check
+                    $sources[$key] = ['enabled' => 1]; // before version 10: nothing to check
                 }
             }
-            if ((int) $sources[$key] !== 1) {
-                $cancel($sources[$key] === null ? 'Rule deleted' : 'Rule switched off');
+            $rule = $sources[$key];
+            if ($rule === null || (int) $rule['enabled'] !== 1) {
+                $cancel($rule === null ? 'Rule deleted' : 'Rule switched off');
                 continue;
             }
         }
@@ -508,6 +519,15 @@ function tg_outbox_bulk(PDO $pdo, array $config, int $now, array &$sum, array &$
             && tg_wa_value($pdo, 'SELECT status FROM bookings WHERE id = ?', [(int) $params['booking']]) !== 'paid') {
             $cancel('The booking is no longer paid');
             continue;
+        }
+
+        // 5b. A funnel rule: one funnel message a day per person (built-in booking messages never count).
+        if ($source === 'automation' && !empty($rule['funnel'])) {
+            $why = tg_rule_funnel_block($pdo, $config, $rule, $to, $params, $now);
+            if ($why !== null) {
+                $cancel($why);
+                continue;
+            }
         }
 
         // 6. The template, as the webhook and the sync last saw it.

@@ -72,6 +72,18 @@ function admin_setting_defs(): array
             },
             'show' => static fn($v): string => (string) $v === '' ? 'None' : tg_wa_pretty((string) $v),
         ],
+        'whatsapp.coupon_video' => [
+            'label' => 'Checkout coupon video',
+            'check' => static function (string $v): array {
+                $v = trim($v);
+                if ($v === '') {
+                    return ['', null];
+                }
+                $problem = tg_wa_video_problem($v);
+                return $problem === null ? [$v, null] : [null, $problem];
+            },
+            'show' => static fn($v): string => (string) $v === '' ? 'None' : basename((string) parse_url((string) $v, PHP_URL_PATH)),
+        ],
         'coupon.max_uses' => [
             'label' => 'Coupon use limit',
             'check' => static function (string $v): array {

@@ -126,6 +126,9 @@ return [
         'app_secret'      => 'PASTE_APP_SECRET_HERE',        // App settings > Basic. Checks Meta's signature.
         // Any long random text. Type the same text into the Meta app's webhook setup.
         'verify_token'    => 'PASTE_A_LONG_RANDOM_TEXT_HERE',
+        // The Meta app's id (App settings > Basic). Needed only to submit templates with a
+        // video header: the sample video is uploaded to Meta under the app. Not a secret.
+        'app_id'          => 'PASTE_META_APP_ID_HERE',
         'api_version'     => 'v25.0',
         'language'        => 'en',
         // While this list has numbers in it, ONLY these numbers get messages. Empty it to go live.
@@ -138,6 +141,9 @@ return [
         // once test_numbers is empty. Both can be changed on the dashboard's Settings page.
         'daily_cap'       => 250,
         'my_number'       => '',
+        // Video on the checkout coupon (mc_fv_l1_coupon), a Bunny link under whatsapp/.
+        // Usually set on the dashboard's Settings page instead.
+        'coupon_video'    => '',
     ],
 
     // Marker files that stop a buyer being emailed twice.

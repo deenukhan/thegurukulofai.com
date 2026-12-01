@@ -103,6 +103,9 @@ try {
                 $name = rp_clean($v['message_template_name'] ?? '', 80);
                 $what = strtoupper(rp_clean($v['event'] ?? '', 30));
                 $mine = tg_wat_event($pdo, $config, $field, $v, rp_now($config));
+                if ($mine === null && tg_wat_is_system_name($config, $name)) {
+                    tg_wa_remember_state($config, $name, $what); // the worker picks the video coupon once approved
+                }
                 tg_audit($config, 'system', 'whatsapp_template', $name . ': ' . $what);
                 if (!in_array($what, ['APPROVED', 'PENDING', 'IN_APPEAL', 'DELETED', 'PENDING_DELETION'], true)) {
                     $stopped += in_array($what, ['REJECTED', 'PAUSED', 'DISABLED'], true) ? 1 : 0;

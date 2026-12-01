@@ -25,6 +25,7 @@ const TG_RULE_TRIGGERS = [
     'paid'           => 'Someone pays for a seat',
     'addon_paid'     => 'Someone pays with the add-on',
     'unpaid'         => 'A checkout is not paid after some minutes',
+    'lead_before'    => 'Some hours before the next class: leads who have not paid',
     'before_session' => 'Some hours before the class',
     'after_session'  => 'Some hours after the class ends',
     'joined'         => 'The class ends: people who opened their join link',
@@ -49,6 +50,106 @@ const TG_RULE_KEYWORD_LEN = 30;
 const TG_RULE_VALUE_MAX = 320;
 /** The unpaid statuses: a checkout that never became a paid seat (the same as the broadcast audience). */
 const TG_RULE_UNPAID = ['started', 'failed', 'order_failed'];
+/** A lead (an unpaid checkout) stays in the automatic messages this long after their last try. */
+const TG_RULE_LEAD_SECONDS = 7 * 86400;
+/** A lead's last message may still go this long after their 7 days (a message due on day 7 gets an hour). */
+const TG_RULE_LEAD_GRACE = 3600;
+/** The longest wait for "checkout not paid": 7 days, in minutes. */
+const TG_RULE_UNPAID_MAX = 7 * 1440;
+/** A funnel rule skips someone who got another funnel message this recently. */
+const TG_RULE_FUNNEL_GAP = 20 * 3600;
+
+/**
+ * The WhatsApp video funnel (plan: docs/whatsapp-video-funnel.md, 1 Dec 2026): ready-made
+ * rules, seeded off by store.php (version 14) and deletable. L1 is the built-in checkout
+ * coupon (its video version is mc_fv_l1_coupon), so it is not a rule. Times count back from
+ * Sunday 3 PM: 125 hours before is Tuesday 10 AM. B1 and A1 are not marked funnel, so the
+ * welcome and the thank-you never push the next morning's video out of the 20 hours.
+ * "Make its template" writes the step's draft from docs/whatsapp-video-funnel-scripts.md
+ * (section 3): name, category, words, variables and buttons, with a video header whose link
+ * is added once the video is on Bunny ('video' names the file to record). {site} in a link
+ * becomes the site's address. Every link carries utm_source=whatsapp&utm_medium=funnel.
+ */
+const TG_RULE_FUNNEL_LEAD_FIELDS = ['first_name', 'next_session'];
+const TG_RULE_FUNNEL = [
+    'funnel_l2' => ['step' => 'L2', 'name' => 'Funnel L2: What you\'ll build', 'trigger' => 'unpaid', 'value' => '1440', 'delay' => 0, 'audience' => [], 'funnel' => true,
+        'about' => 'A day after an unpaid checkout: the raw-to-final video, with the next session\'s date. Marketing.',
+        'template' => ['name' => 'mc_fv_l2_build', 'category' => 'MARKETING', 'video' => 'mc-fv-l2-v1.mp4',
+            'body' => "Hi {{1}}, this is what you will learn in 3 hours: a raw clip turned into a finished reel, edited with Claude while you make every call.\n\nThe next live session is on {{2}}, on Zoom. Tap below to see the full plan for the day.",
+            'examples' => ['Priya', 'Sunday 6 Dec, 3 PM IST'], 'fields' => TG_RULE_FUNNEL_LEAD_FIELDS,
+            'buttons' => [['type' => 'URL', 'text' => 'See the masterclass', 'url' => '{site}/masterclass/?utm_source=whatsapp&utm_medium=funnel&utm_campaign=l2']]]],
+    'funnel_l3' => ['step' => 'L3', 'name' => 'Funnel L3: Never edited before', 'trigger' => 'unpaid', 'value' => '2880', 'delay' => 0, 'audience' => [], 'funnel' => true,
+        'about' => 'Two days after an unpaid checkout: beginners welcome, creators\' reels. Marketing. On session day the L4 message goes instead.',
+        'template' => ['name' => 'mc_fv_l3_beginners', 'category' => 'MARKETING', 'video' => 'mc-fv-l3-v1.mp4',
+            'body' => "Hi {{1}}, never edited a video before? That is fine. You tell Claude what you want in plain English, and it does the cutting, captions and graphics. No Premiere Pro and no coding.\n\nThe next live session is on {{2}}, on Zoom. All you need is a laptop and a paid Claude plan.",
+            'examples' => ['Priya', 'Sunday 6 Dec, 3 PM IST'], 'fields' => TG_RULE_FUNNEL_LEAD_FIELDS,
+            'buttons' => [['type' => 'URL', 'text' => 'Save my seat', 'url' => '{site}/masterclass/?utm_source=whatsapp&utm_medium=funnel&utm_campaign=l3']]]],
+    'funnel_l4' => ['step' => 'L4', 'name' => 'Funnel L4: We start today', 'trigger' => 'lead_before', 'value' => '5', 'delay' => 0, 'audience' => [], 'funnel' => true,
+        'about' => 'Session day at 10 AM, to leads from the last 7 days who have not paid: last call. Marketing.',
+        'template' => ['name' => 'mc_fv_l4_today', 'category' => 'MARKETING', 'video' => 'mc-fv-l4-v1.mp4',
+            'body' => "Hi {{1}}, the masterclass is today, {{2}}, live on Zoom.\n\nBookings close 15 minutes before we start. If you want to join us, tap below.",
+            'examples' => ['Priya', 'Sunday 6 Dec, 3 PM IST'], 'fields' => TG_RULE_FUNNEL_LEAD_FIELDS,
+            'buttons' => [['type' => 'URL', 'text' => 'Save my seat', 'url' => '{site}/masterclass/?utm_source=whatsapp&utm_medium=funnel&utm_campaign=l4']]]],
+    'funnel_b1' => ['step' => 'B1', 'name' => 'Funnel B1: Welcome to the batch', 'trigger' => 'paid', 'value' => '', 'delay' => 30, 'audience' => [], 'funnel' => false,
+        'about' => '30 minutes after paying: welcome, and what happens next. Utility.',
+        'template' => ['name' => 'mc_fv_b1_welcome', 'category' => 'UTILITY', 'video' => 'mc-fv-b1-v1.mp4',
+            'body' => "Hi {{1}}, welcome to the batch for {{2}}. In this short video Deenu explains what happens between now and the class.\n\nTo join the WhatsApp community for buyers, tap \"WhatsApp community\" in your seat confirmation message.",
+            'examples' => ['Priya', 'Sunday 6 Dec, 3 PM IST'], 'fields' => ['first_name', 'session'], 'buttons' => []]],
+    'funnel_b2' => ['step' => 'B2', 'name' => 'Funnel B2: 10-minute setup', 'trigger' => 'before_session', 'value' => '125', 'delay' => 0, 'audience' => [], 'funnel' => true,
+        'about' => 'Tuesday 10 AM before the class: what to have ready. Utility.',
+        'template' => ['name' => 'mc_fv_b2_setup', 'category' => 'UTILITY', 'video' => 'mc-fv-b2-v1.mp4',
+            'body' => "Hi {{1}}, here is the 10-minute setup to finish before your masterclass on {{2}}:\n\n1. A paid Claude plan (Pro or higher), signed in on your laptop\n2. The Zoom app on your laptop\n3. A folder with 3 reels you like, plus a raw clip of your own if you have one\n\nWe install Claude Code together during the session, on Mac and Windows.",
+            'examples' => ['Priya', 'Sunday 6 Dec, 3 PM IST'], 'fields' => ['first_name', 'session'], 'buttons' => []]],
+    'funnel_b3' => ['step' => 'B3', 'name' => 'Funnel B3: 3 hooks with Claude', 'trigger' => 'before_session', 'value' => '101', 'delay' => 0, 'audience' => [], 'funnel' => true,
+        'about' => 'Wednesday 10 AM: one thing to try. Utility (Meta may move it to marketing; it still sends).',
+        'template' => ['name' => 'mc_fv_b3_hooks', 'category' => 'UTILITY', 'video' => 'mc-fv-b3-v1.mp4',
+            'body' => "Hi {{1}}, one thing to try before {{2}}: paste the script of any video into Claude and add this line:\n\n\"Give me 3 hook options for the first line of this video. Each under 12 words.\"\n\nThen ask Claude why its best option beats the other two. The video shows how.",
+            'examples' => ['Priya', 'Sunday 6 Dec, 3 PM IST'], 'fields' => ['first_name', 'session'], 'buttons' => []]],
+    'funnel_b4' => ['step' => 'B4', 'name' => 'Funnel B4: Creators\' reels', 'trigger' => 'before_session', 'value' => '77', 'delay' => 0, 'audience' => [], 'funnel' => true,
+        'about' => 'Thursday 10 AM: reels edited with Claude by creators (a second export of the L3 take). Utility.',
+        'template' => ['name' => 'mc_fv_b4_creators', 'category' => 'UTILITY', 'video' => 'mc-fv-b4-v1.mp4',
+            'body' => "Hi {{1}}, these reels were edited with Claude by creators who use the workflow you will learn on {{2}}.\n\nYou don't need any editing experience. Bring your laptop and we start from zero.",
+            'examples' => ['Priya', 'Sunday 6 Dec, 3 PM IST'], 'fields' => ['first_name', 'session'], 'buttons' => []]],
+    'funnel_b5' => ['step' => 'B5', 'name' => 'Funnel B5: Sunday\'s sneak peek', 'trigger' => 'before_session', 'value' => '53', 'delay' => 0, 'audience' => [], 'funnel' => true,
+        'about' => 'Friday 10 AM: the edit we build together. Utility.',
+        'template' => ['name' => 'mc_fv_b5_preview', 'category' => 'UTILITY', 'video' => 'mc-fv-b5-v1.mp4',
+            'body' => "Hi {{1}}, here is a look at the edit we will build together on {{2}}: one video from raw clip to final render, with cuts, captions, B-roll, graphics and sound.\n\nYou will do each step yourself on your own laptop.",
+            'examples' => ['Priya', 'Sunday 6 Dec, 3 PM IST'], 'fields' => ['first_name', 'session'], 'buttons' => []]],
+    'funnel_b6' => ['step' => 'B6', 'name' => 'Funnel B6: Tomorrow\'s checklist', 'trigger' => 'before_session', 'value' => '29', 'delay' => 0, 'audience' => [], 'funnel' => true,
+        'about' => 'Saturday 10 AM: laptop charged, signed in, join 5 minutes early. Utility.',
+        'template' => ['name' => 'mc_fv_b6_checklist', 'category' => 'UTILITY', 'video' => 'mc-fv-b6-v1.mp4',
+            'body' => "Hi {{1}}, your masterclass is tomorrow, {{2}}. Please check these today:\n\n- Laptop charged, with the charger nearby\n- Signed in to Claude and Zoom\n- Your folder of reels on the desktop\n\nYour personal joining link comes here 15 minutes before we start. Please join 5 minutes early.",
+            'examples' => ['Priya', 'Sunday 6 Dec, 3 PM IST'], 'fields' => ['first_name', 'session'], 'buttons' => []]],
+    'funnel_a1_addon' => ['step' => 'A1', 'name' => 'Funnel A1: Thank you (add-on)', 'trigger' => 'after_session', 'value' => '2', 'delay' => 0, 'audience' => ['addon' => 'yes'], 'funnel' => false,
+        'about' => 'Sunday 8 PM, people with the add-on: thank you, the recording and the Vault are on their way. Marketing.',
+        'template' => ['name' => 'mc_fv_a1_thanks_addon', 'category' => 'MARKETING', 'video' => 'mc-fv-a1-v1.mp4',
+            'body' => "Hi {{1}}, thank you for spending your Sunday with us at the {{2}}.\n\nYour recording and The AI Editor's Vault are on their way. They will reach you here and by email as soon as the recording is ready.",
+            'examples' => ['Priya', 'AI Video Editing Masterclass'], 'fields' => ['first_name', 'event'], 'buttons' => []]],
+    'funnel_a1_offer' => ['step' => 'A1', 'name' => 'Funnel A1: Thank you (no add-on)', 'trigger' => 'after_session', 'value' => '2', 'delay' => 0, 'audience' => ['addon' => 'no'], 'funnel' => false,
+        'about' => 'Sunday 8 PM, people without the add-on: thank you, and the recording with the Vault. Marketing. Overlaps "Recording offer after class": switch on one of the two.',
+        'template' => ['name' => 'mc_fv_a1_thanks_recording', 'category' => 'MARKETING', 'video' => 'mc-fv-a1-v1.mp4',
+            'body' => "Hi {{1}}, thank you for spending your Sunday with us at the {{2}}.\n\nWant to watch it again? The full recording comes with The AI Editor's Vault: 125+ ready-to-use styles, skills and prompts, for ₹499.",
+            'examples' => ['Priya', 'AI Video Editing Masterclass'], 'fields' => ['first_name', 'event'],
+            'buttons' => [['type' => 'URL', 'text' => 'Get the recording', 'url' => '{site}/recording/buy/?utm_source=whatsapp&utm_medium=funnel&utm_campaign=a1']]]],
+    'funnel_a2' => ['step' => 'A2', 'name' => 'Funnel A2: Your first challenge', 'trigger' => 'after_session', 'value' => '16', 'delay' => 0, 'audience' => [], 'funnel' => true,
+        'about' => 'Monday 10 AM: edit one video, tag @neuraltech.ai, and how was the session (three quick replies). Marketing.',
+        'template' => ['name' => 'mc_fv_a2_challenge', 'category' => 'MARKETING', 'video' => 'mc-fv-a2-v1.mp4',
+            'body' => "Hi {{1}}, here is your first challenge: edit one video with Claude this week, post it on Instagram and tag @neuraltech.ai. Deenu will share the best ones on his story.\n\nAnd how was the session for you? Tap a button or reply in a line.",
+            'examples' => ['Priya'], 'fields' => ['first_name'],
+            'buttons' => [['type' => 'QUICK_REPLY', 'text' => 'Loved it'], ['type' => 'QUICK_REPLY', 'text' => 'It was good'], ['type' => 'QUICK_REPLY', 'text' => 'I got stuck']]]],
+];
+
+/** A ready-made rule's definition (the two older presets, or a funnel step), or null. */
+function tg_rule_preset(string $key): ?array
+{
+    return TG_RULE_PRESETS[$key] ?? TG_RULE_FUNNEL[$key] ?? null;
+}
+
+/** True for a ready-made funnel rule, which can be deleted (the two older presets can't). */
+function tg_rule_is_funnel_preset(?string $key): bool
+{
+    return $key !== null && isset(TG_RULE_FUNNEL[$key]);
+}
 
 /**
  * The ready-made rules (seeded off in store.php by their key). Each suggests a template
@@ -141,8 +242,8 @@ function tg_rule_decode(array $r): array
     ];
     $aud = json_decode((string) ($r['audience'] ?? ''), true);
     $r['audience'] = tg_rule_clean_audience(is_array($aud) ? $aud : []);
-    foreach (['id', 'delay_minutes', 'enabled', 'sent'] as $k) {
-        $r[$k] = (int) $r[$k];
+    foreach (['id', 'delay_minutes', 'enabled', 'sent', 'funnel'] as $k) {
+        $r[$k] = (int) ($r[$k] ?? 0);
     }
     $r['template_id'] = $r['template_id'] !== null ? (int) $r['template_id'] : null;
     return $r;
@@ -195,7 +296,7 @@ function tg_rule_stop_form(string $k): string
 
 /**
  * Checks a trigger's value. Returns [clean value, null] or [null, the reason in plain English].
- * unpaid: minutes 10 to 1,440. before/after: hours 1 to 168. tag_added: a tag.
+ * unpaid: minutes 10 to 10,080 (7 days). before/after/lead_before: hours 1 to 168. tag_added: a tag.
  * keyword: 1 to 10 keywords of 2 to 30 characters, 320 in all, never a STOP or START word.
  * The others take no value.
  */
@@ -204,12 +305,13 @@ function tg_rule_check_value(string $type, string $raw): array
     $raw = trim($raw);
     switch ($type) {
         case 'unpaid':
-            return ctype_digit($raw) && (int) $raw >= 10 && (int) $raw <= 1440 ? [(string) (int) $raw, null]
-                : [null, 'For a checkout not paid, type the minutes to wait: 10 to 1,440.'];
+            return ctype_digit($raw) && (int) $raw >= 10 && (int) $raw <= TG_RULE_UNPAID_MAX ? [(string) (int) $raw, null]
+                : [null, 'For a checkout not paid, type the minutes to wait: 10 to 10,080 (7 days).'];
         case 'before_session':
         case 'after_session':
+        case 'lead_before':
             return ctype_digit($raw) && (int) $raw >= 1 && (int) $raw <= 168 ? [(string) (int) $raw, null]
-                : [null, 'Type the hours ' . ($type === 'before_session' ? 'before the class' : 'after the class ends') . ': 1 to 168.'];
+                : [null, 'Type the hours ' . ($type === 'after_session' ? 'after the class ends' : 'before the class') . ': 1 to 168.'];
         case 'tag_added':
             $tag = strtolower($raw);
             return preg_match('/^[a-z0-9][a-z0-9-]{0,29}$/', $tag) ? [$tag, null]
@@ -272,6 +374,8 @@ function tg_rule_trigger_text(array $r): string
             return tg_rule_span(max(0, (int) $v * 60 - $delay)) . ' before the class';
         case 'after_session':
             return tg_rule_span((int) $v * 60 + $delay) . ' after the class ends';
+        case 'lead_before':
+            return tg_rule_span(max(0, (int) $v * 60 - $delay)) . ' before the next class, to leads who have not paid (checked out in the last 7 days)';
         case 'joined':
             return ($delay > 0 ? tg_rule_span($delay) . ' after the class ends' : 'When the class ends') . ', to people who opened their join link';
         case 'not_joined':
@@ -425,10 +529,38 @@ function tg_rule_subjects(PDO $pdo, array $config, array $r, int $lower, int $no
                 if (tg_nudge_paid_since($pdo, (int) $b['id'], $now)) {
                     continue;
                 }
+                // The lead follows on to the next session (the "next session" field fills at
+                // planning time), so the session they tried for is only part of the key. They
+                // leave the automatic messages 7 days after their last try (plus an hour's grace).
                 $session = $b['session_at'] !== null ? tg_wa_ts((string) $b['session_at']) : null;
                 $out[] = ['key' => 'wa:r' . $id . ':' . $trigger . ':c' . $b['contact_id'] . ':' . ($session !== null ? gmdate('YmdHi', $session) : 'none'),
-                    'phone' => (string) $b['phone'], 'moment' => tg_wa_ts((string) $b['created_at']) + $wait, 'until' => $session,
+                    'phone' => (string) $b['phone'], 'moment' => tg_wa_ts((string) $b['created_at']) + $wait,
+                    'until' => tg_wa_ts((string) $b['created_at']) + TG_RULE_LEAD_SECONDS + TG_RULE_LEAD_GRACE,
                     'booking' => (int) $b['id'], 'session_at' => null, 'addon' => null, 'check' => 'unpaid'];
+            }
+            break;
+        case 'lead_before':
+            // The next session whose "X hours before" falls in (lower, now]. Weekly sessions
+            // and a 24-hour look-back mean there is at most one.
+            $start = rp_next_session($lower + $hours - 900)->getTimestamp();
+            if ($start - $hours <= $lower || $start - $hours > $now) {
+                break;
+            }
+            $moment = $start - $hours;
+            // Leads: each person's latest checkout, not paid, made in the 7 days before the moment.
+            $in = "'" . implode("', '", TG_RULE_UNPAID) . "'";
+            $q = $pdo->prepare("SELECT b.id, b.contact_id, c.phone FROM bookings b JOIN contacts c ON c.id = b.contact_id
+                WHERE b.product = ? AND b.status IN ({$in}) AND b.created_at > ? AND b.created_at <= ?
+                  AND NOT EXISTS (SELECT 1 FROM bookings n WHERE n.contact_id = b.contact_id AND n.id > b.id) ORDER BY b.id");
+            $q->execute([$product, tg_ist($moment - TG_RULE_LEAD_SECONDS), tg_ist($moment)]);
+            foreach ($q->fetchAll() as $b) {
+                if (tg_nudge_paid_since($pdo, (int) $b['id'], $now)) {
+                    continue;
+                }
+                // Sales close 15 minutes before the start, so the message is useless after that.
+                $out[] = ['key' => 'wa:r' . $id . ':' . $trigger . ':c' . $b['contact_id'] . ':' . gmdate('YmdHi', $start),
+                    'phone' => (string) $b['phone'], 'moment' => $moment, 'until' => $start - 900,
+                    'booking' => (int) $b['id'], 'session_at' => tg_ist($start), 'addon' => null, 'check' => 'unpaid'];
             }
             break;
         case 'tag_added':
@@ -605,6 +737,41 @@ function tg_rules_keyword(PDO $pdo, array $config, array $r, int $now): ?int
         return $q->rowCount() === 1 ? $rule['id'] : null;
     }
     return null;
+}
+
+/**
+ * Why a funnel rule's message should not go to this person now, or null when it may:
+ * - on session day (before the class), a lead message from a "checkout not paid" rule
+ *   gives way to the session-day message, when a funnel rule for leads before the class is on;
+ * - another funnel message (another funnel rule's, or the checkout coupon) went to them in
+ *   the last 20 hours. For a paid seat, only messages since they paid count, so a lead's
+ *   last message never holds back the buyer's ones.
+ * The built-in booking messages (confirmation, reminders) never count.
+ */
+function tg_rule_funnel_block(PDO $pdo, array $config, array $rule, string $to, ?array $params, int $now): ?string
+{
+    $ruleId = (int) $rule['id'];
+    if ((string) $rule['trigger_type'] === 'unpaid') {
+        $start = rp_next_session($now);
+        $ist = new DateTimeZone('Asia/Kolkata');
+        $today = (new DateTimeImmutable('@' . $now))->setTimezone($ist)->format('Y-m-d');
+        if ($start->setTimezone($ist)->format('Y-m-d') === $today
+            && tg_wa_value($pdo, "SELECT 1 FROM wa_rules WHERE enabled = 1 AND funnel = 1 AND trigger_type = 'lead_before' AND id <> ? LIMIT 1", [$ruleId]) !== null) {
+            return 'Session day: the session-day message goes instead';
+        }
+    }
+    $since = $now - TG_RULE_FUNNEL_GAP;
+    if (!empty($params['need_paid']) && !empty($params['booking'])) {
+        $paid = tg_wa_value($pdo, 'SELECT COALESCE(paid_at, created_at) FROM bookings WHERE id = ?', [(int) $params['booking']]);
+        if (is_string($paid) && $paid !== '') {
+            $since = max($since, tg_wa_ts($paid));
+        }
+    }
+    $other = tg_wa_value($pdo, "SELECT o.id FROM outbox o LEFT JOIN wa_rules r ON o.source = 'automation' AND r.id = o.source_id
+        WHERE o.channel = 'whatsapp' AND o.to_addr = ? AND o.status = 'sent' AND o.sent_at >= ?
+          AND ((o.source = 'automation' AND r.funnel = 1 AND o.source_id <> ?) OR (o.source IS NULL AND o.template = 'nudge'))
+        LIMIT 1", [$to, tg_ist($since), $ruleId]);
+    return $other !== null ? 'Had another funnel message in the last 20 hours' : null;
 }
 
 /** Cancels a rule's waiting messages, with the reason. Returns how many. */
