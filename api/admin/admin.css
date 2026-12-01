@@ -589,3 +589,16 @@ th.tick-col, td.tick-col { width: 40px; padding-right: 0; }
 @media (max-width: 860px) {
   .bulk-form > .bulk { flex-basis: 100%; max-width: none; padding: 14px 18px 0; }
 }
+
+/* ---------- Ads page: each sale of a reel (views/ads.php) ---------- */
+.sales-of summary { cursor: pointer; color: var(--teal-ink); font-weight: 600; list-style: none; }
+.sales-of summary::-webkit-details-marker { display: none; }
+.sales-of summary::after { content: " ▾"; font-size: 11px; color: var(--muted); }
+.sales-of[open] summary::after { content: " ▴"; }
+.sales-of ul { margin: 6px 0 0; padding: 0; list-style: none; text-align: left; min-width: 260px; }
+.sales-of li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: baseline; padding: 4px 0; border-top: 1px solid var(--line-soft); font-size: 12.5px; white-space: nowrap; }
+.sales-of li span { color: var(--muted); }
+.sales-of li b { font-weight: 600; }
+.sales-of li small { color: var(--muted); font-weight: 400; }
+.card-pad { padding: 10px 18px 4px; }
+

@@ -31,12 +31,12 @@ function m_chart_days(array $d): array
 }
 
 /** Revenue per day as chart points. */
-function m_daily_revenue(array $d): array
+function m_daily_revenue(array $d, string $where = '1 = 1'): array
 {
     [$start, $days] = m_chart_days($d);
     $byDay = [];
     foreach (rows($d['pdo'], "SELECT DATE(paid_at) AS day, COUNT(*) AS seats, SUM(amount_paise) AS gross
-        FROM bookings WHERE product = ? AND status = 'paid' AND paid_at >= ? GROUP BY DATE(paid_at)",
+        FROM bookings WHERE product = ? AND status = 'paid' AND paid_at >= ? AND {$where} GROUP BY DATE(paid_at)",
         [$d['product'], $start->format('Y-m-d 00:00:00')]) as $r) {
         $byDay[$r['day']] = $r;
     }

@@ -126,30 +126,78 @@ return static function (array $d): array {
         return '<strong>' . h($tag !== '' ? m_tag_name($tag) : m_place($place)) . '</strong>'
             . '<small class="sub">' . h(m_place($place) . ($tag !== '' ? ' · ' . $tag : '')) . '</small>';
     };
-    $reelCard = ui_card('Your reels and links', $table($reels, 'No visits or sales from your tagged links in this period.', '', $reelLabel),
-        ['wide' => true, 'flush' => true, 'id' => 'reels', 'sub' => 'One row per tagged reel DM or link (utm_medium=organic), best sellers first. Visits are counted from 29 Nov 2026.']);
+    // Every organic sale in the period, grouped by reel, newest first, for "Last sale" and the list.
+    [$condO, $argsO] = in_range($d['range'], 'b.paid_at');
+    $reelSales = [];
+    foreach (rows($pdo, "SELECT CONCAT(COALESCE(b.utm_campaign, ''), '|', COALESCE(b.utm_content, '')) AS name, b.contact_id, c.name AS buyer, c.email,
+            b.paid_at, b.amount_paise, b.addon
+        FROM bookings b JOIN contacts c ON c.id = b.contact_id
+        WHERE b.product = ? AND b.status = 'paid' AND b.utm_medium = 'organic' AND {$condO} ORDER BY b.paid_at DESC", array_merge([$d['product']], $argsO)) as $r) {
+        $reelSales[(string) $r['name']][] = $r;
+    }
+    $reelRows = [];
+    foreach ($reels as $r) {
+        $sales = $reelSales[$r['name']] ?? [];
+        $list = '';
+        foreach ($sales as $s) {
+            $list .= '<li><span>' . h(when($s['paid_at'], 'D j M, g:i A')) . '</span>'
+                . m_person(['contact_id' => $s['contact_id'], 'name' => $s['buyer'], 'email' => $s['email']])
+                . '<b>' . h(money((int) $s['amount_paise'])) . ($s['addon'] ? ' <small>+ add-on</small>' : '') . '</b></li>';
+        }
+        $paidCell = $sales ? '<details class="sales-of"><summary>' . h(num($r['paid'])) . '</summary><ul>' . $list . '</ul></details>' : h(num($r['paid']));
+        $reelRows[] = [
+            $reelLabel($r['name']),
+            h(num($r['views'])),
+            h(num($r['popups'])),
+            h(num($r['forms'])),
+            $paidCell,
+            $sales ? '<span title="' . h(when($sales[0]['paid_at'], 'D j M Y, g:i A')) . '">' . h(ago((new DateTimeImmutable($sales[0]['paid_at'], ist()))->getTimestamp(), $d['now'])) . '</span>'
+                . '<small class="sub">' . h(when($sales[0]['paid_at'], 'j M, g:i A')) . '</small>' : '<span class="muted">—</span>',
+            h($r['views'] > 0 && $r['paid'] <= $r['views'] ? pct($r['paid'], $r['views']) : '—'),
+            h(money($r['gross'])),
+        ];
+    }
+    $reelCard = ui_card('Your reels and links', ui_table([['Reel or link', ''], ['Visits', 'num'], ['Pop-ups', 'num'], ['Forms', 'num'], ['Paid', 'num'],
+            ['Last sale', 'nowrap'], ['Visit to sale', 'num'], ['Revenue', 'num']], $reelRows, ['empty' => 'No visits or sales from your tagged links in this period.']),
+        ['wide' => true, 'flush' => true, 'id' => 'reels', 'sub' => 'One row per tagged reel DM or link (utm_medium=organic), best sellers first. Click a Paid number to see each sale and its time. Visits are counted from 29 Nov 2026.']);
+    $organicChart = ui_card('Organic sales by day', ui_columns(m_daily_revenue($d, "utm_medium = 'organic'"), 'm_axis_money'),
+        ['wide' => true, 'id' => 'organic-days', 'sub' => 'Your tagged reels and links only. Hover a day for the number of sales and the amount.']);
 
     // The latest sales, each with where it came from.
     [$condS, $argsS] = in_range($d['range'], 'b.paid_at');
+    $src = (string) ($_GET['src'] ?? 'all');
+    $tagged = "(COALESCE(b.utm_source, '') <> '' OR COALESCE(b.utm_campaign, '') <> '' OR COALESCE(b.utm_content, '') <> '')";
+    $isAdB = "COALESCE(b.utm_campaign, '') REGEXP '^[0-9]{6,}$'";
+    $srcSql = [
+        'all'     => '1 = 1',
+        'organic' => "b.utm_medium = 'organic'",
+        'ads'     => $isAdB,
+        'other'   => "NOT ({$isAdB}) AND COALESCE(b.utm_medium, '') <> 'organic' AND {$tagged}",
+        'none'    => "NOT {$tagged}",
+    ];
+    $src = array_key_exists($src, $srcSql) ? $src : 'all';
     $latest = [];
     foreach (rows($pdo, "SELECT b.contact_id, c.name, c.email, b.paid_at, b.amount_paise, b.addon, b.session_at,
             b.utm_source, b.utm_medium, b.utm_campaign, b.utm_content
         FROM bookings b JOIN contacts c ON c.id = b.contact_id
-        WHERE b.product = ? AND b.status = 'paid' AND {$condS} ORDER BY b.paid_at DESC LIMIT 25", array_merge([$d['product']], $argsS)) as $b) {
+        WHERE b.product = ? AND b.status = 'paid' AND {$condS} AND {$srcSql[$src]} ORDER BY b.paid_at DESC LIMIT 50", array_merge([$d['product']], $argsS)) as $b) {
         $kind = m_is_ad($b) ? ui_pill('Ad', 'info') : (($b['utm_medium'] ?? '') === 'organic' ? ui_pill('Organic', 'good')
             : (array_filter([$b['utm_source'], $b['utm_campaign'], $b['utm_content']]) ? ui_pill('Other tag', 'neutral') : ui_pill('No tag', 'neutral')));
         $latest[] = [
-            h(when($b['paid_at'], 'j M, g:i A')),
+            h(when($b['paid_at'], 'D j M, g:i A')) . '<small class="sub">' . h(ago((new DateTimeImmutable($b['paid_at'], ist()))->getTimestamp(), $d['now'])) . '</small>',
             m_person($b) . '<small class="sub">' . h($b['addon'] ? 'Ticket + add-on' : 'Ticket') . ' · ' . h(session_label($b['session_at'])) . '</small>',
             $kind . ' <span class="clip">' . h(array_filter([$b['utm_source'], $b['utm_campaign'], $b['utm_content']]) ? m_source($b) : 'typed address or plain link') . '</span>',
             h(money((int) $b['amount_paise'])),
         ];
     }
-    $latestCard = ui_card('Latest sales and where they came from', ui_table([['Paid', 'muted nowrap'], ['Buyer', ''], ['Came from', ''], ['Amount', 'num']],
-        $latest, ['empty' => 'No sales in this period.']), ['wide' => true, 'flush' => true, 'id' => 'latest', 'sub' => 'The 25 newest in this period']);
+    $chips = ui_chips(['all' => 'All', 'organic' => 'Organic', 'ads' => 'Ads', 'other' => 'Other tags', 'none' => 'No tag'], $src, 'src',
+        ['view' => 'ads', 'range' => $d['range']['key'] !== '30d' ? $d['range']['key'] : '']);
+    $latestCard = ui_card('Latest sales and where they came from', '<div class="card-pad">' . $chips . '</div>'
+        . ui_table([['Paid', 'nowrap'], ['Buyer', ''], ['Came from', ''], ['Amount', 'num']],
+        $latest, ['empty' => 'No sales like this in this period.']), ['wide' => true, 'flush' => true, 'id' => 'latest', 'sub' => 'The 50 newest in this period, newest first']);
 
     $campaignCard = ui_card('Ads: by campaign', $table($campaigns, 'No ad visits or sales in this period.'), ['size' => 'two-thirds', 'flush' => true, 'sub' => 'Meta campaign ID, from the ad link']);
     $adCard = ui_card('Ads: by ad', $table($ads, 'No ad visits or sales in this period.', 'No ad ID'), ['wide' => true, 'flush' => true, 'sub' => 'Meta ad ID, from the ad link. The same IDs are in Ads Manager.']);
 
-    return ['body' => $body . ui_grid($splitCard, $reelCard, $latestCard, $spendCard, $campaignCard, $capiCard, $adCard)];
+    return ['body' => $body . ui_grid($splitCard, $reelCard, $organicChart, $latestCard, $spendCard, $campaignCard, $capiCard, $adCard)];
 };
