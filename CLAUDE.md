@@ -365,7 +365,8 @@ table in phpMyAdmin and sign in again to set it up afresh. Health shows an info 
 - **Contacts (WhatsApp):** add or remove a tag for the people ticked on one page of the list (up to 100), and
   download the list as CSV (see "Masterclass WhatsApp"). The WhatsApp **Overview** only shows.
 - **Reels & links** (`views/reels.php`, menu Growth, 1 Dec 2026): sales from Deenu's own tagged links
-  (`utm_medium=organic`), one row per `utm_campaign|utm_content` (reel DM or bio link), built from whatever tags
+  (any tagged link that isn't a Meta ad, `m_organic_sql`; older links said `utm_medium=social`), one row per
+  `utm_campaign|utm_content` (`m_reel_key_sql`; the old campaign-less `link_in_bio` joins the `bio` row), built from whatever tags
   arrive, so a new reel's tag appears on its first visit or sale with nothing to set up. KPIs, a table (visits, sales
   with a click-open list of each sale's time and buyer, revenue, last sale), organic sales by day, and every sale.
   Counting is `m_by_tag` in `lib/metrics.php` (bookings plus `visit_sources`), shared with the Ads page, which now

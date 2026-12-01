@@ -127,8 +127,36 @@ function m_place(string $campaign): string
         'reel_dm' => 'Reel DM',
         'bio'     => 'Bio link',
         'members' => 'Community',
+        ''        => 'Link',
         default   => m_tag_name($campaign),
     };
+}
+
+/**
+ * SQL: the link is one of Deenu's own (organic): tagged with a campaign or content, and not
+ * a Meta ad. Older links said utm_medium=social, or had no utm_medium, so the medium is not
+ * required (1 Dec 2026). $p is a table alias with its dot, such as 'b.', or ''.
+ */
+function m_organic_sql(string $p = ''): string
+{
+    return "(COALESCE({$p}utm_campaign, '') NOT REGEXP '^[0-9]{6,}$'"
+        . " AND (COALESCE({$p}utm_campaign, '') <> '' OR COALESCE({$p}utm_content, '') <> ''))";
+}
+
+/**
+ * SQL: one row's key on the Reels page, "place|tag". The old bio link had no campaign
+ * (utm_content=link_in_bio), so it joins the newer bio link's row ("bio|link_in_bio").
+ */
+function m_reel_key_sql(string $p = ''): string
+{
+    return "CONCAT(CASE WHEN COALESCE({$p}utm_campaign, '') = '' AND COALESCE({$p}utm_content, '') IN ('link_in_bio', 'bio') THEN 'bio'"
+        . " ELSE COALESCE({$p}utm_campaign, '') END, '|', COALESCE({$p}utm_content, ''))";
+}
+
+/** True for one of Deenu's own tagged links (the PHP twin of m_organic_sql). */
+function m_is_organic(array $b): bool
+{
+    return !m_is_ad($b) && ((string) ($b['utm_campaign'] ?? '') !== '' || (string) ($b['utm_content'] ?? '') !== '');
 }
 
 /** True when a booking came from a Meta ad: Meta puts the campaign ID (all digits) in utm_campaign. */
@@ -148,8 +176,9 @@ function m_source(array $b): string
     if (m_is_ad($b)) {
         return 'Meta ad' . ($content !== '' ? ' …' . substr($content, -6) : '');
     }
-    if (($b['utm_medium'] ?? '') === 'organic') {
-        return m_place($campaign) . ($content !== '' ? ': ' . m_tag_name($content) : '');
+    if (m_is_organic($b)) {
+        $place = $campaign === '' && in_array($content, ['link_in_bio', 'bio'], true) ? 'bio' : $campaign;
+        return m_place($place) . ($content !== '' ? ': ' . m_tag_name($content) : '');
     }
     $parts = array_filter([$campaign, $content]);
     if ($parts) {

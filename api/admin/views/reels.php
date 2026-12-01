@@ -1,20 +1,20 @@
 <?php
 /**
- * Reels & links: sales from your own tagged links (utm_medium=organic), one row per reel DM
- * or link, with each sale's time. New tags appear by themselves on their first visit or sale.
- * Ads are on the Ads page.
+ * Reels & links: sales from your own tagged links (any tagged link that is not a Meta ad,
+ * m_organic_sql), one row per reel DM or link, with each sale's time. New tags appear by
+ * themselves on their first visit or sale. Ads are on the Ads page.
  */
 return static function (array $d): array {
     $pdo = $d['pdo'];
-    $organic = "utm_medium = 'organic'";
-    $reels = m_by_tag($d, "CONCAT(COALESCE(utm_campaign, ''), '|', COALESCE(utm_content, ''))", $organic);
+    $organic = m_organic_sql();
+    $reels = m_by_tag($d, m_reel_key_sql(), $organic);
 
     // Every organic sale in the period, newest first: for the list, each reel's sales and "last sale".
     [$condP, $argsP] = in_range($d['range'], 'b.paid_at');
-    $sales = rows($pdo, "SELECT CONCAT(COALESCE(b.utm_campaign, ''), '|', COALESCE(b.utm_content, '')) AS name, b.contact_id, c.name AS buyer, c.email,
+    $sales = rows($pdo, "SELECT " . m_reel_key_sql('b.') . " AS name, b.contact_id, c.name AS buyer, c.email,
             b.paid_at, b.amount_paise, b.addon, b.utm_medium, b.utm_campaign, b.utm_content
         FROM bookings b JOIN contacts c ON c.id = b.contact_id
-        WHERE b.product = ? AND b.status = 'paid' AND b.utm_medium = 'organic' AND {$condP} ORDER BY b.paid_at DESC", array_merge([$d['product']], $argsP));
+        WHERE b.product = ? AND b.status = 'paid' AND " . m_organic_sql('b.') . " AND {$condP} ORDER BY b.paid_at DESC", array_merge([$d['product']], $argsP));
     $byReel = [];
     foreach ($sales as $s) {
         $byReel[$s['name']][] = $s;

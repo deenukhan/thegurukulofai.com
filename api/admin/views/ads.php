@@ -23,13 +23,13 @@ return static function (array $d): array {
             $out, ['empty' => $empty]);
     };
 
-    // Meta's ad links carry the campaign ID (all digits) as utm_campaign; organic links carry utm_medium=organic.
+    // Meta's ad links carry the campaign ID (all digits) as utm_campaign; any other tagged link is organic (m_organic_sql).
     $isAd = "COALESCE(utm_campaign, '') REGEXP '^[0-9]{6,}$'";
     $campaigns = $by("COALESCE(utm_campaign, '')", $isAd);
     $ads = $by("COALESCE(utm_content, '')", $isAd);
-    $split = $by("CASE WHEN {$isAd} THEN 'Ads (Meta campaign tag)' WHEN utm_medium = 'organic' THEN 'Organic (your tagged links)'
+    $split = $by("CASE WHEN {$isAd} THEN 'Ads (Meta campaign tag)' WHEN " . m_organic_sql() . " THEN 'Organic (your tagged links)'
         WHEN COALESCE(utm_source, '') = '' AND COALESCE(utm_medium, '') = '' AND COALESCE(utm_campaign, '') = '' AND COALESCE(utm_content, '') = '' THEN ''
-        ELSE 'Other tags (such as link_in_bio)' END");
+        ELSE 'Other tags (source only, no campaign or content)' END");
     [$condP, $argsP] = in_range($d['range'], 'paid_at');
     $fromAds = row($pdo, "SELECT COUNT(*) AS seats, COALESCE(SUM(amount_paise), 0) AS gross FROM bookings
         WHERE product = ? AND status = 'paid' AND {$isAd} AND {$condP}", array_merge([$d['product']], $argsP));
@@ -84,7 +84,7 @@ return static function (array $d): array {
     $capiCard = ui_card('Purchases reported to Meta', $capi, ['size' => 'third', 'sub' => 'From the server, so ad blockers can\'t hide them']);
 
     $splitCard = ui_card('Ads vs organic', $table($split, 'No visits or bookings in this period.', 'No tag (old DM links, typed address, plain shared links)'),
-        ['wide' => true, 'flush' => true, 'sub' => 'Ads are links with Meta\'s campaign ID; organic links carry utm_medium=organic. Visits are counted from 29 Nov 2026.',
+        ['wide' => true, 'flush' => true, 'sub' => 'Ads are links with Meta\'s campaign ID; organic is every other tagged link (reel DMs, bio). Visits are counted from 29 Nov 2026.',
          'action' => ui_button('Each reel', admin_url(['view' => 'reels', 'range' => $d['range']['key'] !== '30d' ? $d['range']['key'] : '']), 'quiet', 'arrow')]);
     $campaignCard = ui_card('Ads: by campaign', $table($campaigns, 'No ad visits or sales in this period.'), ['size' => 'two-thirds', 'flush' => true, 'sub' => 'Meta campaign ID, from the ad link']);
     $adCard = ui_card('Ads: by ad', $table($ads, 'No ad visits or sales in this period.', 'No ad ID'), ['wide' => true, 'flush' => true, 'sub' => 'Meta ad ID, from the ad link. The same IDs are in Ads Manager.']);
