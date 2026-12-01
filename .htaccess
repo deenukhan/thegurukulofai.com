@@ -26,6 +26,7 @@
 
 # Some servers send AVIF as plain text, so name the type here.
 AddType image/avif .avif
+AddType font/woff2 .woff2
 
 # Long cache for fingerprinted and immutable media. HTML stays uncached so
 # deploys show up immediately.
@@ -37,5 +38,12 @@ AddType image/avif .avif
   ExpiresByType image/jpeg "access plus 1 year"
   ExpiresByType text/css   "access plus 1 month"
   ExpiresByType application/javascript "access plus 1 month"
+  # Hostinger labels .js files application/x-javascript, which the line above
+  # misses (they were getting 7 days). Every local script is loaded with ?v=N.
+  ExpiresByType application/x-javascript "access plus 1 month"
+  ExpiresByType text/javascript "access plus 1 month"
+  ExpiresByType image/svg+xml "access plus 1 month"
+  # Font files are named per version; give a changed font a new file name.
+  ExpiresByType font/woff2 "access plus 1 year"
   ExpiresByType text/html  "access plus 0 seconds"
 </IfModule>

@@ -358,6 +358,37 @@
   border: none;
 }
 
+/* Poster + play button shown until the YouTube player loads (main.js) */
+.course-video-poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.course-video-play {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 68px;
+  height: 48px;
+  border: none;
+  border-radius: 14px;
+  background-color: rgba(9, 23, 23, 0.78);
+  color: var(--white);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color var(--ease-fast), color var(--ease-fast), box-shadow var(--ease-fast);
+}
+.course-video-play:hover,
+.course-video-play:focus-visible {
+  background-color: var(--teal);
+  color: var(--ink);
+  box-shadow: 0 0 0 6px rgba(53, 189, 200, 0.25);
+}
+
 /* Coming soon card */
 .course-card--soon {
   opacity: 0.82;

@@ -15,19 +15,26 @@
   <link rel="icon" href="assets/images/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="assets/images/favicon.png">
 
-  <!-- Preconnect hints -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="preconnect" href="https://www.youtube.com">
-  <link rel="preconnect" href="https://i.ytimg.com">
-  <!-- Preload hero image -->
-  <link rel="preload" as="image" href="assets/images/founder/hero-section.webp">
-  <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+  <!-- Instrument Sans, self-hosted for this page (latin text file preloaded).
+       The hero image needs no preload: it is an <img fetchpriority="high"> below. -->
+  <link rel="preload" href="assets/fonts/instrument-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <style>
+    @font-face { font-family: 'Instrument Sans'; font-style: italic; font-weight: 400; font-stretch: 100%; font-display: swap; src: url(assets/fonts/instrument-sans-italic-latin-ext.woff2) format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+    @font-face { font-family: 'Instrument Sans'; font-style: italic; font-weight: 400; font-stretch: 100%; font-display: swap; src: url(assets/fonts/instrument-sans-italic-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    @font-face { font-family: 'Instrument Sans'; font-style: normal; font-weight: 400; font-stretch: 100%; font-display: swap; src: url(assets/fonts/instrument-sans-latin-ext.woff2) format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+    @font-face { font-family: 'Instrument Sans'; font-style: normal; font-weight: 400; font-stretch: 100%; font-display: swap; src: url(assets/fonts/instrument-sans-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    @font-face { font-family: 'Instrument Sans'; font-style: normal; font-weight: 500; font-stretch: 100%; font-display: swap; src: url(assets/fonts/instrument-sans-latin-ext.woff2) format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+    @font-face { font-family: 'Instrument Sans'; font-style: normal; font-weight: 500; font-stretch: 100%; font-display: swap; src: url(assets/fonts/instrument-sans-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    @font-face { font-family: 'Instrument Sans'; font-style: normal; font-weight: 600; font-stretch: 100%; font-display: swap; src: url(assets/fonts/instrument-sans-latin-ext.woff2) format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+    @font-face { font-family: 'Instrument Sans'; font-style: normal; font-weight: 600; font-stretch: 100%; font-display: swap; src: url(assets/fonts/instrument-sans-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    @font-face { font-family: 'Instrument Sans'; font-style: normal; font-weight: 700; font-stretch: 100%; font-display: swap; src: url(assets/fonts/instrument-sans-latin-ext.woff2) format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+    @font-face { font-family: 'Instrument Sans'; font-style: normal; font-weight: 700; font-stretch: 100%; font-display: swap; src: url(assets/fonts/instrument-sans-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+  </style>
 
   <!-- Stylesheets -->
   <link rel="stylesheet" href="css/base.css?v=37">
-  <link rel="stylesheet" href="css/components.css?v=38">
-  <link rel="stylesheet" href="css/sections.css?v=41">
+  <link rel="stylesheet" href="css/components.css?v=39">
+  <link rel="stylesheet" href="css/sections.css?v=42">
   <link rel="stylesheet" href="css/animations.css?v=39">
   <link rel="stylesheet" href="css/responsive.css?v=39">
   <link rel="stylesheet" href="css/nav-mobile.css?v=1">
@@ -41,7 +48,7 @@
   <nav class="nav" id="nav" role="navigation" aria-label="Main navigation">
     <div class="js-nav-pill nav-inner">
       <a href="/" class="logo" aria-label="The Gurukul of AI — Home">
-        <img src="assets/images/logo-tgai.png" alt="The Gurukul of AI" class="logo-img">
+        <img src="assets/images/logo-tgai-108.png" alt="The Gurukul of AI" class="logo-img" width="117" height="36">
       </a>
       <ul id="navMenu" class="nav-links js-nav-menu" role="list">
         <li><a href="#courses">Courses</a></li>
@@ -63,7 +70,21 @@
   <section class="hero" id="home" aria-labelledby="hero-heading">
 
     <!-- Photo card — full-bleed photo inside a rounded card -->
-    <div class="hero-card" style="background-image: url('assets/images/founder/hero-section.webp')">
+    <div class="hero-card">
+
+      <!-- Hero photo. Phones get a portrait centre crop of the same photo, so
+           the framing is unchanged; wider screens get the full landscape. -->
+      <picture class="hero-media">
+        <source media="(max-width: 480px)" type="image/avif" sizes="500px"
+                srcset="assets/images/founder/hero-mobile-650.avif 650w, assets/images/founder/hero-mobile-980.avif 980w, assets/images/founder/hero-mobile-1306.avif 1306w">
+        <source media="(max-width: 480px)" type="image/webp" sizes="500px"
+                srcset="assets/images/founder/hero-mobile-650.webp 650w, assets/images/founder/hero-mobile-980.webp 980w, assets/images/founder/hero-mobile-1306.webp 1306w">
+        <source type="image/avif" sizes="(max-width: 900px) 130vw, 100vw"
+                srcset="assets/images/founder/hero-wide-1200.avif 1200w, assets/images/founder/hero-wide-1800.avif 1800w, assets/images/founder/hero-wide-2752.avif 2752w">
+        <img src="assets/images/founder/hero-wide-1800.webp" sizes="(max-width: 900px) 130vw, 100vw"
+             srcset="assets/images/founder/hero-wide-1200.webp 1200w, assets/images/founder/hero-wide-1800.webp 1800w, assets/images/founder/hero-wide-2752.webp 2752w"
+             width="2752" height="1536" alt="" fetchpriority="high">
+      </picture>
 
       <!-- Corner badges -->
       <div class="hero-badge hero-badge--tl animate-eyebrow">Creative AI Education For Everyone</div>
@@ -148,15 +169,24 @@
       <div class="courses-grid">
         <!-- Course 1 — 100x GenAI Mastery -->
         <article class="course-card reveal">
-          <div class="course-video">
-            <iframe
-              src="https://www.youtube.com/embed/kiqpIXxab2E"
-              title="GenAI Mastery — Course Preview"
-              frameborder="0"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-              allowfullscreen
-              loading="lazy"
-            ></iframe>
+          <!-- The YouTube player loads when the visitor first scrolls or taps
+               (main.js), so it never slows the first paint. -->
+          <div class="course-video" data-embed="https://www.youtube-nocookie.com/embed/kiqpIXxab2E" data-title="GenAI Mastery — Course Preview">
+            <picture>
+              <source type="image/avif" sizes="(max-width: 900px) calc(100vw - 80px), 380px"
+                      srcset="assets/images/courses/genai-mastery-preview-640.avif 640w, assets/images/courses/genai-mastery-preview-960.avif 960w">
+              <img class="course-video-poster" src="assets/images/courses/genai-mastery-preview-640.webp" sizes="(max-width: 900px) calc(100vw - 80px), 380px"
+                   srcset="assets/images/courses/genai-mastery-preview-640.webp 640w, assets/images/courses/genai-mastery-preview-960.webp 960w"
+                   width="640" height="360" alt="" loading="lazy" decoding="async">
+            </picture>
+            <button type="button" class="course-video-play" aria-label="Play the GenAI Mastery preview">
+              <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>
+            </button>
+            <noscript>
+              <iframe src="https://www.youtube-nocookie.com/embed/kiqpIXxab2E" title="GenAI Mastery — Course Preview"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                      allowfullscreen loading="lazy"></iframe>
+            </noscript>
           </div>
           <div class="course-body">
             <span class="course-label course-label--dark">FLAGSHIP COURSE</span>
@@ -241,14 +271,18 @@
       <!-- Photo -->
       <div class="founder-photo-wrap reveal">
         <picture>
-          <source srcset="assets/images/founder/deenu-thegurukulofai.webp?v=1" type="image/webp">
+          <source type="image/avif" sizes="(max-width: 900px) calc(100vw - 100px), 560px"
+                  srcset="assets/images/founder/deenu-thegurukulofai-400.avif 400w, assets/images/founder/deenu-thegurukulofai-640.avif 640w, assets/images/founder/deenu-thegurukulofai-896.avif 896w">
+          <source type="image/webp" sizes="(max-width: 900px) calc(100vw - 100px), 560px"
+                  srcset="assets/images/founder/deenu-thegurukulofai-400.webp 400w, assets/images/founder/deenu-thegurukulofai-640.webp 640w, assets/images/founder/deenu-thegurukulofai.webp?v=1 896w">
           <img
             src="assets/images/founder/deenu-thegurukulofai.webp?v=1"
             alt="Deenu Khan — Founder, The Gurukul of AI. ML Engineer and AI content creator."
             class="founder-photo-img"
             width="896"
             height="1195"
-            loading="eager"
+            loading="lazy"
+            decoding="async"
           >
         </picture>
         <div class="founder-photo-overlay" aria-hidden="true">
@@ -396,7 +430,7 @@
         <!-- Brand -->
         <div class="footer-brand">
           <div class="footer-logo">
-            <img src="assets/images/logo-tgai.png" alt="The Gurukul of AI" class="footer-logo-img">
+            <img src="assets/images/logo-tgai-108.png" alt="The Gurukul of AI" class="footer-logo-img" width="104" height="32" loading="lazy" decoding="async">
           </div>
           <p class="footer-tagline">Practical AI education for Indian creators, brand builders, and entrepreneurs.</p>
         </div>
@@ -455,7 +489,7 @@
 
   </div><!-- /.cards-stack -->
 
-  <script src="js/main.js"></script>
+  <script src="js/main.js?v=2"></script>
   <script src="js/nav-mobile.js?v=1"></script>
 </body>
 </html>
