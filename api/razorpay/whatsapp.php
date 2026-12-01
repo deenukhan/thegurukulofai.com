@@ -116,6 +116,23 @@ function tg_wa_templates(array $config): array
             'example'  => ['Priya', $event, 'PRIYA200', '8:40 PM IST'],
             'buttons'  => [['text' => 'Complete my booking', 'url' => $site . '/masterclass/?coupon={{1}}', 'example' => $site . '/masterclass/?coupon=PRIYA200']],
         ],
+        // L1 of the video funnel (1 Dec 2026): the checkout coupon with Deenu's video on top,
+        // words from docs/whatsapp-video-funnel-scripts.md (video whatsapp/mc-fv-l1-v1.mp4).
+        // The same four values as 'nudge'. The worker sends this one instead once Meta has
+        // approved it and its video link is set in Settings (whatsapp.coupon_video); until
+        // then the plain coupon goes (tg_nudge_template). The page reads coupon anywhere in the link.
+        'nudge_video' => [
+            'name'     => 'mc_fv_l1_coupon',
+            'label'    => 'Checkout coupon with video',
+            'when'     => 'Instead of the checkout coupon, once approved and a video is set',
+            'category' => 'MARKETING',
+            'header'   => 'VIDEO',
+            'body'     => "Hi {{1}}, this short video is from Deenu. Your booking for the {{2}} didn't go through, so here is a personal coupon for you: {{3}} for ₹200 off.\n\n"
+                . "It works for the next 2 hours, until {{4}}. Tap below and it is already applied.",
+            'example'  => ['Priya', $event, 'PRIYA200', '8:40 PM IST'],
+            'buttons'  => [['text' => 'Finish my booking', 'url' => $site . '/masterclass/?utm_source=whatsapp&utm_medium=funnel&utm_campaign=l1&coupon={{1}}',
+                'example' => $site . '/masterclass/?utm_source=whatsapp&utm_medium=funnel&utm_campaign=l1&coupon=PRIYA200']],
+        ],
         // mc_class_live was moved to "marketing" by Meta (23 Nov 2026), so this plainer
         // wording goes under a new name. Approved or reviewed wording can't be edited.
         'live' => [
@@ -217,6 +234,53 @@ function tg_wa_allowed(array $config, string $number): bool
 function tg_nudge_on(array $config): bool
 {
     return !empty($config['whatsapp']['checkout_coupon']);
+}
+
+/** The video for a built-in template with a video header (only the checkout coupon's), or '' when none is set or it is not on Bunny. */
+function tg_wa_system_video(array $config, string $template): string
+{
+    if ($template !== 'nudge_video') {
+        return '';
+    }
+    $url = trim((string) ($config['whatsapp']['coupon_video'] ?? ''));
+    return $url !== '' && tg_wa_video_problem($url) === null ? $url : '';
+}
+
+/**
+ * Which checkout coupon goes: the video one once Meta approved it (as last read from Meta,
+ * tg_wa_known_states) and its video is set, else the plain one.
+ */
+function tg_nudge_template(array $config): string
+{
+    if (tg_wa_system_video($config, 'nudge_video') === '') {
+        return 'nudge';
+    }
+    $name = tg_wa_templates($config)['nudge_video']['name'];
+    return strtoupper((string) (tg_wa_known_states($config)[$name]['status'] ?? '')) === 'APPROVED' ? 'nudge_video' : 'nudge';
+}
+
+/** Where the last known state of the built-in templates is kept (private, next to sent_dir). */
+function tg_wa_states_file(array $config): string
+{
+    return dirname((string) ($config['sent_dir'] ?? sys_get_temp_dir() . '/x')) . '/whatsapp-template-states.json';
+}
+
+/** The built-in templates' states as last read from Meta or heard from the webhook: name => [status, ...]. */
+function tg_wa_known_states(array $config): array
+{
+    $data = json_decode((string) @file_get_contents(tg_wa_states_file($config)), true);
+    return is_array($data) ? $data : [];
+}
+
+/** Keeps one template's new status (from the webhook) in the known states. */
+function tg_wa_remember_state(array $config, string $name, string $status): void
+{
+    if ($name === '' || $status === '') {
+        return;
+    }
+    $all = tg_wa_known_states($config);
+    $all[$name] = ['status' => strtoupper($status)] + ($all[$name] ?? []);
+    @file_put_contents(tg_wa_states_file($config), json_encode($all, JSON_UNESCAPED_SLASHES), LOCK_EX);
 }
 
 /** "PRIYA200" from "Priya Sharma": the first name's English letters, then the rupees off. FRIEND200 if none. */
@@ -403,6 +467,7 @@ function tg_wa_values(array $config, string $template, array $row): array
             $day = (new DateTimeImmutable('@' . $when['unix']))->setTimezone(new DateTimeZone('Asia/Kolkata'))->format('l, j F');
             return ['body' => [$first, $event, $day], 'buttons' => [$token]];
         case 'nudge':
+        case 'nudge_video':
             // The worker puts the real coupon in the row (tg_nudge_coupon); previews use a sample.
             $code = (string) ($row['coupon_code'] ?? tg_nudge_code_base((string) ($row['name'] ?? '')));
             $until = (int) ($row['coupon_until'] ?? (rp_now($config) + TG_NUDGE_VALID));
@@ -422,7 +487,8 @@ function tg_wa_render(array $config, string $template, array $values): array
     foreach ($t['buttons'] as $i => $b) {
         $buttons[] = ['text' => $b['text'], 'url' => str_replace('{{1}}', (string) ($values['buttons'][$i] ?? '{{1}}'), $b['url'])];
     }
-    return ['body' => $body, 'footer' => TG_WA_FOOTER, 'buttons' => $buttons];
+    $video = ($t['header'] ?? '') === 'VIDEO' ? (tg_wa_system_video($config, $template) ?: '-') : '';
+    return ['body' => $body, 'video' => $video, 'footer' => TG_WA_FOOTER, 'buttons' => $buttons];
 }
 
 /**
@@ -435,10 +501,18 @@ function tg_wa_send(array $config, string $template, string $to, array $values):
     if ($t === null) {
         return ['ok' => false, 'id' => null, 'error' => 'Unknown WhatsApp template ' . $template, 'retry' => false];
     }
-    $components = [[
+    $components = [];
+    if (($t['header'] ?? '') === 'VIDEO') {
+        $link = tg_wa_system_video($config, $template);
+        if ($link === '') {
+            return ['ok' => false, 'id' => null, 'error' => 'No video set for ' . $t['name'] . ' (Settings)', 'retry' => false];
+        }
+        $components[] = ['type' => 'header', 'parameters' => [['type' => 'video', 'video' => ['link' => $link]]]];
+    }
+    $components[] = [
         'type'       => 'body',
         'parameters' => array_map(static fn($v) => ['type' => 'text', 'text' => (string) $v], $values['body']),
-    ]];
+    ];
     foreach ($values['buttons'] as $i => $v) {
         $components[] = ['type' => 'button', 'sub_type' => 'url', 'index' => (string) $i, 'parameters' => [['type' => 'text', 'text' => (string) $v]]];
     }
@@ -493,11 +567,21 @@ function tg_wa_template_states(array $config): ?array
             'id'       => (string) ($t['id'] ?? ''),
         ];
     }
+    // The worker can't ask Meta every 5 minutes, so the built-in ones are kept for it (tg_nudge_template).
+    $mine = [];
+    foreach (tg_wa_templates($config) as $t) {
+        if (isset($out[$t['name']])) {
+            $mine[$t['name']] = ['status' => strtoupper($out[$t['name']]['status'])];
+        }
+    }
+    if (!empty($config['sent_dir'])) {
+        @file_put_contents(tg_wa_states_file($config), json_encode($mine, JSON_UNESCAPED_SLASHES), LOCK_EX);
+    }
     return $out;
 }
 
 /** Meta's request body for one template, as it is submitted for review. */
-function tg_wa_template_request(array $config, array $t): array
+function tg_wa_template_request(array $config, array $t, ?string $handle = null): array
 {
     $buttons = [];
     foreach ($t['buttons'] as $b) {
@@ -508,6 +592,7 @@ function tg_wa_template_request(array $config, array $t): array
         'language'   => (string) ($config['whatsapp']['language'] ?? 'en'),
         'category'   => (string) ($t['category'] ?? 'UTILITY'),
         'components' => [
+            ...(($t['header'] ?? '') === 'VIDEO' ? [['type' => 'HEADER', 'format' => 'VIDEO', 'example' => ['header_handle' => [(string) $handle]]]] : []),
             ['type' => 'BODY', 'text' => $t['body'], 'example' => ['body_text' => [$t['example']]]],
             ['type' => 'FOOTER', 'text' => TG_WA_FOOTER],
             ...($buttons !== [] ? [['type' => 'BUTTONS', 'buttons' => $buttons]] : []),
@@ -526,12 +611,27 @@ function tg_wa_submit_templates(array $config): ?array
         return null;
     }
     $out = [];
-    foreach (tg_wa_templates($config) as $t) {
+    foreach (tg_wa_templates($config) as $key => $t) {
         if (isset($have[$t['name']])) {
             $out[] = [$t['label'], 'already with Meta (' . strtolower($have[$t['name']]['status']) . ')'];
             continue;
         }
-        [$status, $body] = tg_wa_graph($config, 'POST', rawurlencode((string) $config['whatsapp']['waba_id']) . '/message_templates', tg_wa_template_request($config, $t));
+        $handle = null;
+        if (($t['header'] ?? '') === 'VIDEO') {
+            // Needs its video first: set in Settings, then uploaded to Meta as the sample.
+            $video = tg_wa_system_video($config, (string) $key);
+            if ($video === '') {
+                $out[] = [$t['label'], 'waiting: set its video link in Settings first'];
+                continue;
+            }
+            $up = tg_wa_upload_sample($config, $video);
+            if ($up['handle'] === null) {
+                $out[] = [$t['label'], 'not submitted: ' . $up['error']];
+                continue;
+            }
+            $handle = $up['handle'];
+        }
+        [$status, $body] = tg_wa_graph($config, 'POST', rawurlencode((string) $config['whatsapp']['waba_id']) . '/message_templates', tg_wa_template_request($config, $t, $handle));
         $out[] = [$t['label'], $status >= 200 && $status < 300
             ? 'submitted (' . strtolower((string) ($body['status'] ?? 'pending')) . ')'
             : 'refused: ' . tg_wa_error_text($config, $status, $body)];

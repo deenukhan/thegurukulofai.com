@@ -95,9 +95,12 @@ function tg_db_enabled(array $config): bool
  * link's tags, so the Ads page can show where visitors came from.
  * Version 13 adds wa_messages.extra: what a message carried besides words (a photo's
  * Meta media id, a location, a template's buttons), so the inbox can show it.
+ * Version 14 (WhatsApp video funnel) adds a video header to wa_templates (header_type,
+ * header_url) and wa_rules.funnel (one funnel message a day per person), and seeds the
+ * ready-made funnel rules (off) once.
  */
 /** The table layout version. Raise it with every change below. */
-const TG_DB_VERSION = 13;
+const TG_DB_VERSION = 14;
 
 function tg_db_migrate(PDO $pdo, array $config): void
 {
@@ -528,6 +531,30 @@ function tg_db_migrate(PDO $pdo, array $config): void
     $has->execute(['wa_messages', 'extra']);
     if ((int) $has->fetchColumn() === 0) {
         tg_db_alter($pdo, "ALTER TABLE wa_messages ADD COLUMN extra TEXT NULL COMMENT 'JSON: media or location (in), buttons (out); NULL after 30 days' AFTER body_gone");
+    }
+
+    // ---- Version 14: the WhatsApp video funnel ----
+    // A template's header is text (header_type NULL) or a video on our CDN (VIDEO, header_url).
+    $has = $pdo->prepare('SELECT COUNT(*) FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?');
+    foreach (['header_type' => "VARCHAR(8) NULL COMMENT 'NULL for a text header, VIDEO for a video' AFTER header_text",
+              'header_url'  => "VARCHAR(500) NULL COMMENT 'The video on our Bunny CDN, sent as the header' AFTER header_type"] as $name => $definition) {
+        $has->execute(['wa_templates', $name]);
+        if ((int) $has->fetchColumn() === 0) {
+            tg_db_alter($pdo, "ALTER TABLE wa_templates ADD COLUMN {$name} {$definition}");
+        }
+    }
+    // funnel: skip a person who got another funnel message in the last 20 hours. The ready-made
+    // funnel rules are seeded only when the column is added, so a deleted one never comes back.
+    $has->execute(['wa_rules', 'funnel']);
+    if ((int) $has->fetchColumn() === 0) {
+        tg_db_alter($pdo, "ALTER TABLE wa_rules ADD COLUMN funnel TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'One funnel message a day per person' AFTER audience");
+        $seed = $pdo->prepare('INSERT IGNORE INTO wa_rules (name, trigger_type, trigger_value, delay_minutes, action, audience, funnel, enabled, preset, created_at, updated_at)
+            VALUES (?, ?, ?, ?, \'template\', ?, ?, 0, ?, ?, ?)');
+        require_once __DIR__ . '/wa_rules.php'; // the funnel's definitions (constants only are used here)
+        foreach (TG_RULE_FUNNEL as $key => $f) {
+            $seed->execute([$f['name'], $f['trigger'], $f['value'], $f['delay'], json_encode($f['audience'] ?: new stdClass()), $f['funnel'] ? 1 : 0, $key, $seedAt, $seedAt]);
+        }
     }
 
     @file_put_contents($marker, (string) time());

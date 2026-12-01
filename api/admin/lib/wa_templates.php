@@ -156,7 +156,7 @@ function admin_wat_list(PDO $pdo, array $config, int $now, ?array $metaNames): s
 function admin_wat_form(array $config, ?array $t): string
 {
     $lang = (string) ($config['whatsapp']['language'] ?? 'en');
-    $t ??= ['id' => '', 'name' => '', 'category' => 'UTILITY', 'header_text' => '', 'body' => '', 'footer' => TG_WA_FOOTER,
+    $t ??= ['id' => '', 'name' => '', 'category' => 'UTILITY', 'header_text' => '', 'header_type' => null, 'header_url' => '', 'body' => '', 'footer' => TG_WA_FOOTER,
         'buttons' => [], 'examples' => [], 'fields' => []];
     $new = $t['id'] === '';
     $val = static fn($v): string => 'value="' . h((string) $v) . '"';
@@ -170,8 +170,13 @@ function admin_wat_form(array $config, ?array $t): string
             (string) $t['category'])
         . '<p class="muted small">Utility costs about ₹0.15 a message and is free inside an open 24-hour window. Marketing costs about ₹0.86. '
         . 'Meta moves a utility template that reads like an offer to marketing.</p>'
-        . ui_field('Header (optional)', 'header', 'maxlength="60" autocomplete="off" ' . $val($t['header_text'] ?? ''),
-            'A bold line on top. Up to 60 characters, plain text, no variables or emoji.')
+        . ui_choice('Header', 'header_type', ['TEXT' => 'Text (optional)', 'VIDEO' => 'Video'], tg_wat_is_video($t) ? 'VIDEO' : 'TEXT')
+        . '<div class="head-text">' . ui_field('Header text (optional)', 'header', 'maxlength="60" autocomplete="off" ' . $val($t['header_text'] ?? ''),
+            'A bold line on top. Up to 60 characters, plain text, no variables or emoji.') . '</div>'
+        . '<div class="head-video">' . ui_field('Video link', 'header_url', 'maxlength="' . TG_WAT_HEADER_URL_MAX . '" autocomplete="off" spellcheck="false" inputmode="url" placeholder="https://'
+            . TG_WA_VIDEO_HOST . TG_WA_VIDEO_DIR . 'hi-im-deenu-1a2b3c4d.mp4" ' . $val($t['header_url'] ?? ''),
+            'The Bunny link that scripts/bunny-upload-whatsapp.sh printed: an MP4 under ' . TG_WA_VIDEO_DIR . ', up to 16 MB. '
+            . 'It is uploaded to Meta as the sample when you submit, and sent on top of every message.') . '</div>'
         . ui_textarea('Message', 'body', (string) $t['body'], 'rows="8" maxlength="2000" required',
             'Up to 1,024 characters. Use {{1}}, {{2}} for the parts filled in for each person, never at the very start or end.')
         . ui_field('Footer (optional)', 'footer', 'maxlength="60" autocomplete="off" ' . $val($t['footer'] ?? ''),
@@ -254,7 +259,11 @@ function admin_wat_preview(PDO $pdo, array $config, ?array $t, ?array $metaNames
             ['Quality', admin_wat_quality_pill($t['quality'] ?? null)],
             ['Submitted', h(when($t['submitted_at']))],
             ['Meta says', !empty($t['reason']) ? h((string) $t['reason']) : '<span class="muted">Nothing</span>'],
-        ]) . '<p class="notice">' . icon('info') . 'Wording Meta has seen can\'t be changed. Duplicate it to make a new version under a new name.</p>'
+        ]) . (tg_wat_is_video($t) ? ui_post('wat_video', ['id' => $t['id'], '#' => 'preview'],
+                ui_field('Video sent with it', 'header_url', 'maxlength="' . TG_WAT_HEADER_URL_MAX . '" autocomplete="off" spellcheck="false" inputmode="url" value="' . h((string) ($t['header_url'] ?? '')) . '"',
+                    'Re-recorded? Upload it with a new file name and paste the new link. The wording stays as approved.'),
+                'Change video', 'quiet', 'stack') : '')
+            . '<p class="notice">' . icon('info') . 'Wording Meta has seen can\'t be changed. Duplicate it to make a new version under a new name.</p>'
             . ui_post('wat_duplicate', ['id' => $t['id']], '', 'Duplicate to edit', 'quiet', 'stack');
     }
     return ui_card('Preview and checks', $html, ['size' => 'third', 'id' => 'preview', 'sub' => 'Shown with your examples.']);
@@ -314,7 +323,9 @@ function admin_wat_from_post(array $config, ?array $old): array
     $text = static fn(string $k): string => is_string($_POST[$k] ?? null) ? $_POST[$k] : '';
     // Meta names are plain ASCII. Anything else becomes "?", so the name check names the problem.
     $name = substr(preg_replace('/[^\x21-\x7E]/', '?', trim($text('name'))) ?? '', 0, TG_WAT_NAME_MAX);
-    $header = trim(tg_wa_clean_text($text('header'), TG_WAT_LINE_MAX));
+    $video = $text('header_type') === 'VIDEO';
+    $header = $video ? '' : trim(tg_wa_clean_text($text('header'), TG_WAT_LINE_MAX));
+    $headerUrl = $video ? rp_clean($text('header_url'), TG_WAT_HEADER_URL_MAX) : '';
     $footer = trim(tg_wa_clean_text($text('footer'), TG_WAT_LINE_MAX));
     $body = trim(tg_wa_clean_text($text('body'), 2000));
 
@@ -348,7 +359,7 @@ function admin_wat_from_post(array $config, ?array $old): array
     $category = in_array($_POST['category'] ?? '', ['UTILITY', 'MARKETING'], true) ? (string) $_POST['category'] : 'UTILITY';
     return [
         'name' => $name, 'language' => (string) ($config['whatsapp']['language'] ?? 'en'), 'category' => $category,
-        'header_text' => $header, 'body' => $body, 'footer' => $footer,
+        'header_text' => $header, 'header_type' => $video ? 'VIDEO' : null, 'header_url' => $headerUrl, 'body' => $body, 'footer' => $footer,
         'buttons' => $buttons, 'examples' => $examples, 'fields' => $fields, 'status' => 'DRAFT',
     ];
 }
@@ -404,15 +415,16 @@ function admin_wat_action(PDO $pdo, array $config, string $action): void
             $pdo->prepare("UPDATE wa_templates SET name = CONCAT(LEFT(name, 40), '_old', id) WHERE id = ?")->execute([(int) $clash['id']]);
         }
         $json = static fn(array $v): string => json_encode(array_values($v), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        $values = [$t['name'], $t['language'], $t['category'], $t['header_text'] !== '' ? $t['header_text'] : null, $t['body'],
+        $values = [$t['name'], $t['language'], $t['category'], $t['header_text'] !== '' ? $t['header_text'] : null, $t['header_type'],
+            $t['header_url'] !== '' ? $t['header_url'] : null, $t['body'],
             $t['footer'] !== '' ? $t['footer'] : null, $json($t['buttons']), $json($t['examples']), $json($t['fields'])];
         if ($old === null) {
-            $pdo->prepare("INSERT INTO wa_templates (name, language, category, header_text, body, footer, buttons, examples, fields, status, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'DRAFT', ?, ?)")->execute([...$values, $at, $at]);
+            $pdo->prepare("INSERT INTO wa_templates (name, language, category, header_text, header_type, header_url, body, footer, buttons, examples, fields, status, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'DRAFT', ?, ?)")->execute([...$values, $at, $at]);
             $id = (int) $pdo->lastInsertId();
         } else {
-            $pdo->prepare("UPDATE wa_templates SET name = ?, language = ?, category = ?, header_text = ?, body = ?, footer = ?, buttons = ?, examples = ?, fields = ?,
-                updated_at = ? WHERE id = ? AND status = 'DRAFT'")->execute([...$values, $at, $id]);
+            $pdo->prepare("UPDATE wa_templates SET name = ?, language = ?, category = ?, header_text = ?, header_type = ?, header_url = ?, body = ?, footer = ?, buttons = ?,
+                examples = ?, fields = ?, updated_at = ? WHERE id = ? AND status = 'DRAFT'")->execute([...$values, $at, $id]);
         }
         $errors = tg_wat_check($config, $pdo, $t + ['id' => $id], admin_wat_meta_names($config), $now)['errors'];
         tg_audit($config, 'admin', 'wa_template_saved', $t['name'] . ' (template ' . $id . '), ' . count($errors) . ' to fix');
@@ -454,13 +466,32 @@ function admin_wat_action(PDO $pdo, array $config, string $action): void
                 : 'Meta refused it, so it is still a draft. ' . $r['error']);
             return;
 
+        case 'wat_video':
+            // Meta approved the template with a sample; the video sent with it can change (a
+            // re-recorded clip under a new file name) without a new review.
+            if (!tg_wat_is_video($t) || $t['status'] === 'DRAFT') {
+                admin_flash('bad', 'Only a submitted template with a video header has a video to change here. Nothing changed.');
+                return;
+            }
+            $url = rp_clean(is_string($_POST['header_url'] ?? null) ? $_POST['header_url'] : '', TG_WAT_HEADER_URL_MAX);
+            $problem = tg_wa_video_problem($url);
+            if ($problem !== null) {
+                admin_flash('bad', $problem . ' Nothing changed.');
+                return;
+            }
+            $pdo->prepare('UPDATE wa_templates SET header_url = ?, updated_at = ? WHERE id = ?')->execute([$url, $at, $t['id']]);
+            tg_audit($config, 'admin', 'wa_template_video', $t['name'] . ': ' . basename((string) parse_url($url, PHP_URL_PATH)));
+            admin_flash('good', 'Saved. Messages from ' . $t['name'] . ' carry the new video from now on. Waiting messages use it too.');
+            $_POST['back'] = './?view=wa_templates&edit=' . $t['id'] . '#preview';
+            return;
+
         case 'wat_duplicate':
             $name = admin_wat_next_name($pdo, $config, $t['name']);
             $json = static fn(array $v): string => json_encode(array_values($v), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-            $pdo->prepare("INSERT INTO wa_templates (name, language, category, header_text, body, footer, buttons, examples, fields, status, copied_from, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'DRAFT', ?, ?, ?)")
-                ->execute([$name, $t['language'], $t['category'], $t['header_text'], $t['body'], $t['footer'], $json($t['buttons']), $json($t['examples']),
-                    $json($t['fields']), $t['id'], $at, $at]);
+            $pdo->prepare("INSERT INTO wa_templates (name, language, category, header_text, header_type, header_url, body, footer, buttons, examples, fields, status, copied_from,
+                created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'DRAFT', ?, ?, ?)")
+                ->execute([$name, $t['language'], $t['category'], $t['header_text'], $t['header_type'] ?? null, $t['header_url'] ?? null, $t['body'], $t['footer'],
+                    $json($t['buttons']), $json($t['examples']), $json($t['fields']), $t['id'], $at, $at]);
             $new = (int) $pdo->lastInsertId();
             tg_audit($config, 'admin', 'wa_template_copied', $t['name'] . ' copied as ' . $name . ' (template ' . $new . ')');
             admin_flash('good', 'Copied as ' . $name . '. Change it, then submit it.');

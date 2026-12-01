@@ -264,6 +264,7 @@ function admin_handle_post(PDO $pdo, array $config): void
         case 'wat_duplicate':
         case 'wat_delete':
         case 'wat_sync':
+        case 'wat_video':
             admin_wat_action($pdo, $config, $action);
             break;
 

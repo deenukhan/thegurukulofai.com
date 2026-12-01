@@ -44,3 +44,6 @@ masterclass/placeholder-media/
 # Local capture images and app settings
 masterclass-preview/
 .claude/
+
+# WhatsApp funnel videos: transcoded copies stay local, the videos live on Bunny
+scripts/whatsapp/video-out/

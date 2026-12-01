@@ -393,11 +393,12 @@ several buttons, `ui_tick` row boxes, `ui_pager`), so every page looks the same.
   `api/razorpay/track.php`, live domain only. Only day totals are kept (`events` table).
 - **Fees and refunds:** the webhook saves Razorpay's fee; the nightly reconcile fills any missing fee
   and refreshes refunds (`fee_paise`, `tax_paise`, `refunded_paise` on `bookings`).
-- Schema version 13 (5 added `coupons` and `bookings.coupon_id`; 6 added WhatsApp message ids, delivered/read times and `wa_inbound`;
+- Schema version 14 (5 added `coupons` and `bookings.coupon_id`; 6 added WhatsApp message ids, delivered/read times and `wa_inbound`;
   7 added the inbox: `wa_contacts`, `wa_messages`, `wa_tags`, `wa_quick_replies`; 8 added `wa_templates`; 9 added
   `wa_broadcasts`, `outbox.params`/`source`/`source_id` and `wa_contacts.marketing_off_at`; 10 added `wa_rules` with the two
   ready-made rules; 11 added the cleanup indexes `wa_messages (body_gone, created_at)` and `outbox params(1)`; 12 added
-  `visit_sources`; 13 added `wa_messages.extra`, the media, location or buttons a message carried). `api/admin/lib` and `api/admin/views` return 404 from the web (`.htaccess`).
+  `visit_sources`; 13 added `wa_messages.extra`, the media, location or buttons a message carried; 14 added the video funnel:
+  `wa_templates.header_type`/`header_url` and `wa_rules.funnel`, and seeds the 12 funnel rules once). `api/admin/lib` and `api/admin/views` return 404 from the web (`.htaccess`).
 
 ## Masterclass WhatsApp (`api/razorpay/whatsapp.php`, `api/whatsapp/webhook.php`)
 
@@ -431,6 +432,13 @@ emptying `test_numbers`.
 - **Join button only in the last two WhatsApp messages** (15-minute and "We're live"), Deenu's call on 23 Nov 2026.
   The confirmation, day-before (`mc_reminder_day_before`) and 3-hour (`mc_reminder_3_hours`) messages say the
   joining link comes at 2:45 PM instead. The emails still carry the join link as before.
+- **Video checkout coupon (L1, `nudge_video`, `mc_fv_l1_coupon`, marketing, 1 Dec 2026):** the coupon with Deenu's video
+  on top and one line more ("this short video is from Deenu"); the button "Finish my booking" carries the funnel's tags
+  before `coupon={{1}}` (the page reads `coupon` anywhere in the link). The worker sends it instead of `mc_checkout_coupon`
+  only when Settings has its video (`whatsapp.coupon_video`, a Bunny link) and Meta approved it, as last read from Meta or
+  heard by the webhook (`tg_wa_known_states`, private `whatsapp-template-states.json`); otherwise, or if Meta refuses it, the
+  plain one goes in the same run. The outbox row stays template `nudge`. Submit to Meta skips it until its video is set;
+  the health checks and the WhatsApp tab's count leave it out until then.
 - **Checkout coupon (template `nudge`, `mc_checkout_coupon`, marketing):** someone who filled the pop-up but hasn't paid
   10 minutes after their **last** try gets one WhatsApp with a personal coupon named after them (PRIYA200; PRIYA200B if
   taken; FRIEND200 without English letters): ₹200 off, 2 hours from sending, 3 uses (a failed retry takes a use),
@@ -505,7 +513,16 @@ emptying `test_numbers`.
   A marketing one follows the marketing rules (not 9 PM to 9 AM, not to someone who turned off our marketing), and
   Meta's 131050 answer marks the number marketing-off. When Meta does not answer at all, the flash says to try again
   in a minute and to open System health if it keeps failing (`admin_wa_next_step`).
-  Media headers need Meta's upload API and the app id, so they are left for later.
+  **Video headers** (1 Dec 2026, the video funnel): the header is text or a video (`header_type` VIDEO, `header_url`), a
+  Bunny link that `tg_wa_video_problem` accepts only as https on `tgai-cdn-2.b-cdn.net`, under `/whatsapp/`, ending `.mp4`.
+  Submitting fetches the video (16 MB at most) and uploads it through Meta's Resumable Upload API (`POST /{app-id}/uploads`
+  with file_name, file_length and file_type in the query and the token in the header, then `POST /upload:<session>` with
+  `Authorization: OAuth <token>` and `file_offset: 0`), and sends `format: VIDEO` with `example.header_handle` (`tg_wa_upload_sample`).
+  It needs `whatsapp.app_id` in the private config (not a secret). Every send of a dashboard template goes through `tg_wat_send`,
+  which puts `{type: header, parameters: [{type: video, video: {link}}]}` first, so the inbox, broadcasts, rules and tests all
+  carry it. An approved video template's link can be changed on its page ("Change video", `wat_video`) without a new review,
+  for a re-recorded clip under a new file name. The preview shows a placeholder, never the video; the inbox stores "[a video]".
+  Image and document headers are not built.
 - **Broadcasts** (dashboard > WhatsApp > Broadcasts, `views/broadcasts.php`, `lib/broadcasts.php`; audience, limit and
   rules in `api/razorpay/wa_bulk.php`; sending in `tg_outbox_bulk` in `outbox.php`; table `wa_broadcasts`, schema 9):
   one approved template of your own to a group, in four steps. **Message:** the template, and what fills each variable.
@@ -547,7 +564,7 @@ emptying `test_numbers`.
   keyword replies in `api/razorpay/wa_rules.php`; table `wa_rules`, schema 10): a rule is a trigger, a wait (0 minutes
   to 7 days), one approved template with what fills each variable (as broadcasts), and an optional filter (tag in, tag
   out, add-on yes or no, ticked the offers box). Triggers: paid, paid with the add-on, a checkout still not paid after
-  X minutes (10 to 1,440), X hours before the class (1 to 168; the wait must land before the start), X hours after the
+  X minutes (10 to 10,080, 7 days), leads X hours before the next class (`lead_before`), X hours before the class (1 to 168; the wait must land before the start), X hours after the
   class ends (the class is 3 hours), joined (opened their join link) or did not join (both at the class end), a tag
   added, and a keyword in a message.
   - **Never reaches back:** only things that happen after the rule was switched on (`enabled_at`) and within the last
@@ -576,6 +593,34 @@ emptying `test_numbers`.
   - **Tests** go to the test list while it is set, else to `whatsapp.my_number`, filled with the newest matching buyer
     (or "Priya"). A template used by a rule that is on can't be deleted.
   - A rule's template does not count as answering someone in the inbox's "Waiting for you"; a keyword text reply does.
+  - **Leads** (1 Dec 2026): a "checkout not paid" row is no longer cut off at the session they tried for. It follows them
+    to the next session (the `next_session` field fills at planning time) and ends at most 7 days and an hour after their
+    last try (`TG_RULE_LEAD_SECONDS` + `TG_RULE_LEAD_GRACE`). `lead_before` sends X hours before the next session to each
+    person whose latest checkout is unpaid, made in the 7 days before that moment, and who hasn't paid since; its row ends
+    when sales close (15 minutes before) and the `session` field names that session.
+  - **Funnel** (`wa_rules.funnel`, a tick on the form): at send time (`tg_rule_funnel_block`, in `tg_outbox_bulk`) a funnel
+    rule's message is cancelled with a plain reason if the person got another funnel rule's message, or the checkout coupon,
+    in the last 20 hours. Booking messages never count. For a paid seat only messages since they paid count, so a lead's last
+    message never holds back the buyer's. On session day, before the class, a funnel "checkout not paid" message gives way
+    ("Session day: the session-day message goes instead") while a funnel `lead_before` rule is on.
+  - **The video funnel** (plan `docs/whatsapp-video-funnel.md`; wording `docs/whatsapp-video-funnel-scripts.md`): 12 ready-made
+    rules (`TG_RULE_FUNNEL`, presets `funnel_*`), seeded off by schema 14 and deletable (the two older presets still aren't):
+    L2 unpaid 1,440, L3 unpaid 2,880, L4 `lead_before` 5, B1 paid +30 minutes, B2 to B6 125/101/77/53/29 hours before,
+    A1 2 hours after (one each for with and without the add-on), A2 16 hours after. B1 and both A1s are not marked funnel, so
+    the welcome and the thank-you never push the next morning's video out. L1 is the built-in checkout coupon. "Make its
+    template" writes the step's draft (`mc_fv_l2_build` ... `mc_fv_a2_challenge`) with the words, variables and buttons from
+    the scripts doc and a video header whose link is pasted in once the video is on Bunny (the card names the file to
+    record, `mc-fv-<step>-v1.mp4`). Lead steps' buttons link to `/masterclass/`, A1 without the add-on to `/recording/buy/`,
+    all tagged `utm_source=whatsapp&utm_medium=funnel&utm_campaign=<step>`, so the Reels & links page counts them; A2 has three
+    quick replies. Automations shows them as one "Video funnel" card, L1 to A2, with sent, read and,
+    for lead steps, paid within 7 days of being sent (`admin_rule_paid_sql`: any paid seat under that number, 10 digits or
+    with 91). Lead rules' own pages show the same in their KPIs.
+  - **`/recording/buy/`** (`recording/buy/index.php`): a 302 to the recording's Razorpay Payment Page
+    (`https://pages.razorpay.com/thegurukulofai`, or `recording_buy_url` in the private config), passing on only the link's
+    utm_* tags. It exists because template buttons may link only to our own site.
+  - **Videos:** `scripts/bunny-upload-whatsapp.sh [--no-upload] <video-or-folder>` makes 720x1280 H.264 Main (no B-frames)
+    + AAC, about 8 MB and never over 16 MB, `+faststart`, named `<slug>-<8 hex of its hash>.mp4`, and uploads to Bunny under
+    `whatsapp/` (the `.env` as for the masterclass script). Copies stay in `scripts/whatsapp/video-out/` (gitignored).
 - **Contacts** (dashboard > WhatsApp > Contacts, `views/wa_contacts.php`, `lib/wa_contacts.php`; no schema change):
   one row per WhatsApp number, merging the contact store (numbers as typed, normalised with `tg_wa_number`) with
   `wa_contacts`; a number in both shows once, with the newest contact's name and email. Type: Buyer (a paid seat),

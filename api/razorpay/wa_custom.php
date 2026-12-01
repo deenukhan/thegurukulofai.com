@@ -35,6 +35,16 @@ const TG_WAT_LINE_MAX = 60;     // header and footer
 const TG_WAT_BUTTON_TEXT_MAX = 25;
 const TG_WAT_URL_MAX = 2000;
 const TG_WAT_NAME_BLOCK_DAYS = 30;  // Meta won't take a deleted name back for about this long
+/**
+ * Video headers (1 Dec 2026). A template's header is text, or a short video hosted on our
+ * Bunny CDN under whatsapp/ (scripts/bunny-upload-whatsapp.sh makes WhatsApp-safe copies).
+ * On submit, the video is fetched and uploaded to Meta as the sample (Resumable Upload API,
+ * needs the app id); at send time the header carries the same link. Meta allows up to 16 MB.
+ */
+const TG_WA_VIDEO_HOST = 'tgai-cdn-2.b-cdn.net';
+const TG_WA_VIDEO_DIR = '/whatsapp/';
+const TG_WA_VIDEO_MAX = 16 * 1024 * 1024;
+const TG_WAT_HEADER_URL_MAX = 500;
 /** Words that make Meta move a "utility" template to marketing. A warning only. */
 const TG_WAT_PROMO = '/\b(offers?|discounts?|coupons?|sale|free|limited[- ]time|deals?|cashback|hurry|last chance)\b|\d+\s*%\s*off|₹\s*[\d,]+\s*off|rs\.?\s*[\d,]+\s*off/iu';
 
@@ -103,6 +113,121 @@ function tg_wat_num(int $n): string
     return function_exists('num') ? num($n) : number_format($n);
 }
 
+/** True when a template's header is a video. */
+function tg_wat_is_video(array $t): bool
+{
+    return strtoupper((string) ($t['header_type'] ?? '')) === 'VIDEO';
+}
+
+/**
+ * What is wrong with a video link, in plain English, or null when it is fine: https, on our
+ * Bunny host, in the whatsapp/ folder, an .mp4 file, nothing after it.
+ */
+function tg_wa_video_problem(string $url): ?string
+{
+    $url = trim($url);
+    if ($url === '') {
+        return 'Add the video\'s link: the Bunny address that scripts/bunny-upload-whatsapp.sh printed.';
+    }
+    $parts = parse_url($url);
+    if (strlen($url) > TG_WAT_HEADER_URL_MAX || !is_array($parts) || preg_match('/[\s"<>]/', $url)) {
+        return 'The video link is not a web address. Paste the whole link, starting with https://.';
+    }
+    if (strtolower((string) ($parts['scheme'] ?? '')) !== 'https' || strtolower((string) ($parts['host'] ?? '')) !== TG_WA_VIDEO_HOST
+        || isset($parts['port']) || isset($parts['user'])) {
+        return 'The video must be on our Bunny CDN: a link starting https://' . TG_WA_VIDEO_HOST . TG_WA_VIDEO_DIR . '.';
+    }
+    $path = (string) ($parts['path'] ?? '');
+    if (!str_starts_with($path, TG_WA_VIDEO_DIR) || str_contains($path, '..')) {
+        return 'The video must be in the whatsapp/ folder on Bunny: https://' . TG_WA_VIDEO_HOST . TG_WA_VIDEO_DIR . '...';
+    }
+    if (!preg_match('/\.mp4$/', $path) || isset($parts['query']) || isset($parts['fragment'])) {
+        return 'The video link must end in .mp4, with nothing after it.';
+    }
+    return null;
+}
+
+/** The Meta app id from the config (needed to upload a video sample), or ''. */
+function tg_wa_app_id(array $config): string
+{
+    $id = (string) ($config['whatsapp']['app_id'] ?? '');
+    return ctype_digit($id) ? $id : '';
+}
+
+/**
+ * Fetches a video from our CDN and uploads it to Meta as a template sample, through the
+ * Resumable Upload API: POST /{app-id}/uploads opens a session, POST /upload:{id} sends the
+ * bytes. Returns ['handle' => string|null, 'error' => string|null]. The token goes in a
+ * header only, never the address.
+ */
+function tg_wa_upload_sample(array $config, string $url): array
+{
+    $problem = tg_wa_video_problem($url);
+    if ($problem !== null) {
+        return ['handle' => null, 'error' => $problem];
+    }
+    $app = tg_wa_app_id($config);
+    if ($app === '') {
+        return ['handle' => null, 'error' => 'Video headers need the Meta app id: add app_id to the whatsapp block of the private config.'];
+    }
+    // The video itself, at most 16 MB. Fetched from our own CDN only (checked above).
+    // Tests only: a fake CDN stands in for Bunny, honoured only with Razorpay test keys (like test_now).
+    $fake = str_starts_with((string) ($config['key_id'] ?? ''), 'rzp_test_') ? (string) ($config['whatsapp']['test_video_base'] ?? '') : '';
+    $ch = curl_init($fake !== '' ? rtrim($fake, '/') . (string) parse_url(trim($url), PHP_URL_PATH) : trim($url));
+    $bytes = '';
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => false,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_TIMEOUT        => 60,
+        CURLOPT_WRITEFUNCTION  => static function ($c, string $chunk) use (&$bytes): int {
+            $bytes .= $chunk;
+            return strlen($bytes) > TG_WA_VIDEO_MAX ? 0 : strlen($chunk);
+        },
+    ]);
+    if (defined('CURLOPT_PROTOCOLS_STR')) {
+        curl_setopt($ch, CURLOPT_PROTOCOLS_STR, $fake !== '' ? 'https,http' : 'https');
+    }
+    $ok = curl_exec($ch);
+    $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    if (strlen($bytes) > TG_WA_VIDEO_MAX) {
+        return ['handle' => null, 'error' => 'The video is over 16 MB, Meta\'s limit. Run it through scripts/bunny-upload-whatsapp.sh.'];
+    }
+    if ($ok === false || $status !== 200 || $bytes === '') {
+        return ['handle' => null, 'error' => 'The video could not be fetched from Bunny' . ($status > 0 ? ' (HTTP ' . $status . ')' : '') . '. Check the link opens.'];
+    }
+    // 1. Open an upload session.
+    [$s1, $b1] = tg_wa_graph($config, 'POST', rawurlencode($app) . '/uploads', null, [
+        'file_name' => basename((string) parse_url(trim($url), PHP_URL_PATH)), 'file_length' => strlen($bytes), 'file_type' => 'video/mp4',
+    ]);
+    $session = (string) ($b1['id'] ?? '');
+    if ($s1 < 200 || $s1 >= 300 || !preg_match('/^upload:[A-Za-z0-9_=:?&.\-]{1,400}$/', $session)) {
+        return ['handle' => null, 'error' => 'Meta did not open the video upload. ' . tg_wa_error_text($config, $s1, $b1)];
+    }
+    // 2. Send the bytes. Meta wants "OAuth <token>" and the offset in headers, the file as the body.
+    $wa = $config['whatsapp'];
+    $base = rtrim((string) ($wa['graph_base'] ?? 'https://graph.facebook.com'), '/');
+    $version = preg_replace('/[^v0-9.]/', '', (string) ($wa['api_version'] ?? 'v25.0')) ?: 'v25.0';
+    $ch = curl_init($base . '/' . $version . '/' . $session);
+    curl_setopt_array($ch, [
+        CURLOPT_POST           => true,
+        CURLOPT_POSTFIELDS     => $bytes,
+        CURLOPT_HTTPHEADER     => ['Authorization: OAuth ' . $wa['access_token'], 'file_offset: 0', 'Content-Type: application/octet-stream'],
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_TIMEOUT        => 90,
+    ]);
+    $response = curl_exec($ch);
+    $s2 = $response === false ? 0 : (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $b2 = is_string($response) ? json_decode($response, true) : null;
+    $b2 = is_array($b2) ? $b2 : null;
+    $handle = (string) ($b2['h'] ?? '');
+    if ($s2 < 200 || $s2 >= 300 || $handle === '') {
+        return ['handle' => null, 'error' => 'Meta did not take the video. ' . tg_wa_error_text($config, $s2, $b2)];
+    }
+    return ['handle' => $handle, 'error' => null];
+}
+
 /**
  * Everything Meta would refuse (errors) or might not like (warnings), in plain English.
  * Errors block submitting; warnings do not. $t: name, language, category, header_text,
@@ -155,7 +280,16 @@ function tg_wat_check(array $config, PDO $pdo, array $t, ?array $metaNames = nul
     }
 
     // ---- Header ----
-    $header = (string) ($t['header_text'] ?? '');
+    $header = tg_wat_is_video($t) ? '' : (string) ($t['header_text'] ?? '');
+    if (tg_wat_is_video($t)) {
+        $problem = tg_wa_video_problem((string) ($t['header_url'] ?? ''));
+        if ($problem !== null) {
+            $errors[] = $problem;
+        }
+        if (tg_wa_app_id($config) === '') {
+            $errors[] = 'Video headers need the Meta app id. Add app_id (App settings > Basic in the Meta app) to the whatsapp block of the private config.';
+        }
+    }
     if ($header !== '') {
         if (mb_strlen($header) > TG_WAT_LINE_MAX) {
             $errors[] = 'The header is ' . mb_strlen($header) . ' characters. Meta allows ' . TG_WAT_LINE_MAX . '.';
@@ -324,10 +458,12 @@ function tg_wat_name_free_date(string $deletedAt): string
 }
 
 /** Meta's request body for one template, as submitted for review. */
-function tg_wat_request(array $config, array $t): array
+function tg_wat_request(array $config, array $t, ?string $handle = null): array
 {
     $components = [];
-    if ((string) ($t['header_text'] ?? '') !== '') {
+    if (tg_wat_is_video($t)) {
+        $components[] = ['type' => 'HEADER', 'format' => 'VIDEO', 'example' => ['header_handle' => [(string) $handle]]];
+    } elseif ((string) ($t['header_text'] ?? '') !== '') {
         $components[] = ['type' => 'HEADER', 'format' => 'TEXT', 'text' => (string) $t['header_text']];
     }
     $body = ['type' => 'BODY', 'text' => (string) $t['body']];
@@ -372,7 +508,17 @@ function tg_wat_submit(array $config, PDO $pdo, int $id, int $now): array
     if ($t === null || $t['status'] !== 'DRAFT') {
         return ['ok' => false, 'error' => 'Only a draft can be submitted.', 'status' => null];
     }
-    [$status, $body] = tg_wa_graph($config, 'POST', rawurlencode((string) $config['whatsapp']['waba_id']) . '/message_templates', tg_wat_request($config, $t));
+    $handle = null;
+    if (tg_wat_is_video($t)) {
+        // Meta's reviewers need the video itself: uploaded first, then named by its handle.
+        $up = tg_wa_upload_sample($config, (string) ($t['header_url'] ?? ''));
+        if ($up['handle'] === null) {
+            $pdo->prepare('UPDATE wa_templates SET reason = ?, updated_at = ? WHERE id = ?')->execute([mb_substr((string) $up['error'], 0, 255), tg_ist($now), $id]);
+            return ['ok' => false, 'error' => (string) $up['error'], 'status' => null];
+        }
+        $handle = $up['handle'];
+    }
+    [$status, $body] = tg_wa_graph($config, 'POST', rawurlencode((string) $config['whatsapp']['waba_id']) . '/message_templates', tg_wat_request($config, $t, $handle));
     $metaId = (string) ($body['id'] ?? '');
     if ($status >= 200 && $status < 300 && $metaId !== '') {
         $state = strtoupper(preg_replace('/[^A-Za-z_]/', '', (string) ($body['status'] ?? 'PENDING')) ?: 'PENDING');
@@ -648,13 +794,15 @@ function tg_wat_render(array $t, array $values): array
         $url = ($b['type'] ?? '') === 'URL' ? str_replace('{{1}}', $fill !== '' ? $fill : '{{1}}', (string) ($b['url'] ?? '')) : '';
         $buttons[] = ['text' => (string) ($b['text'] ?? ''), 'url' => $url];
     }
-    return ['header' => (string) ($t['header_text'] ?? ''), 'body' => $body, 'footer' => (string) ($t['footer'] ?? ''), 'buttons' => $buttons];
+    $video = tg_wat_is_video($t) ? trim((string) ($t['header_url'] ?? '')) : '';
+    return ['header' => $video !== '' || tg_wat_is_video($t) ? '' : (string) ($t['header_text'] ?? ''), 'video' => tg_wat_is_video($t) ? ($video !== '' ? $video : '-') : '',
+        'body' => $body, 'footer' => (string) ($t['footer'] ?? ''), 'buttons' => $buttons];
 }
 
 /** The words stored in the conversation for a sent template: the header line, then the message. */
 function tg_wat_text(array $rendered): string
 {
-    return ($rendered['header'] !== '' ? $rendered['header'] . "\n\n" : '') . $rendered['body'];
+    return (($rendered['video'] ?? '') !== '' ? "[a video]\n\n" : '') . ($rendered['header'] !== '' ? $rendered['header'] . "\n\n" : '') . $rendered['body'];
 }
 
 /**
@@ -664,6 +812,13 @@ function tg_wat_text(array $rendered): string
 function tg_wat_send(array $config, array $t, string $to, array $values): array
 {
     $components = [];
+    if (tg_wat_is_video($t)) {
+        $link = trim((string) ($t['header_url'] ?? ''));
+        if (tg_wa_video_problem($link) !== null) {
+            return ['ok' => false, 'id' => null, 'error' => 'The template\'s video link is missing or not on Bunny', 'retry' => false, 'code' => 0];
+        }
+        $components[] = ['type' => 'header', 'parameters' => [['type' => 'video', 'video' => ['link' => $link]]]];
+    }
     if ($values['body']) {
         $components[] = ['type' => 'body', 'parameters' => array_map(static fn($v) => ['type' => 'text', 'text' => (string) $v], $values['body'])];
     }

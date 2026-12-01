@@ -501,6 +501,18 @@ form.make .btn { align-self: flex-start; }
 .wa-button .icon { width: 14px; height: 14px; }
 .wa-head { margin: 0 0 4px; color: #111B21; font: 600 14.5px/1.4 var(--font); word-break: break-word; }
 .wa-reply { color: #027EB5; }
+/* A video header: a dark 16:9 placeholder with the file's name. The real video is never loaded here. */
+.wa-bubble.has-media { padding-top: 4px; padding-left: 4px; padding-right: 4px; }
+.wa-bubble.has-media > p { margin-left: 7px; margin-right: 7px; }
+.wa-video { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; aspect-ratio: 16 / 9; margin-bottom: 7px;
+  padding: 10px; border-radius: 7px; background: linear-gradient(160deg, #2b3a36, #111B21); color: #fff; text-align: center; }
+.wa-video .icon { width: 34px; height: 34px; padding: 8px; border-radius: 50%; background: rgba(255, 255, 255, 0.18); }
+.wa-video span { max-width: 100%; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; opacity: 0.85; }
+/* The video funnel's step labels (Automations). */
+.step { display: inline-block; min-width: 30px; padding: 2px 6px; border-radius: 6px; background: var(--line-soft); font: 600 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; }
+/* The template form shows the text or the video header field, by the chosen header kind. */
+.make:has(input[name="header_type"][value="VIDEO"]:checked) .head-text,
+.make:not(:has(input[name="header_type"][value="VIDEO"]:checked)) .head-video { display: none; }
 
 /* ---------- WhatsApp templates (views/wa_templates.php) ---------- */
 .btn-rows { display: flex; flex-direction: column; gap: 14px; }

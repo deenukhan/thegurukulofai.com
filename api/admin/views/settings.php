@@ -181,7 +181,26 @@ function admin_nudge_setting(array $config, callable $reset): string
             . '<option value="1"' . ($on ? ' selected' : '') . '>On: send it to people who did not pay</option>'
             . '<option value="0"' . ($on ? '' : ' selected') . '>Off</option></select></label>'
             . ui_code_input(), 'Save', 'primary', 'stack')
-        . $reset('whatsapp.checkout_coupon', $from, 'whatsapp');
+        . $reset('whatsapp.checkout_coupon', $from, 'whatsapp')
+        . admin_coupon_video_setting($config, $reset);
+}
+
+/**
+ * The checkout coupon's video (L1 of the video funnel): the link, and whether the video
+ * version goes yet. It goes once mc_fv_l1_coupon is approved; until then the plain one.
+ */
+function admin_coupon_video_setting(array $config, callable $reset): string
+{
+    [$url, $from] = admin_setting($config, 'whatsapp.coupon_video');
+    $url = (string) ($url ?? '');
+    $state = $url === '' ? 'No video yet, so the plain coupon goes.'
+        : (tg_nudge_template($config) === 'nudge_video' ? 'The video version goes now.'
+        : 'Saved. Submit mc_fv_l1_coupon on the WhatsApp tab; the video version goes once Meta approves it. Until then the plain coupon goes.');
+    return ui_post('setting_save', ['#' => 'whatsapp'],
+            ui_field('Video on the checkout coupon', 'values[whatsapp.coupon_video]', 'maxlength="' . TG_WAT_HEADER_URL_MAX . '" autocomplete="off" spellcheck="false" inputmode="url" placeholder="https://'
+                . TG_WA_VIDEO_HOST . TG_WA_VIDEO_DIR . 'hi-im-deenu-1a2b3c4d.mp4" value="' . h($url) . '"', $state . ' Leave empty for none.')
+            . ui_code_input(), 'Save video', 'quiet', 'stack')
+        . $reset('whatsapp.coupon_video', $from, 'whatsapp');
 }
 
 
