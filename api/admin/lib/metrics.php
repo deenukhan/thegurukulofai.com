@@ -113,14 +113,49 @@ function m_status_pill(array $b, int $now): string
     };
 }
 
-/** The ad a booking came from, as short text. */
+/** A link tag for people: "chhotu_trial" becomes "Chhotu trial". */
+function m_tag_name(string $tag): string
+{
+    $tag = trim(str_replace(['_', '-'], ' ', $tag));
+    return $tag === '' ? '' : mb_strtoupper(mb_substr($tag, 0, 1)) . mb_substr($tag, 1);
+}
+
+/** Where an organic link sits, from its utm_campaign: "Reel DM", "Bio link", "Community". */
+function m_place(string $campaign): string
+{
+    return match ($campaign) {
+        'reel_dm' => 'Reel DM',
+        'bio'     => 'Bio link',
+        'members' => 'Community',
+        default   => m_tag_name($campaign),
+    };
+}
+
+/** True when a booking came from a Meta ad: Meta puts the campaign ID (all digits) in utm_campaign. */
+function m_is_ad(array $b): bool
+{
+    return (bool) preg_match('/^[0-9]{6,}$/', (string) ($b['utm_campaign'] ?? ''));
+}
+
+/**
+ * Where a booking came from, as short text: "Meta ad …905730", "Reel DM: Chhotu trial",
+ * "Bio link", "link_in_bio" for other tags, or "No tag".
+ */
 function m_source(array $b): string
 {
-    $parts = array_filter([$b['utm_campaign'] ?? '', $b['utm_content'] ?? '']);
+    $campaign = (string) ($b['utm_campaign'] ?? '');
+    $content = (string) ($b['utm_content'] ?? '');
+    if (m_is_ad($b)) {
+        return 'Meta ad' . ($content !== '' ? ' …' . substr($content, -6) : '');
+    }
+    if (($b['utm_medium'] ?? '') === 'organic') {
+        return m_place($campaign) . ($content !== '' ? ': ' . m_tag_name($content) : '');
+    }
+    $parts = array_filter([$campaign, $content]);
     if ($parts) {
         return implode(' · ', $parts);
     }
-    return ($b['utm_source'] ?? '') !== '' ? $b['utm_source'] : 'Direct';
+    return ($b['utm_source'] ?? '') !== '' ? $b['utm_source'] : 'No tag';
 }
 
 /** A person's name linking to their page. */

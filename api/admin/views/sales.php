@@ -21,7 +21,7 @@ return static function (array $d): array {
         array_push($params, $like, $like, $like, $like);
     }
     $sql = 'SELECT b.id AS booking_id, b.contact_id, c.name, c.email, c.phone, b.paid_at, b.session_at, b.amount_paise, b.fee_paise, b.refunded_paise,
-            b.addon, b.coupon, b.payment_id, b.order_id, b.utm_source, b.utm_campaign, b.utm_content, b.source
+            b.addon, b.coupon, b.payment_id, b.order_id, b.utm_source, b.utm_medium, b.utm_campaign, b.utm_content, b.source
         FROM bookings b JOIN contacts c ON c.id = b.contact_id WHERE ' . implode(' AND ', $where) . ' ORDER BY b.paid_at DESC, b.id DESC';
 
     if (($_GET['export'] ?? '') === 'csv') {

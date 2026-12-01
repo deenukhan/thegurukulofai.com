@@ -38,7 +38,7 @@ return static function (array $d): array {
 
     // ---- Abandoned: not paid, older than 45 minutes, and no later paid booking ----
     [$condB, $argsB] = in_range($d['range'], 'b.created_at');
-    $abandoned = rows($pdo, "SELECT b.contact_id, b.created_at, b.status, b.fail_reason, b.amount_paise, b.addon, b.utm_source, b.utm_campaign,
+    $abandoned = rows($pdo, "SELECT b.contact_id, b.created_at, b.status, b.fail_reason, b.amount_paise, b.addon, b.utm_source, b.utm_medium, b.utm_campaign,
             b.utm_content, c.name, c.email, c.phone, c.marketing_optin
         FROM bookings b JOIN contacts c ON c.id = b.contact_id
         WHERE b.product = ? AND b.status <> 'paid' AND b.created_at < ? AND {$condB}
