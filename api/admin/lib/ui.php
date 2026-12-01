@@ -39,6 +39,7 @@ function icon(string $name): string
         'tag'      => '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="8" cy="8" r="1.5"/>',
         'bolt'     => '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
         'chart'    => '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
+        'menu'     => '<path d="M4 7h16M4 12h16M4 17h10"/>',
     ];
     return '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">'
         . ($paths[$name] ?? '') . '</svg>';
@@ -46,7 +47,7 @@ function icon(string $name): string
 
 /**
  * A row of headline numbers. Each item: label, value (html), and optional
- * note (text) with tone good, bad or warn.
+ * note (text) with tone good, bad or warn, and trend: [chip text, good|bad|flat, caption].
  */
 function ui_kpis(array $items): string
 {
@@ -56,6 +57,8 @@ function ui_kpis(array $items): string
         $html .= '<div class="kpi"><div class="kpi-label">' . h($k['label']) . '</div>'
             . '<div class="kpi-value">' . $k['value'] . '</div>'
             . (isset($k['note']) && $k['note'] !== '' ? '<div class="kpi-note' . $tone . '">' . h($k['note']) . '</div>' : '')
+            . (!empty($k['trend']) ? '<div class="kpi-trend"><span class="trend trend-' . h($k['trend'][1]) . '">' . h($k['trend'][0]) . '</span>'
+                . h($k['trend'][2] ?? '') . '</div>' : '')
             . '</div>';
     }
     return $html . '</div>';
@@ -148,7 +151,7 @@ function ui_columns(array $points, callable $format): string
     foreach ($points as $i => $p) {
         $height = $p['value'] > 0 ? max(1.5, $p['value'] / $top * 100) : 0;
         $cols .= '<div class="cc-col" tabindex="0" data-tip="' . h($p['tip']) . '" aria-label="' . h($p['tip']) . '">'
-            . ($height > 0 ? '<span class="cc-bar" style="height:' . round($height, 3) . '%"></span>' : '') . '</div>';
+            . ($height > 0 ? '<span class="cc-bar" style="height:' . round($height, 3) . '%;--i:' . $i . '"></span>' : '') . '</div>';
         if ($i % $every === 0 || $i === $n - 1 && $n <= 14) {
             $labels .= '<span style="grid-column:' . ($i + 1) . '">' . h($p['label']) . '</span>';
         }

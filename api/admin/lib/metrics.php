@@ -15,6 +15,34 @@ function m_sales(array $d): array
     return array_map('intval', $r);
 }
 
+/**
+ * Sales in the period just before the chosen one, of the same length, for the trend
+ * chips. Null for "today" (a part day against a whole one misleads) and "all time".
+ */
+function m_sales_before(array $d): ?array
+{
+    $days = $d['range']['days'];
+    if ($days === null || $days < 7 || $d['range']['from'] === null) {
+        return null;
+    }
+    $to = new DateTimeImmutable($d['range']['from'], ist());
+    $from = $to->modify('-' . $days . ' days');
+    $r = row($d['pdo'], "SELECT COUNT(*) AS seats, COALESCE(SUM(addon), 0) AS addons, COALESCE(SUM(amount_paise), 0) AS gross
+        FROM bookings WHERE product = ? AND status = 'paid' AND paid_at >= ? AND paid_at < ?",
+        [$d['product'], $from->format('Y-m-d H:i:s'), $to->format('Y-m-d H:i:s')]);
+    return array_map('intval', $r);
+}
+
+/** A trend chip: [text, good|bad|flat, caption] comparing now with before, or null with nothing to compare. */
+function m_trend(int $now, int $before, string $caption): ?array
+{
+    if ($before <= 0) {
+        return $now > 0 ? ['New', 'good', $caption] : null;
+    }
+    $change = (int) round(($now - $before) / $before * 100);
+    return [($change > 0 ? '+' : '') . $change . '%', $change > 0 ? 'good' : ($change < 0 ? 'bad' : 'flat'), $caption];
+}
+
 /** The days a chart covers: the period, or the last 14 days for "today", or since the first sale. */
 function m_chart_days(array $d): array
 {

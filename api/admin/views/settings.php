@@ -81,7 +81,7 @@ return static function (array $d): array {
     // ---- WhatsApp ----
     if (!tg_wa_ready($config) || empty($config['whatsapp']['enabled'])) {
         $waCard = ui_card('WhatsApp messages', ui_empty(tg_wa_ready($config) ? 'Switched off in the config' : 'Not set up yet',
-            'A pause switch shows here once WhatsApp is switched on in the private config.'), ['id' => 'whatsapp']);
+            'A pause switch shows here once WhatsApp is switched on in the private config.'), ['id' => 'whatsapp', 'size' => 'full']);
     } else {
         [$waPaused, $waFrom] = admin_setting($config, 'whatsapp.paused');
         $waPaused = (bool) $waPaused;
@@ -99,7 +99,7 @@ return static function (array $d): array {
             . $reset('whatsapp.paused', $waFrom, 'whatsapp')
             . admin_nudge_setting($config, $reset)
             . admin_forward_setting($config, $reset)
-            . admin_broadcast_settings($config, $reset), ['id' => 'whatsapp', 'sub' => 'A quick off switch, the checkout coupon, reply emails and broadcast limits.']);
+            . admin_broadcast_settings($config, $reset), ['id' => 'whatsapp', 'size' => 'full', 'sub' => 'A quick off switch, the checkout coupon, reply emails and broadcast limits.']);
     }
 
     // ---- Two-step sign-in ----
@@ -149,7 +149,7 @@ return static function (array $d): array {
 
     return [
         'intro' => 'The few things that change often. Each change is live at once' . (ADMIN_TWO_STEP ? ' and needs a code from your authenticator app.' : '.'),
-        'body'  => ui_grid($zoomCard, $communityCard, $couponCard, $waCard, $securityCard, $history)
+        'body'  => ui_grid($zoomCard, $communityCard, $couponCard, $securityCard, $waCard, $history)
             . '<p class="page-note">Prices, the session day, and email and WhatsApp wording stay in code on purpose: they change rarely and break expensively. Ask Claude to change them.</p>',
     ];
 };

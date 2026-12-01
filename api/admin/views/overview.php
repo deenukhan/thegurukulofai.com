@@ -6,20 +6,26 @@ return static function (array $d): array {
     $next = m_next_session($d);
     $issues = array_filter(admin_checks($d['pdo'], $d['config'], $d['now']), static fn($c) => in_array($c['level'], ['bad', 'warn'], true));
 
-    $body = '';
+    $needs = '';
     if ($issues) {
-        $body .= ui_card(count($issues) === 1 ? '1 thing needs you' : count($issues) . ' things need you', ui_checks(array_values($issues)),
+        $needs = ui_card(count($issues) === 1 ? '1 thing needs you' : count($issues) . ' things need you', ui_checks(array_values($issues)),
             ['wide' => true, 'flush' => true]);
     }
 
+    // Trend chips: this period against the one before it, of the same length.
+    $before = m_sales_before($d);
+    $vs = 'vs previous ' . strtolower($d['range']['label']);
     $convert = $funnel['visits'] > 0 ? pct($funnel['paid'], $funnel['visits']) : pct($funnel['paid'], $funnel['forms']);
-    $body .= ui_kpis([
-        ['label' => 'Revenue', 'value' => h(money($sales['gross'])), 'note' => $d['range']['label']],
-        ['label' => 'Seats sold', 'value' => h(num($sales['seats'])), 'note' => $sales['addons'] . ' with the add-on'],
+    // The numbers first (the first one is the filled hero card), then anything that needs Deenu.
+    $body = ui_kpis([
+        ['label' => 'Revenue', 'value' => h(money($sales['gross'])), 'note' => $d['range']['label'],
+         'trend' => $before !== null ? m_trend($sales['gross'], $before['gross'], $vs) : null],
+        ['label' => 'Seats sold', 'value' => h(num($sales['seats'])), 'note' => $sales['addons'] . ' with the add-on',
+         'trend' => $before !== null ? m_trend($sales['seats'], $before['seats'], $vs) : null],
         ['label' => 'Add-on taken', 'value' => h(pct($sales['addons'], $sales['seats'])), 'note' => 'of buyers'],
         ['label' => $funnel['visits'] > 0 ? 'Visitors who paid' : 'Forms that paid', 'value' => h($convert),
          'note' => $funnel['paid'] . ' of ' . num($funnel['visits'] > 0 ? $funnel['visits'] : $funnel['forms'])],
-    ]);
+    ]) . $needs;
 
     $chart = ui_card('Revenue by day', ui_columns(m_daily_revenue($d), 'm_axis_money'),
         ['size' => 'two-thirds', 'sub' => 'Hover a day for seats and amount', 'action' => ui_button('All sales', admin_url(['view' => 'sales', 'range' => $d['range']['key'] === '30d' ? '' : $d['range']['key']]), 'quiet', 'arrow')]);
@@ -61,5 +67,13 @@ return static function (array $d): array {
     if (!$issues) {
         $body .= '<p class="all-clear">' . icon('check') . 'Everything is working. Nothing needs you right now.</p>';
     }
-    return ['body' => $body];
+    // A friendly greeting with the signed-in person's first name (none for the single password).
+    $hour = (int) (new DateTimeImmutable('@' . $d['now']))->setTimezone(ist())->format('G');
+    $greet = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good evening');
+    $first = explode(' ', admin_display_name(admin_who()['user']))[0];
+    return [
+        'body'    => $body,
+        'heading' => h($greet) . ($first !== '' ? ', <span class="greet-name">' . h($first) . '</span>' : ''),
+        'intro'   => (new DateTimeImmutable('@' . $d['now']))->setTimezone(ist())->format('l, j F') . ' · How sales are going, and anything that needs you.',
+    ];
 };
