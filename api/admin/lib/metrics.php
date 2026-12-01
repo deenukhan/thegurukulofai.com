@@ -227,3 +227,43 @@ function m_outbox_pill(string $status): string
         default     => ui_pill($status, 'neutral'),
     };
 }
+
+/**
+ * Bookings and visits for one tag column (or one SQL expression over the tag columns),
+ * merged by name, best sellers first, top 25. $where narrows both tables (it may only name
+ * the tag columns, which bookings and visit_sources share). Visits are counted from 29 Nov
+ * 2026, so older bookings show 0 visits.
+ */
+function m_by_tag(array $d, string $expr, string $where = '1 = 1'): array
+{
+    $pdo = $d['pdo'];
+    [$cond, $args] = in_range($d['range'], 'created_at');
+    [$condV, $argsV] = in_range($d['range'], 'day');
+    $out = [];
+    $blank = ['forms' => 0, 'paid' => 0, 'gross' => 0, 'views' => 0, 'popups' => 0];
+    foreach (rows($pdo, "SELECT {$expr} AS name, COUNT(*) AS forms, COALESCE(SUM(status = 'paid'), 0) AS paid,
+            COALESCE(SUM(CASE WHEN status = 'paid' THEN amount_paise ELSE 0 END), 0) AS gross
+        FROM bookings WHERE product = ? AND {$cond} AND {$where} GROUP BY 1", array_merge([$d['product']], $args)) as $r) {
+        $out[(string) $r['name']] = ['forms' => (int) $r['forms'], 'paid' => (int) $r['paid'], 'gross' => (int) $r['gross']] + $blank;
+    }
+    try {
+        $visits = rows($pdo, "SELECT {$expr} AS name, COALESCE(SUM(CASE WHEN name = 'view' THEN hits ELSE 0 END), 0) AS views,
+                COALESCE(SUM(CASE WHEN name = 'popup' THEN hits ELSE 0 END), 0) AS popups
+            FROM visit_sources WHERE {$condV} AND {$where} GROUP BY 1", $argsV);
+    } catch (Throwable $e) {
+        $visits = []; // table not made yet
+    }
+    foreach ($visits as $r) {
+        $k = (string) $r['name'];
+        $out[$k] = ($out[$k] ?? $blank);
+        $out[$k]['views'] = (int) $r['views'];
+        $out[$k]['popups'] = (int) $r['popups'];
+    }
+    uasort($out, static fn($a, $b) => [$b['paid'], $b['views'], $b['forms']] <=> [$a['paid'], $a['views'], $a['forms']]);
+    $list = [];
+    foreach (array_slice($out, 0, 25, true) as $name => $r) {
+        $list[] = ['name' => (string) $name] + $r;
+    }
+    return $list;
+}
+

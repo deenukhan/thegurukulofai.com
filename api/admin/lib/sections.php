@@ -37,6 +37,8 @@ return [
                    'intro' => 'Everyone you can reach on WhatsApp, with tags.'],
     'ads'      => ['label' => 'Ads',           'icon' => 'megaphone', 'group' => 'Growth',   'range' => true,
                    'intro' => 'Which ads bring paying buyers, and what they cost.'],
+    'reels'    => ['label' => 'Reels & links', 'icon' => 'video',     'group' => 'Growth',   'range' => true,
+                   'intro' => 'Which of your reels and links bring visits and sales, and when.'],
     'coupons'  => ['label' => 'Coupons',       'icon' => 'tag',       'group' => 'Growth',   'range' => false,
                    'intro' => 'Make discount codes, see how often each is used, and stop them.'],
     'settings' => ['label' => 'Settings',      'icon' => 'sliders',   'group' => 'System',   'range' => false,
