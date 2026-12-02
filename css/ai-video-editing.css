@@ -372,6 +372,9 @@
 }
 .cc .vframe--tall .vf-video, .cc .vframe--tall .vf-poster,
 .cc .vframe--tile .vf-video, .cc .vframe--tile .vf-poster { width: 100%; box-shadow: none; }
+/* A 16:9 clip fills the frame edge to edge: no blurred backdrop needed */
+.cc .vframe--wide .vf-bg { display: none; }
+.cc .vframe--wide .vf-video, .cc .vframe--wide .vf-poster { left: 0; width: 100%; aspect-ratio: auto; transform: none; box-shadow: none; }
 .cc .vframe .vf-video { opacity: 0; transition: opacity 0.4s; }
 .cc .vframe.is-ready .vf-video { opacity: 1; }
 
@@ -473,6 +476,10 @@
 }
 .cc .af-monitor .vframe--bare .vf-video, .cc .af-monitor .vframe--bare .vf-poster { transition: filter 0.8s; }
 .cc .af-stage[data-step="0"] .af-monitor .vframe, .cc .af-stage[data-step="1"] .af-monitor .vframe { filter: brightness(0.55); }
+/* The raw take plays until the captions step, then the finished edit fades in over it */
+.cc .af-monitor .af-edit { opacity: 0; transition: opacity 0.6s, filter 0.8s; }
+.cc .af-stage[data-step="4"] .af-edit, .cc .af-stage[data-step="5"] .af-edit,
+.cc .af-stage[data-step="6"] .af-edit, .cc .af-stage[data-step="7"] .af-edit { opacity: 1; }
 .cc .af-corner { position: absolute; z-index: 2; width: 4%; aspect-ratio: 1; border: 2px solid #ffffffb3; opacity: 0; transition: opacity 0.4s; }
 .cc .af-corner--tl { left: 3%; top: 5%; border-right: 0; border-bottom: 0; }
 .cc .af-corner--tr { right: 3%; top: 5%; border-left: 0; border-bottom: 0; }

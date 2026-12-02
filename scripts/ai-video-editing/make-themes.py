@@ -34,7 +34,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 BASE_CSS = os.path.join(ROOT, 'css', 'ai-video-editing.css')
 BASE_HTML = os.path.join(ROOT, 'ai-video-editing-masterclass', 'index.html')
 BASE_URL = 'https://thegurukulofai.com/ai-video-editing-masterclass/'
-CSS_VERSION = 1  # bump when the generated CSS changes, so browsers fetch the new copy
+CSS_VERSION = 2  # bump when the generated CSS changes, so browsers fetch the new copy
 
 KEEP = {
     # Instagram logo gradient and icon
