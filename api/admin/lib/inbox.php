@@ -271,7 +271,7 @@ function admin_inbox_person(PDO $pdo, array $config, array $wc, int $now): strin
 
     // Bookings for every contact with this number.
     $bookings = $ids ? rows($pdo, 'SELECT b.id, b.status, b.session_at, b.addon, b.addon_sent_at, b.amount_paise, cp.code AS coupon_code,
-            (SELECT o.status FROM outbox o WHERE o.template = \'nudge\' AND o.booking_id = b.id ORDER BY o.id DESC LIMIT 1) AS nudge_status,
+            (SELECT o.status FROM outbox o WHERE o.template = \'nudge\' AND o.channel = \'whatsapp\' AND o.booking_id = b.id ORDER BY o.id DESC LIMIT 1) AS nudge_status,
             (SELECT COUNT(*) FROM coupons nc JOIN bookings nb ON nb.coupon_id = nc.id AND nb.status = \'paid\'
                 WHERE nc.batch = ? AND nc.note = CONCAT(\'Checkout coupon, booking \', b.id)) AS nudge_used
         FROM bookings b LEFT JOIN coupons cp ON cp.id = b.coupon_id

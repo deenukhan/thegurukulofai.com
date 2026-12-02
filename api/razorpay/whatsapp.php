@@ -301,14 +301,9 @@ function tg_nudge_code_base(string $name): string
  */
 function tg_nudge_coupon(PDO $pdo, string $name, ?int $bookingId, int $now): ?array
 {
-    $ist = new DateTimeZone('Asia/Kolkata');
     $note = $bookingId === null ? 'Checkout coupon, test message' : 'Checkout coupon, booking ' . $bookingId;
-    if ($bookingId !== null) {
-        $find = $pdo->prepare('SELECT code, ends_at FROM coupons WHERE batch = ? AND note = ? ORDER BY id LIMIT 1');
-        $find->execute([TG_NUDGE_BATCH, $note]);
-        if ($c = $find->fetch()) {
-            return ['code' => (string) $c['code'], 'until' => (new DateTimeImmutable((string) $c['ends_at'], $ist))->getTimestamp()];
-        }
+    if ($bookingId !== null && ($made = tg_nudge_coupon_made($pdo, $bookingId)) !== null) {
+        return $made;
     }
     $base = tg_nudge_code_base($name);
     $until = $now + TG_NUDGE_VALID;
@@ -326,6 +321,20 @@ function tg_nudge_coupon(PDO $pdo, string $name, ?int $bookingId, int $now): ?ar
         }
     }
     return null;
+}
+
+/**
+ * The checkout coupon already made for one booking (by its WhatsApp message or its email,
+ * whichever went first), as ['code', 'until' (unix)], or null if none was made yet.
+ * Both share it, so the person gets one code.
+ */
+function tg_nudge_coupon_made(PDO $pdo, int $bookingId): ?array
+{
+    $find = $pdo->prepare('SELECT code, ends_at FROM coupons WHERE batch = ? AND note = ? ORDER BY id LIMIT 1');
+    $find->execute([TG_NUDGE_BATCH, 'Checkout coupon, booking ' . $bookingId]);
+    $c = $find->fetch();
+    return $c ? ['code' => (string) $c['code'],
+        'until' => (new DateTimeImmutable((string) $c['ends_at'], new DateTimeZone('Asia/Kolkata')))->getTimestamp()] : null;
 }
 
 /**

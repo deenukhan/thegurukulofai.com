@@ -53,6 +53,7 @@ function tg_email_label(string $template): string
     return match ($template) {
         'digest'    => 'Daily summary',
         'recording' => 'Recording email',
+        'nudge'     => 'Checkout coupon email',
         default     => TG_REMINDERS[$template]['label'] ?? $template,
     };
 }
@@ -181,6 +182,38 @@ function tg_reminder_email(array $config, string $template, array $b): array
             'List-Unsubscribe: <' . $stop . '>',
             'List-Unsubscribe-Post: List-Unsubscribe=One-Click',
         ],
+    ];
+}
+
+/**
+ * The checkout coupon by email: the same personal code as the WhatsApp message, for
+ * someone who filled the pop-up but did not pay. One email per person per session, so
+ * it carries no "stop" link; it says it is the only one.
+ * $row needs: name, session_at, coupon_code, coupon_until (unix). Returns ['subject', 'body'].
+ */
+function tg_nudge_email(array $config, array $row): array
+{
+    $event = $config['event']['name'];
+    $when = tg_session_parts((string) $row['session_at']);
+    $code = (string) $row['coupon_code'];
+    $off = (int) (TG_NUDGE_OFF_PAISE / 100);
+    $price = intdiv((int) ($config['price_paise'] ?? 149900), 100);
+    $until = (new DateTimeImmutable('@' . (int) $row['coupon_until']))->setTimezone(new DateTimeZone('Asia/Kolkata'));
+    $link = tg_site($config) . '/masterclass/?coupon=' . rawurlencode($code);
+    $lines = [
+        'Hi ' . tg_first_name((string) $row['name']) . ',', '',
+        'Your booking for the ' . $event . ' did not go through. So here is a personal coupon, just for you.', '',
+        'Your code: ' . $code,
+        'Rs ' . number_format($off) . ' off: your seat is Rs ' . number_format(max(1, $price - $off)) . ' instead of Rs ' . number_format($price) . '.',
+        'It works until ' . $until->format('g:i A') . ' IST on ' . $until->format('l, j F') . '. After that it stops working.', '',
+        'Finish your booking here. The code is already filled in:',
+        $link, '',
+        'The class: ' . $when['day'] . ', ' . $when['span'] . ', live on Zoom.', '',
+    ];
+    $lines = array_merge($lines, tg_signoff($config), ['', '--', 'This is the only email we will send about this booking.']);
+    return [
+        'subject' => 'Rs ' . number_format($off) . ' off your masterclass seat, until ' . $until->format('g:i A'),
+        'body'    => implode("\r\n", $lines),
     ];
 }
 

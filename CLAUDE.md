@@ -497,10 +497,14 @@ emptying `test_numbers`.
   plain one goes in the same run. The outbox row stays template `nudge`. Submit to Meta skips it until its video is set;
   the health checks and the WhatsApp tab's count leave it out until then.
 - **Checkout coupon (template `nudge`, `mc_checkout_coupon`, marketing):** someone who filled the pop-up but hasn't paid
-  10 minutes after their **last** try gets one WhatsApp with a personal coupon named after them (PRIYA200; PRIYA200B if
+  10 minutes after their **last** try gets one WhatsApp **and one email** (`tg_nudge_email` in `emails.php`, added 2 Dec 2026)
+  with the same personal coupon named after them (whichever goes first makes it, `tg_nudge_coupon_made` finds it for the other).
+  The email goes even when WhatsApp is off, paused, refused by Meta (131049) or the person said STOP; the pop-up's "we may send
+  you a reminder" line covers it. A message whose shared code ends within 15 minutes is cancelled, not sent. The coupon card on
+  Messages > WhatsApp shows one row per person with the WhatsApp and Email results. Each person gets a coupon (PRIYA200; PRIYA200B if
   taken; FRIEND200 without English letters): ₹200 off, 2 hours from sending, 3 uses (a failed retry takes a use),
   made at send time in coupon batch `c0c0c200`. One per person per session; never if they paid since (same email or
-  phone), said STOP, or the try is over 3 hours old. Off until switched on in Settings (`whatsapp.checkout_coupon`).
+  phone), said STOP (stops the WhatsApp one only), or the try is over 3 hours old. Off until switched on in Settings (`whatsapp.checkout_coupon`).
   Constants `TG_NUDGE_*` in `whatsapp.php`; the amount and hours are also in the template wording. The WhatsApp tab
   shows sent, paid with it and ₹ recovered. Checkout times are stamped from PHP's clock (`tg_save_lead`).
 - **Meta's template rules learned the hard way:** a body can't start or end on a `{{n}}` (the 3-hour one was refused for ending "…at {{4}}."), and buttons can't link to WhatsApp. Refusals show Meta's detailed reason in the Activity log.

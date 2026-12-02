@@ -362,37 +362,52 @@ function admin_wa_page(PDO $pdo, array $config, int $now): string
 function admin_nudge_card(PDO $pdo, array $config, int $now): string
 {
     $month = tg_ist($now - 30 * 86400);
-    $k = row($pdo, "SELECT COALESCE(SUM(status = 'sent'), 0) AS sent, COALESCE(SUM(read_at IS NOT NULL), 0) AS seen
+    $k = row($pdo, "SELECT COALESCE(SUM(channel = 'whatsapp' AND status = 'sent'), 0) AS sent, COALESCE(SUM(channel = 'whatsapp' AND read_at IS NOT NULL), 0) AS seen,
+            COALESCE(SUM(channel = 'email' AND status = 'sent'), 0) AS emailed
         FROM outbox WHERE template = 'nudge' AND due_at >= ?", [$month]);
     $won = row($pdo, "SELECT COUNT(*) AS n, COALESCE(SUM(p.amount_paise), 0) AS paise FROM bookings p JOIN coupons cp ON cp.id = p.coupon_id
         WHERE cp.batch = ? AND p.status = 'paid' AND p.paid_at >= ?", [TG_NUDGE_BATCH, $month]);
     $on = tg_nudge_on($config);
     $facts = ui_facts([
         ['Status', ($on ? ui_pill('On', 'good') : ui_pill('Off', 'neutral')) . ui_owner(' <a class="row-link" href="' . h(admin_url(['view' => 'settings'])) . '#whatsapp">Change in Settings</a>')],
-        ['Sent, last 30 days', h(num((int) $k['sent'])) . ' <span class="muted">· ' . h(num((int) $k['seen'])) . ' read</span>'],
+        ['Sent, last 30 days', h(num((int) $k['sent'])) . ' on WhatsApp <span class="muted">· ' . h(num((int) $k['seen'])) . ' read · '
+            . h(num((int) $k['emailed'])) . ' by email</span>'],
         ['Paid with the coupon', h(num((int) $won['n'])) . ' <span class="muted">· ' . h(money((int) $won['paise'])) . ' recovered</span>'],
     ]);
-    $list = rows($pdo, "SELECT o.status, o.due_at, o.sent_at, o.read_at, o.last_error, c.name, cp.code,
-            (SELECT COUNT(*) FROM bookings p WHERE p.coupon_id = cp.id AND p.status = 'paid') AS paid
-        FROM outbox o JOIN bookings b ON b.id = o.booking_id JOIN contacts c ON c.id = b.contact_id
-        LEFT JOIN coupons cp ON cp.batch = ? AND cp.note = CONCAT('Checkout coupon, booking ', o.booking_id)
-        WHERE o.template = 'nudge' ORDER BY o.id DESC LIMIT 15", [TG_NUDGE_BATCH]);
+    // One row per person (booking): the coupon, then how the WhatsApp message and the email did.
+    $list = rows($pdo, "SELECT c.name, cp.code, (SELECT COUNT(*) FROM bookings p WHERE p.coupon_id = cp.id AND p.status = 'paid') AS paid,
+            wa.status AS wa_status, wa.read_at AS wa_read, wa.last_error AS wa_error, em.status AS em_status, em.last_error AS em_error,
+            COALESCE(wa.sent_at, em.sent_at, wa.due_at, em.due_at) AS at
+        FROM (SELECT booking_id, MAX(id) AS last FROM outbox WHERE template = 'nudge' AND booking_id IS NOT NULL
+              GROUP BY booking_id ORDER BY last DESC LIMIT 15) n
+        JOIN bookings b ON b.id = n.booking_id JOIN contacts c ON c.id = b.contact_id
+        LEFT JOIN outbox wa ON wa.booking_id = b.id AND wa.template = 'nudge' AND wa.channel = 'whatsapp'
+        LEFT JOIN outbox em ON em.booking_id = b.id AND em.template = 'nudge' AND em.channel = 'email'
+        LEFT JOIN coupons cp ON cp.batch = ? AND cp.note = CONCAT('Checkout coupon, booking ', b.id)
+        ORDER BY n.last DESC", [TG_NUDGE_BATCH]);
+    $result = static function (?string $status, ?string $read, ?string $error): string {
+        if ($status === null) {
+            return '<span class="muted">—</span>';
+        }
+        return $read !== null ? ui_pill('Read', 'info') : match ($status) {
+            'sent'              => ui_pill('Sent', 'neutral'),
+            'queued', 'sending' => ui_pill('Waiting', 'neutral'),
+            'cancelled'         => ui_pill('Not sent', 'neutral') . '<small class="sub">' . h((string) $error) . '</small>',
+            default             => ui_pill('Failed', 'bad') . '<small class="sub">' . h((string) $error) . '</small>',
+        };
+    };
     $rows = [];
     foreach ($list as $r) {
-        $state = (int) $r['paid'] > 0 ? ui_pill('Paid', 'good')
-            : ($r['read_at'] !== null ? ui_pill('Read', 'info')
-            : match ($r['status']) {
-                'sent'              => ui_pill('Sent', 'neutral'),
-                'queued', 'sending' => ui_pill('Waiting', 'neutral'),
-                'cancelled'         => ui_pill('Not sent', 'neutral') . '<small class="sub">' . h((string) $r['last_error']) . '</small>',
-                default             => ui_pill('Failed', 'bad') . '<small class="sub">' . h((string) $r['last_error']) . '</small>',
-            });
-        $rows[] = [h(tg_first_name((string) $r['name'])) . '<small class="sub">' . h(when($r['sent_at'] ?? $r['due_at'])) . '</small>',
-            $r['code'] !== null && $r['status'] === 'sent' ? '<code>' . h($r['code']) . '</code>' : '<span class="muted">—</span>', $state];
+        $sent = $r['wa_status'] === 'sent' || $r['em_status'] === 'sent';
+        $rows[] = [h(tg_first_name((string) $r['name'])) . '<small class="sub">' . h(when((string) $r['at'])) . '</small>',
+            ($r['code'] !== null && $sent ? '<code>' . h($r['code']) . '</code>' : '<span class="muted">—</span>')
+                . ((int) $r['paid'] > 0 ? ' ' . ui_pill('Paid', 'good') : ''),
+            $result($r['wa_status'], $r['wa_read'], $r['wa_error']),
+            $result($r['em_status'], null, $r['em_error'])];
     }
-    return ui_card('Checkout coupon', $facts . ui_table([['Person', ''], ['Coupon', ''], ['Result', '']], $rows,
+    return ui_card('Checkout coupon', $facts . ui_table([['Person', ''], ['Coupon', ''], ['WhatsApp', ''], ['Email', '']], $rows,
         ['empty' => 'No checkout coupons sent yet.']), ['id' => 'wa-nudge', 'size' => 'full',
-        'sub' => 'A personal ₹' . (int) (TG_NUDGE_OFF_PAISE / 100) . '-off coupon on WhatsApp, 10 minutes after an unpaid checkout.']);
+        'sub' => 'A personal ₹' . (int) (TG_NUDGE_OFF_PAISE / 100) . '-off coupon on WhatsApp and by email, 10 minutes after an unpaid checkout. Both carry the same code.']);
 }
 
 /**

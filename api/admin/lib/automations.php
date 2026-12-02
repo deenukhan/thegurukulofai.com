@@ -236,7 +236,7 @@ function admin_rule_funnel(PDO $pdo, array $config, int $now): string
     $video = tg_wa_system_video($config, 'nudge_video');
     $using = tg_nudge_template($config) === 'nudge_video';
     $l1 = row($pdo, "SELECT COUNT(*) AS sent, COALESCE(SUM(o.read_at IS NOT NULL), 0) AS seen, COALESCE(SUM(" . admin_rule_paid_sql() . "), 0) AS paid7
-        FROM outbox o WHERE o.source IS NULL AND o.template = 'nudge' AND o.status = 'sent' AND o.sent_at >= ?", [admin_rule_product(), tg_ist($now - 30 * 86400)]);
+        FROM outbox o WHERE o.source IS NULL AND o.template = 'nudge' AND o.channel = 'whatsapp' AND o.status = 'sent' AND o.sent_at >= ?", [admin_rule_product(), tg_ist($now - 30 * 86400)]);
     $table[] = [
         '<span class="step">L1</span>',
         'Checkout coupon<small class="sub">10 minutes after an unpaid checkout · built-in</small>',

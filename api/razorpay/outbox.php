@@ -24,8 +24,10 @@
  * days (tg_wa_retention in wa_store.php).
  *
  * The checkout coupon (template 'nudge') also rides along when switched on: someone who
- * filled the pop-up but hasn't paid 10 minutes after their last try gets one WhatsApp
- * with a personal coupon, made at the moment it is sent. See TG_NUDGE_* in whatsapp.php.
+ * filled the pop-up but hasn't paid 10 minutes after their last try gets one WhatsApp and
+ * one email with a personal coupon, made at the moment the first of them is sent, so both
+ * carry the same code. The email goes even when WhatsApp is off, paused or refused by Meta
+ * (2 Dec 2026). See TG_NUDGE_* in whatsapp.php.
  *
  * Broadcasts (wa_bulk.php) are "bulk rows": source set, no booking. They go after the
  * booking messages in each run, up to outbox.wa_bulk_per_run (200), and are checked again
@@ -122,24 +124,33 @@ function tg_outbox_run(array $config, int $now): array
         }
     }
 
-    // 2b. Checkout coupon. Only each person's latest try counts, only once it is 20
+    // 2b. Checkout coupon. Only each person's latest try counts, only once it is 10
     // minutes old, and only tries from the last few hours (switching it on never
-    // reaches back to old leads). One per person per session, by the dedupe key.
-    if ($wa && tg_nudge_on($config)) {
-        $unpaid = $pdo->prepare("SELECT b.id, b.contact_id, b.created_at, b.session_at, c.phone, c.consent_version, c.wa_optout_at
+    // reaches back to old leads). One email and one WhatsApp per person per session,
+    // by the dedupe keys. The email needs no WhatsApp: the pop-up says a reminder may
+    // come if they don't finish paying.
+    if (tg_nudge_on($config)) {
+        $unpaid = $pdo->prepare("SELECT b.id, b.contact_id, b.created_at, b.session_at, c.email, c.phone, c.consent_version, c.wa_optout_at
             FROM bookings b JOIN contacts c ON c.id = b.contact_id
             WHERE b.product = ? AND b.status IN ('started', 'failed') AND b.created_at <= ? AND b.created_at > ?
               AND NOT EXISTS (SELECT 1 FROM bookings n WHERE n.contact_id = b.contact_id AND n.id > b.id)");
         $unpaid->execute([$config['product'], tg_ist($now - TG_NUDGE_AFTER), tg_ist($now - TG_NUDGE_LOOKBACK)]);
         foreach ($unpaid->fetchAll() as $b) {
-            $number = tg_wa_number((string) $b['phone']);
-            if ($number === null || $b['consent_version'] === null || $b['wa_optout_at'] !== null
-                || !tg_wa_allowed($config, $number) || tg_wa_opted_out($pdo, $number)
-                || tg_nudge_paid_since($pdo, (int) $b['id'], $now)) {
+            if (tg_nudge_paid_since($pdo, (int) $b['id'], $now)) {
                 continue;
             }
             $tried = tg_unix($b['created_at']);
             $session = $b['session_at'] !== null ? gmdate('YmdHi', tg_unix($b['session_at'])) : 'none';
+            if ($b['session_at'] !== null && filter_var((string) $b['email'], FILTER_VALIDATE_EMAIL)) {
+                $plan->execute(['email:nudge:c' . $b['contact_id'] . ':' . $session, 'nudge', $b['id'], $b['email'],
+                    tg_ist($tried + TG_NUDGE_AFTER), tg_ist($tried + TG_NUDGE_LOOKBACK)]);
+                $sum['planned'] += $plan->rowCount() === 1 ? 1 : 0;
+            }
+            $number = $wa ? tg_wa_number((string) $b['phone']) : null;
+            if ($number === null || $b['consent_version'] === null || $b['wa_optout_at'] !== null
+                || !tg_wa_allowed($config, $number) || tg_wa_opted_out($pdo, $number)) {
+                continue;
+            }
             $planWa->execute(['wa:nudge:c' . $b['contact_id'] . ':' . $session, 'nudge', $b['id'], $number,
                 tg_ist($tried + TG_NUDGE_AFTER), tg_ist($tried + TG_NUDGE_LOOKBACK)]);
             $sum['planned'] += $planWa->rowCount() === 1 ? 1 : 0;
@@ -265,6 +276,14 @@ function tg_outbox_run(array $config, int $now): array
                 continue;
             }
         }
+        // A checkout coupon whose code (made by the other channel's message) has ended,
+        // or ends within 15 minutes, is not sent: the code would not work.
+        if ($row['template'] === 'nudge' && $row['booking_id'] !== null
+            && ($made = tg_nudge_coupon_made($pdo, (int) $row['booking_id'])) !== null && $made['until'] <= $now + 900) {
+            $drop->execute(['The coupon had already ended', $row['id']]);
+            $sum['cancelled'] += $drop->rowCount();
+            continue;
+        }
         $claim->execute([$at, $row['id']]);
         if ($claim->rowCount() !== 1) {
             continue;
@@ -275,16 +294,19 @@ function tg_outbox_run(array $config, int $now): array
         $final = false;
         $values = null;
         try {
-            if ($channel === 'whatsapp' && $row['template'] === 'nudge') {
-                // Made at the last moment, so the 2 hours start when the message goes.
+            if ($row['template'] === 'nudge') {
+                // Made at the last moment, so the 2 hours start when the first message goes.
+                // The email and the WhatsApp message share it.
                 $coupon = tg_nudge_coupon($pdo, (string) $row['name'], (int) $row['booking_id'], $now);
                 if ($coupon === null) {
                     throw new RuntimeException('the personal coupon could not be made');
                 }
                 $row['coupon_code'] = $coupon['code'];
                 $row['coupon_until'] = $coupon['until'];
-                // The video version (L1 of the funnel) once approved and its video is set.
-                $row['send_as'] = tg_nudge_template($config);
+                if ($channel === 'whatsapp') {
+                    // The video version (L1 of the funnel) once approved and its video is set.
+                    $row['send_as'] = tg_nudge_template($config);
+                }
             }
             if ($channel === 'whatsapp') {
                 $values = tg_wa_values($config, $row['template'], $row);
@@ -301,6 +323,9 @@ function tg_outbox_run(array $config, int $now): array
             } elseif ($row['template'] === 'digest') {
                 $mail = tg_digest_email($config, tg_digest_data($pdo, $config, $now));
                 $ok = rp_mail($config, $row['to_addr'], $mail['subject'], $mail['body'], $route, true);
+            } elseif ($row['template'] === 'nudge') {
+                $mail = tg_nudge_email($config, $row);
+                $ok = rp_mail($config, $row['to_addr'], $mail['subject'], $mail['body'], $route, false);
             } else {
                 $mail = tg_reminder_email($config, $row['template'], $row);
                 // No mail() backup for buyers: it can claim success while the email is binned.
