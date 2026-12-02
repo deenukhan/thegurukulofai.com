@@ -35,10 +35,11 @@ $config = rp_config();
 date_default_timezone_set('Asia/Kolkata'); // the store keeps IST times
 
 const ADMIN_CSS_VERSION = 26;
+const ADMIN_JS_VERSION = 1; // admin.js, the sidebar's scroll keeper: bump when it changes
 
 header('Cache-Control: no-store');
 header('X-Robots-Tag: noindex, nofollow');
-header("Content-Security-Policy: default-src 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 header('X-Frame-Options: DENY');
 header('Referrer-Policy: no-referrer');
 
@@ -438,6 +439,8 @@ $back = $page['back'] ? '<a class="back" href="' . h($page['back'][1]) . '">' . 
 
 // The sidebar: brand, the menu by group, then who is signed in. Below 860px wide it folds
 // into a top bar; the menu button is a checkbox (#nav-open) styled in admin.css, no script.
+// admin.js runs right after the sidebar (whole, so the menu has its final height) and scrolls
+// the menu to where it was on the last page.
 $side = '<input type="checkbox" id="nav-open" class="nav-open" aria-label="Menu" aria-controls="side-menu">'
     . '<aside class="side" id="side-menu"><div class="side-top"><a class="brand" href="./"><img src="/assets/images/favicon.png" alt="" width="34" height="34">'
     . '<span><strong>Gurukul</strong><small>Masterclass dashboard</small></span></a>'
@@ -449,7 +452,8 @@ $side = '<input type="checkbox" id="nav-open" class="nav-open" aria-label="Menu"
     . (admin_read_only() ? ui_pill('Read-only', 'info') : '') . '</span>'
     . '<form class="side-foot" method="post"><input type="hidden" name="action" value="logout">'
     . '<input type="hidden" name="csrf" value="' . h(admin_token()) . '">'
-    . '<button type="submit" class="icon-btn" title="Sign out" aria-label="Sign out">' . icon('logout') . '</button></form></div></div></aside>';
+    . '<button type="submit" class="icon-btn" title="Sign out" aria-label="Sign out">' . icon('logout') . '</button></form></div></div></aside>'
+    . '<script src="admin.js?v=' . ADMIN_JS_VERSION . '"></script>';
 
 admin_document($page['title'], '<a class="skip" href="#main">Skip to content</a><div class="app">' . $side
     . '<main id="main" class="main"><header class="page-head"><div class="page-title">' . $back

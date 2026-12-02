@@ -417,8 +417,10 @@ several buttons, `ui_tick` row boxes, `ui_pager`), so every page looks the same.
 
 - **Layout rule:** one row of four KPIs, then cards on a six-column grid sized `third`, `half`,
   `two-thirds` or `full`. Styles live only in `api/admin/admin.css` (bump `ADMIN_CSS_VERSION` in
-  `index.php` when it changes; 24 now). No JavaScript: the chart tooltips, the phone menu
-  (a `#nav-open` checkbox) and the toasts are pure CSS.
+  `index.php` when it changes; 24 now). One small script only, `api/admin/admin.js` (2 Dec 2026, Deenu's call): it keeps
+  the sidebar menu scrolled where it was between pages (sessionStorage) and keeps the current page in view.
+  The CSP allows `script-src 'self'` for it, nothing else. Everything else stays pure CSS: the chart
+  tooltips, the phone menu (a `#nav-open` checkbox) and the toasts. Bump `ADMIN_JS_VERSION` when it changes.
 - **Design (redesign, 2 Dec 2026):** a light canvas, the sidebar as a floating white card (grouped, icon + label,
   the current page a filled pill), big white cards with a 24px radius and very soft shadows, large numbers, pill
   buttons, chips and period picker, soft status pills with a dot, rounded chart bars with today's bar hatched.

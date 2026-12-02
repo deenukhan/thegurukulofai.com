@@ -2,7 +2,8 @@
    Gurukul masterclass dashboard
    A light canvas, a calm sidebar card, then KPIs and big white cards on a
    six-column grid. Every page is built from the same parts (lib/ui.php),
-   styled only here. No JavaScript: menus, toasts and tooltips are CSS.
+   styled only here. Menus, toasts and tooltips are CSS; the one script
+   (admin.js) only keeps the sidebar menu's scroll between pages.
 
    Colours are tokens (the lime set, at the top). Rules below use only the
    tokens, never raw colours,
