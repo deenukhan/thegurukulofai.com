@@ -421,6 +421,13 @@ several buttons, `ui_tick` row boxes, `ui_pager`), so every page looks the same.
   the sidebar menu scrolled where it was between pages (sessionStorage) and keeps the current page in view.
   The CSP allows `script-src 'self'` for it, nothing else. Everything else stays pure CSS: the chart
   tooltips, the phone menu (a `#nav-open` checkbox) and the toasts. Bump `ADMIN_JS_VERSION` when it changes.
+- **Period picker** (pages with `range` in `sections.php`): Today, 7, 30, 90 days, All time, or any dates
+  (3 Dec 2026, Deenu's ask). The From / To box is a plain GET form; `index.php` turns `from`/`to` into one
+  `range=2026-11-20..2026-11-27` (both days counted, reversed dates swapped, days after today cut to today, bad
+  dates refused with a message), so menu links and buttons carry picked dates like a preset. `admin_range`
+  (`lib/helpers.php`) gives `from` and, for picked dates, `to` (midnight after the last day); `in_range` applies
+  both ends, so every query that uses it follows. Charts show exactly the picked days (up to 180), trend chips
+  compare with the same number of days before, and Meta ad spend is asked for the same days.
 - **Design (redesign, 2 Dec 2026):** a light canvas, the sidebar as a floating white card (grouped, icon + label,
   the current page a filled pill), big white cards with a 24px radius and very soft shadows, large numbers, pill
   buttons, chips and period picker, soft status pills with a dot, rounded chart bars with today's bar hatched.

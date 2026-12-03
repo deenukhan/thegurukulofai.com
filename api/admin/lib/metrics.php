@@ -43,11 +43,16 @@ function m_trend(int $now, int $before, string $caption): ?array
     return [($change > 0 ? '+' : '') . $change . '%', $change > 0 ? 'good' : ($change < 0 ? 'bad' : 'flat'), $caption];
 }
 
-/** The days a chart covers: the period, or the last 14 days for "today", or since the first sale. */
+/** The days a chart covers: the period (picked dates exactly), the last 14 days for "today", or since the first sale. Up to 180. */
 function m_chart_days(array $d): array
 {
     $today = (new DateTimeImmutable('@' . $d['now']))->setTimezone(ist())->setTime(0, 0);
     $days = $d['range']['days'];
+    if ($d['range']['custom']) {
+        $end = new DateTimeImmutable($d['range']['until'], ist());
+        $days = min(180, $days);
+        return [$end->modify('-' . ($days - 1) . ' days'), $days];
+    }
     if ($days === null) {
         $first = value($d['pdo'], "SELECT MIN(DATE(paid_at)) FROM bookings WHERE product = ? AND status = 'paid'", [$d['product']]);
         $start = $first ? new DateTimeImmutable($first, ist()) : $today->modify('-13 days');
@@ -95,8 +100,8 @@ function m_axis_money(float $paise): string
 /** The funnel inside the period: visits, pop-ups, forms, payment windows, paid. */
 function m_funnel(array $d): array
 {
-    $day = $d['range']['day'];
-    $events = rows($d['pdo'], 'SELECT name, SUM(hits) AS n FROM events' . ($day ? ' WHERE day >= ?' : '') . ' GROUP BY name', $day ? [$day] : []);
+    [$condE, $argsE] = in_range($d['range'], 'day');
+    $events = rows($d['pdo'], "SELECT name, SUM(hits) AS n FROM events WHERE {$condE} GROUP BY name", $argsE);
     $hits = array_column($events, 'n', 'name');
     [$cond, $args] = in_range($d['range'], 'created_at');
     $b = row($d['pdo'], "SELECT COUNT(*) AS forms, COALESCE(SUM(order_id IS NOT NULL), 0) AS orders, COALESCE(SUM(status = 'paid'), 0) AS paid

@@ -19,7 +19,7 @@ return static function (array $d): array {
 
     // Trend chips: this period against the one before it, of the same length.
     $before = m_sales_before($d);
-    $vs = 'vs previous ' . strtolower($d['range']['label']);
+    $vs = admin_range_vs($d['range']);
     $convert = $funnel['visits'] > 0 ? pct($funnel['paid'], $funnel['visits']) : pct($funnel['paid'], $funnel['forms']);
     // The numbers first (the first one is the filled hero card), then anything that needs Deenu.
     $body = ui_kpis([

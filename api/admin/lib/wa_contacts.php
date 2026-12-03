@@ -280,6 +280,10 @@ function admin_wa_chart_days(PDO $pdo, array $range, int $now): array
 {
     $today = (new DateTimeImmutable('@' . $now))->setTimezone(ist())->setTime(0, 0);
     $days = $range['days'];
+    if ($range['custom']) {
+        $days = min(180, $days);
+        return [(new DateTimeImmutable($range['until'], ist()))->modify('-' . ($days - 1) . ' days'), $days];
+    }
     if ($days === null) {
         $first = value($pdo, 'SELECT MIN(DATE(created_at)) FROM wa_messages');
         $start = $first ? new DateTimeImmutable((string) $first, ist()) : $today->modify('-13 days');

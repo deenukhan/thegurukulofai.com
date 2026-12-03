@@ -34,7 +34,7 @@ require __DIR__ . '/lib/actions.php';
 $config = rp_config();
 date_default_timezone_set('Asia/Kolkata'); // the store keeps IST times
 
-const ADMIN_CSS_VERSION = 26;
+const ADMIN_CSS_VERSION = 27;
 const ADMIN_JS_VERSION = 1; // admin.js, the sidebar's scroll keeper: bump when it changes
 
 header('Cache-Control: no-store');
@@ -364,6 +364,22 @@ if (!array_key_exists($key, $sections)) {
 }
 $section = $sections[$key];
 $now = rp_now($config); // the test clock, when one is set with test keys; otherwise the real time
+
+// Picked dates arrive from the period form as from= and to=. They become one range= value
+// (2026-11-20..2026-11-27), so every link that carries the period carries them too.
+if (isset($_GET['from']) || isset($_GET['to'])) {
+    $pickFrom = (string) ($_GET['from'] ?? '');
+    $pickTo = (string) ($_GET['to'] ?? '');
+    $picked = admin_range(($pickFrom !== '' ? $pickFrom : $pickTo) . '..' . ($pickTo !== '' ? $pickTo : $pickFrom), $now);
+    $params = array_diff_key($_GET, ['from' => 1, 'to' => 1, 'range' => 1, 'p' => 1, 'export' => 1, 'auto' => 1]);
+    if ($picked['custom']) {
+        $params['range'] = $picked['key'];
+    } else {
+        $_SESSION['flash'] = ['tone' => 'bad', 'text' => 'Pick a start date and an end date.'];
+    }
+    header('Location: ' . admin_url($params), true, 303);
+    exit;
+}
 $d = [
     'pdo'     => $pdo,
     'config'  => $config,
@@ -411,6 +427,20 @@ if ($section['range']) {
             . h(admin_url(['range' => $rk === '30d' ? '' : $rk] + $keep)) . '">' . h($r['label']) . '</a>';
     }
     $tools .= '</nav>';
+    // Or any dates: a plain form (no script). Empty "from" for all time; "to" is today unless picked.
+    $r = $d['range'];
+    $todayYmd = (new DateTimeImmutable('@' . $now))->setTimezone(ist())->format('Y-m-d');
+    $hidden = '';
+    foreach (array_diff_key($keep, ['from' => 1, 'to' => 1, 'auto' => 1]) as $name => $value) {
+        $hidden .= '<input type="hidden" name="' . h((string) $name) . '" value="' . h((string) $value) . '">';
+    }
+    $tools .= '<form class="range-pick' . ($r['custom'] ? ' on' : '') . '" method="get" action="./" aria-label="Pick dates">' . $hidden
+        . '<label class="visually-hidden" for="range-from">From</label>'
+        . '<input type="date" id="range-from" name="from" value="' . h((string) ($r['day'] ?? '')) . '" max="' . h($todayYmd) . '" required>'
+        . '<span aria-hidden="true">–</span>'
+        . '<label class="visually-hidden" for="range-to">To</label>'
+        . '<input type="date" id="range-to" name="to" value="' . h((string) ($r['until'] ?? $todayYmd)) . '" max="' . h($todayYmd) . '" required>'
+        . '<button type="submit">Show</button></form>';
 }
 $tools .= $page['actions'];
 

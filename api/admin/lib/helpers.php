@@ -126,20 +126,78 @@ const ADMIN_RANGES = [
     'all'   => ['label' => 'All time', 'days' => null],
 ];
 
-/** The chosen period, with its first moment as an IST timestamp string (null for all time). */
+/**
+ * The chosen period. A preset key (today, 7d, 30d, 90d, all), or picked dates written as
+ * 2026-11-20..2026-11-27 (both days counted). Gives the first moment (from) and, for picked
+ * dates, the moment just after the last day (to), as IST timestamp strings; null means open.
+ * day and until are the first and last days as Y-m-d (until is null for a preset: up to now).
+ */
 function admin_range(string $key, int $now): array
 {
+    $today = (new DateTimeImmutable('@' . $now))->setTimezone(ist())->setTime(0, 0);
+    if (preg_match('/^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/', $key, $m)) {
+        $a = admin_day($m[1]);
+        $b = admin_day($m[2]);
+        if ($a !== null && $b !== null) {
+            if ($a > $b) {
+                [$a, $b] = [$b, $a];
+            }
+            $b = min($b, $today); // nothing has happened after today
+            $a = min($a, $b);
+            $days = (int) $a->diff($b)->days + 1;
+            if ($days <= 3660) {
+                return [
+                    'key'    => $a->format('Y-m-d') . '..' . $b->format('Y-m-d'),
+                    'label'  => admin_days_label($a, $b, $today),
+                    'days'   => $days,
+                    'from'   => $a->format('Y-m-d H:i:s'),
+                    'to'     => $b->modify('+1 day')->format('Y-m-d H:i:s'),
+                    'day'    => $a->format('Y-m-d'),
+                    'until'  => $b->format('Y-m-d'),
+                    'custom' => true,
+                ];
+            }
+        }
+    }
     $key = array_key_exists($key, ADMIN_RANGES) ? $key : '30d';
     $days = ADMIN_RANGES[$key]['days'];
-    $start = $days === null ? null
-        : (new DateTimeImmutable('@' . $now))->setTimezone(ist())->setTime(0, 0)->modify('-' . ($days - 1) . ' days');
+    $start = $days === null ? null : $today->modify('-' . ($days - 1) . ' days');
     return [
-        'key'   => $key,
-        'label' => ADMIN_RANGES[$key]['label'],
-        'days'  => $days,
-        'from'  => $start?->format('Y-m-d H:i:s'),
-        'day'   => $start?->format('Y-m-d'),
+        'key'    => $key,
+        'label'  => ADMIN_RANGES[$key]['label'],
+        'days'   => $days,
+        'from'   => $start?->format('Y-m-d H:i:s'),
+        'to'     => null,
+        'day'    => $start?->format('Y-m-d'),
+        'until'  => null,
+        'custom' => false,
     ];
+}
+
+/** A Y-m-d day as midnight IST, or null when it is not a real date. */
+function admin_day(string $ymd): ?DateTimeImmutable
+{
+    $d = DateTimeImmutable::createFromFormat('!Y-m-d', $ymd, ist());
+    return $d !== false && $d->format('Y-m-d') === $ymd ? $d : null;
+}
+
+/** Picked dates in words: "20 Nov", "20 – 27 Nov", "28 Nov – 3 Dec", with the year only when it isn't this one. */
+function admin_days_label(DateTimeImmutable $a, DateTimeImmutable $b, DateTimeImmutable $today): string
+{
+    $y = static fn(DateTimeImmutable $d): string => $d->format('Y') === $today->format('Y') ? '' : ' ' . $d->format('Y');
+    if ($a == $b) {
+        return $a->format('j M') . $y($a);
+    }
+    if ($a->format('Y-m') === $b->format('Y-m')) {
+        return $a->format('j') . ' – ' . $b->format('j M') . $y($b);
+    }
+    return $a->format('j M') . ($a->format('Y') !== $b->format('Y') ? $y($a) : '') . ' – ' . $b->format('j M') . $y($b);
+}
+
+/** "vs …" words for the trend chips: the period of the same length just before. */
+function admin_range_vs(array $range): string
+{
+    return $range['custom'] ? 'vs the ' . $range['days'] . ' days before' : 'vs previous ' . strtolower($range['label']);
 }
 
 /** Every row of a query. */
@@ -169,7 +227,17 @@ function value(PDO $pdo, string $sql, array $args = [])
 /** The SQL condition and arguments for "this happened inside the chosen period". */
 function in_range(array $range, string $column): array
 {
-    return $range['from'] === null ? ['1 = 1', []] : [$column . ' >= ?', [$range['from']]];
+    $cond = ['1 = 1'];
+    $args = [];
+    if ($range['from'] !== null) {
+        $cond[] = $column . ' >= ?';
+        $args[] = $range['from'];
+    }
+    if (($range['to'] ?? null) !== null) {
+        $cond[] = $column . ' < ?';
+        $args[] = $range['to'];
+    }
+    return [implode(' AND ', $cond), $args];
 }
 
 /** Sends a CSV download and stops. A cell that starts like a formula is made safe for Excel. */

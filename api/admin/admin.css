@@ -162,6 +162,21 @@ code { font: 12px var(--mono); color: var(--slate); }
 .segmented a:hover { color: var(--ink); background: var(--hover); }
 .segmented a.on { background: var(--nav-on); color: var(--on-nav); font-weight: 600; }
 
+/* Any dates: from, to, Show. Filled like the picker's chosen button when picked dates are showing. */
+.range-pick { display: inline-flex; align-items: center; gap: 2px; padding: 4px 4px 4px 8px; background: var(--card); border-radius: 999px; box-shadow: var(--shadow); }
+.range-pick > span { color: var(--muted); font-size: 13px; }
+.range-pick input[type="date"] {
+  min-width: 0; padding: 6px 8px; border: 1px solid transparent; border-radius: 999px; background: none;
+  color: var(--ink); font: 500 13px/1.2 var(--font); font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.range-pick input[type="date"]:hover { background: var(--hover); }
+.range-pick input[type="date"]:focus-visible { outline: none; border-color: var(--accent-text); box-shadow: 0 0 0 4px var(--ring); }
+.range-pick button {
+  margin-left: 2px; padding: 7px 14px; border: 0; border-radius: 999px; background: var(--hover);
+  color: var(--ink); font: 600 13px/1.2 var(--font); cursor: pointer; transition: background-color 0.18s ease, color 0.18s ease;
+}
+.range-pick button:hover, .range-pick.on button { background: var(--nav-on); color: var(--on-nav); }
+
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   padding: 9px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--card);
@@ -799,6 +814,8 @@ th.tick-col, td.tick-col { width: 48px; padding-right: 0; }
   .page-tools { width: 100%; }
   .segmented { width: 100%; overflow-x: auto; }
   .segmented a { flex: 1; text-align: center; padding: 7px 8px; }
+  .range-pick { width: 100%; }
+  .range-pick input[type="date"] { flex: 1; }
   .grid, .split { grid-template-columns: minmax(0, 1fr); }
   .card, .size-third, .size-two-thirds, .size-full { grid-column: 1 / -1; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
