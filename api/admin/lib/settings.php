@@ -8,6 +8,8 @@
  * here, and give it a form on views/settings.php. Never secrets, prices or the schedule.
  */
 
+require_once dirname(__DIR__, 2) . '/razorpay/team_alerts.php';
+
 function admin_setting_defs(): array
 {
     return [
@@ -83,6 +85,37 @@ function admin_setting_defs(): array
                 return $problem === null ? [$v, null] : [null, $problem];
             },
             'show' => static fn($v): string => (string) $v === '' ? 'None' : basename((string) parse_url((string) $v, PHP_URL_PATH)),
+        ],
+        'team.emails' => [
+            'label' => 'Sale alert emails',
+            'check' => static function (string $v): array {
+                $list = tg_team_split($v);
+                foreach ($list as $e) {
+                    if (!filter_var($e, FILTER_VALIDATE_EMAIL) || strlen($e) > 120) {
+                        return [null, '"' . mb_substr($e, 0, 60) . '" is not an email address.'];
+                    }
+                }
+                $list = array_values(array_unique(array_map('strtolower', $list)));
+                return count($list) <= TG_TEAM_MAX ? [$list, null] : [null, 'Up to ' . TG_TEAM_MAX . ' email addresses.'];
+            },
+            'show' => static fn($v): string => tg_team_split($v ?? []) === [] ? 'None' : implode(', ', tg_team_split($v)),
+        ],
+        'team.whatsapp' => [
+            'label' => 'Sale alert WhatsApp numbers',
+            'check' => static function (string $v): array {
+                $list = [];
+                // Numbers may be typed with spaces (+91 83689 82612), so only commas and new lines split them.
+                foreach (tg_team_split($v, false) as $typed) {
+                    $n = tg_wa_number($typed);
+                    if ($n === null) {
+                        return [null, '"' . mb_substr($typed, 0, 30) . '" is not a WhatsApp number. Type it with the country code, such as +91 98765 43210.'];
+                    }
+                    $list[] = $n;
+                }
+                $list = array_values(array_unique($list));
+                return count($list) <= TG_TEAM_MAX ? [$list, null] : [null, 'Up to ' . TG_TEAM_MAX . ' numbers.'];
+            },
+            'show' => static fn($v): string => tg_team_split($v ?? []) === [] ? 'None' : implode(', ', array_map('tg_wa_pretty', tg_team_split($v))),
         ],
         'coupon.max_uses' => [
             'label' => 'Coupon use limit',

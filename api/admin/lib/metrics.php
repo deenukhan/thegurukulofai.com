@@ -257,6 +257,7 @@ function m_wa_origin(string $key): string
 {
     return match (true) {
         str_starts_with($key, 'wa:inbox:')  => 'From the inbox',
+        str_starts_with($key, 'wa:team:')   => 'Sale alert to your team',
         str_starts_with($key, 'wa:bctest:') => 'Broadcast test',
         str_starts_with($key, 'wa:bc')      => 'Broadcast',
         str_starts_with($key, 'wa:rtest:')  => 'Rule test',

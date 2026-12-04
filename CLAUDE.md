@@ -363,6 +363,14 @@ switching to named users means he sets it up again under `deenu` (the old `''` r
   which `rp_config()` lays over the config file (`rp_apply_settings` in `lib.php`), so every
   script sees them at once. The allowed names are `RP_DASHBOARD_SETTINGS` in `lib.php`.
   Prices, the schedule, email wording and secrets are deliberately not editable: change them in code.
+- **Sale alerts** (Settings, Deenu 4 Dec 2026): the email addresses and WhatsApp numbers of team members (Rishav)
+  who hear about every paid seat (`team.emails`, `team.whatsapp`, up to 5 each, or a `team` block in the private
+  config). The payment webhook sends them, right after Deenu's own note, a copy of the "New seat" email and the
+  WhatsApp template `mc_team_sale_alert` (utility, key `team_sale`: buyer's name, class, amount, add-on). WhatsApp
+  follows the usual switches (enabled, not paused, test list, STOP) and writes one final outbox row (`source` 'team',
+  dedupe `wa:team:<payment>:<number>`), so a Razorpay retry never sends twice and a failure reaches Deenu as an "ACTION:"
+  email at the next worker run. Code: `api/razorpay/team_alerts.php`. Masterclass seats only: the 1:1 offer and
+  Razorpay Payment Page sales don't go through this webhook.
 - **Add-on delivered:** marks a buyer's recording + Vault as sent (`bookings.addon_sent_at`), one
   at a time or a whole past session. Unsent ones from past sessions show as a health warning.
 - **Send recording** (30 Nov 2026, Deenu presses it by hand because the recording's timing varies):

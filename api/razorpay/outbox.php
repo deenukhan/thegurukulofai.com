@@ -715,6 +715,8 @@ function tg_bulk_label(PDO $pdo, array $r): string
                 $name = null;
             }
             return 'WhatsApp rule "' . ($name ?? $tpl) . '"';
+        case 'team':
+            return 'WhatsApp sale alert to your team';
         case 'test':
             return 'WhatsApp test of ' . $tpl;
         default:

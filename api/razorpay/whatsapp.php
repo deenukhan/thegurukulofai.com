@@ -156,6 +156,20 @@ function tg_wa_templates(array $config): array
             'example'  => ['Priya', $event, 'Sunday, 29 November'],
             'buttons'  => [['text' => 'Watch the recording', 'url' => $site . '/recording/?t={{1}}', 'example' => $site . '/recording/?t=0a1b2c3d4e5f6a7b8c9d0e1f']],
         ],
+        // A sale alert to the team (Deenu, 4 Dec 2026): sent from the payment webhook the
+        // moment a seat is paid, to the numbers under "Sale alerts" in Settings (team.whatsapp).
+        // Never to buyers. It doesn't start or end on a variable, so Meta accepts it.
+        'team_sale' => [
+            'name'     => 'mc_team_sale_alert',
+            'label'    => 'Sale alert to your team',
+            'when'     => 'The moment a seat is paid, to the team numbers in Settings',
+            'category' => 'UTILITY',
+            'body'     => "New sale: a masterclass seat was just booked.\n\n"
+                . "Buyer: {{1}}\nClass: {{2}}\nAmount paid: {{3}}\nRecording add-on: {{4}}\n\n"
+                . "This is an automatic alert for The Gurukul of AI team.",
+            'example'  => ['Priya Sharma', 'Sunday, 6 December, 3 PM IST', '₹1,998', 'Yes'],
+            'buttons'  => [],
+        ],
         // The one template the inbox can always offer once someone's 24-hour window has
         // closed (Phase 1 of the WhatsApp dashboard, 23 Nov 2026). Only their first name.
         'reopen' => [
@@ -455,6 +469,16 @@ function tg_wa_values(array $config, string $template, array $row): array
     if ($template === 'reopen') {
         return ['body' => [$first], 'buttons' => []];
     }
+    if ($template === 'team_sale') {
+        // The sale itself (rp_team_values), or a sample for previews and tests.
+        $amount = (int) ($row['amount'] ?? 199800);
+        return ['body' => [
+            tg_wa_param((string) ($row['name'] ?? '') ?: 'Priya Sharma'),
+            tg_wa_param((string) ($row['session'] ?? '') ?: 'Not recorded'),
+            '₹' . number_format($amount / 100, $amount % 100 === 0 ? 0 : 2),
+            !empty($row['addon']) ? 'Yes' : 'No',
+        ], 'buttons' => []];
+    }
     $when = tg_session_parts((string) $row['session_at']);
     $token = (string) $row['join_token'];
     // When the joining link arrives: the 15-minute reminder, e.g. "2:45 PM IST".
@@ -485,6 +509,12 @@ function tg_wa_values(array $config, string $template, array $row): array
         default:
             return ['body' => [$first], 'buttons' => [$token]];
     }
+}
+
+/** One template value as Meta allows it: no new lines, tabs or runs of spaces, at most 100 characters. */
+function tg_wa_param(string $v): string
+{
+    return mb_substr(trim((string) preg_replace('/\s+/u', ' ', $v)), 0, 100);
 }
 
 /** The message as the buyer sees it, with the values filled in. For previews and notes. */

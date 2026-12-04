@@ -118,8 +118,8 @@ function admin_rule_builtin(PDO $pdo, array $config, int $now): string
     $state = $live ? ui_pill('On', 'good') : ui_pill(tg_wa_paused($config) ? 'Paused' : 'Off', 'neutral');
     $table = [];
     foreach (tg_wa_templates($config) as $key => $t) {
-        if ($key === 'reopen' || $key === 'recording' || $key === 'nudge_video') {
-            continue; // sent by hand (inbox, Send recording), or the coupon's video version (shown with the funnel)
+        if ($key === 'reopen' || $key === 'recording' || $key === 'nudge_video' || $key === 'team_sale') {
+            continue; // sent by hand (inbox, Send recording), the coupon's video version (shown with the funnel), or to the team (Settings)
         }
         $s = $stats[$key] ?? ['sent' => 0, 'seen' => 0];
         if ($key === 'nudge') {

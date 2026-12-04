@@ -117,9 +117,13 @@ function admin_handle_post(PDO $pdo, array $config): void
             break;
 
         case 'setting_reset':
-            // "coupon" resets both coupon settings together.
+            // "coupon" resets both coupon settings together, and "team" both sale alert lists.
             $name = (string) ($_POST['name'] ?? '');
-            $names = $name === 'coupon' ? ['coupon.paused', 'coupon.max_uses'] : [$name];
+            $names = match ($name) {
+                'coupon' => ['coupon.paused', 'coupon.max_uses'],
+                'team'   => ['team.emails', 'team.whatsapp'],
+                default  => [$name],
+            };
             if (array_diff($names, array_keys($defs)) || !admin_code_ok($pdo, $config)) {
                 break;
             }
@@ -129,7 +133,7 @@ function admin_handle_post(PDO $pdo, array $config): void
                     $ok = admin_setting_write($pdo, $config, $n, null) && $ok;
                 }
             }
-            admin_flash($ok ? 'good' : 'bad', $ok ? ($name === 'coupon' ? 'The coupon' : $defs[$name]['label']) . ' now follows the config file again.' : 'The server could not save the change.');
+            admin_flash($ok ? 'good' : 'bad', $ok ? ($name === 'coupon' ? 'The coupon' : ($name === 'team' ? 'Sale alerts' : $defs[$name]['label'])) . ' now follows the config file again.' : 'The server could not save the change.');
             break;
 
         case 'setting_undo':

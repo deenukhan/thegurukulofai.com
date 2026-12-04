@@ -12,6 +12,7 @@
 require __DIR__ . '/lib.php';
 require __DIR__ . '/store.php';
 require __DIR__ . '/emails.php';
+require __DIR__ . '/team_alerts.php';
 
 $config = rp_config();
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
@@ -124,6 +125,7 @@ $tries = rp_mail_failures($config, $paymentId, false) + 1;
 // Razorpay gets its answer first, so a slow note or a slow Meta can never cause a retry.
 rp_json_early(200, ['ok' => true]);
 rp_send_sale_note($config, $sale, $route, $tries);
+rp_send_team_alerts($config, $sale, $route, $tries);
 if (!rp_meta_enabled($config)) {
     exit;
 }

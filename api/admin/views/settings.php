@@ -102,6 +102,9 @@ return static function (array $d): array {
             . admin_broadcast_settings($config, $reset), ['id' => 'whatsapp', 'size' => 'full', 'sub' => 'A quick off switch, the checkout coupon, reply emails and broadcast limits.']);
     }
 
+    // ---- Sale alerts to the team ----
+    $teamCard = admin_team_alerts_card($config, $reset);
+
     // ---- Two-step sign-in ----
     if (!ADMIN_TWO_STEP) {
         $securityCard = ui_card('Sign-in security', ui_facts([
@@ -150,7 +153,7 @@ return static function (array $d): array {
 
     return [
         'intro' => 'The few things that change often. Each change is live at once' . (ADMIN_TWO_STEP ? ' and needs a code from your authenticator app.' : '.'),
-        'body'  => ui_grid($zoomCard, $communityCard, $couponCard, $securityCard, $waCard, $history)
+        'body'  => ui_grid($zoomCard, $communityCard, $couponCard, $securityCard, $waCard, $teamCard, $history)
             . '<p class="page-note">Prices, the session day, and email and WhatsApp wording stay in code on purpose: they change rarely and break expensively. Ask Claude to change them.</p>',
     ];
 };
@@ -227,4 +230,45 @@ function admin_broadcast_settings(array $config, callable $reset): string
                 $listSet ? 'While the test list is set, tests go only to numbers on it, so this is used once the list is empty.' : 'Broadcast tests go here. Leave empty for none.')
             . ui_code_input(), 'Save number', 'primary', 'stack')
         . $reset('whatsapp.my_number', $mineFrom, 'whatsapp');
+}
+
+
+/**
+ * Who else hears about each paid seat (Deenu, 4 Dec 2026): a copy of the "New seat" email,
+ * and a short WhatsApp from the business number (mc_team_sale_alert). Sent by the payment
+ * webhook the moment Razorpay confirms the payment (api/razorpay/team_alerts.php).
+ */
+function admin_team_alerts_card(array $config, callable $reset): string
+{
+    [$emails, $emailsFrom] = admin_setting($config, 'team.emails');
+    [$numbers, $numbersFrom] = admin_setting($config, 'team.whatsapp');
+    $emails = tg_team_split($emails ?? []);
+    $numbers = tg_team_split($numbers ?? [], false);
+    $name = tg_wa_templates($config)['team_sale']['name'];
+    $state = tg_wa_ready($config) ? (admin_wa_meta($config)['templates'][$name] ?? null) : null;
+    $approved = strtoupper((string) ($state['status'] ?? '')) === 'APPROVED';
+    $waNote = !tg_wa_enabled($config) ? ui_pill('WhatsApp is off', 'neutral')
+        : (tg_wa_paused($config) ? ui_pill('WhatsApp is paused', 'warn')
+        : admin_wa_state_pill($state) . ' <code>' . h($name) . '</code>'
+            . ($approved ? '' : '<small class="sub">Submit it on Messages &gt; WhatsApp. Until Meta approves it, the WhatsApp alert fails and you get an email saying so.</small>'));
+    $test = tg_wa_test_numbers($config);
+    $offList = array_values(array_filter($numbers, static fn($n) => $test !== [] && !in_array(tg_wa_number($n) ?? $n, $test, true)));
+    $body = ui_facts([
+        ['Email copy to', $emails === [] ? '<span class="muted">Nobody yet</span>' : h(implode(', ', $emails))],
+        ['WhatsApp to', $numbers === [] ? '<span class="muted">Nobody yet</span>' : h(implode(', ', array_map('tg_wa_pretty', $numbers)))],
+        ['WhatsApp template', $waNote],
+        ['Comes from', $emailsFrom === 'dashboard' || $numbersFrom === 'dashboard' ? ui_pill('Set here', 'info') : ui_pill('From the config file', 'neutral')],
+    ])
+        . '<p class="notice">' . icon('info') . 'The moment a seat is paid, these people get the same "New seat" email you get (name, email, phone, amount), '
+        . 'and a short WhatsApp with the buyer\'s name, class, amount and add-on. Buyers never see it. Each WhatsApp costs about ₹0.15.</p>'
+        . ($offList !== [] ? '<p class="notice notice-bad">' . icon('alert') . 'The WhatsApp test list is set, so ' . h(implode(', ', array_map('tg_wa_pretty', $offList)))
+            . ' will get nothing until the list is emptied or the number is added to it.</p>' : '')
+        . ui_post('setting_save', ['#' => 'team'],
+            ui_field('Email addresses', 'values[team.emails]', 'autocomplete="off" spellcheck="false" placeholder="name@example.com" value="' . h(implode(', ', $emails)) . '"',
+                'Separate more than one with commas. Up to ' . TG_TEAM_MAX . '. Leave empty for none.')
+            . ui_field('WhatsApp numbers', 'values[team.whatsapp]', 'inputmode="tel" autocomplete="off" placeholder="+91 98765 43210" value="' . h(implode(', ', array_map('tg_wa_pretty', $numbers))) . '"',
+                'With the country code. Separate more than one with commas. Up to ' . TG_TEAM_MAX . '. Leave empty for none.')
+            . ui_code_input(), 'Save sale alerts', 'primary', 'stack')
+        . $reset('team', $emailsFrom === 'dashboard' || $numbersFrom === 'dashboard' ? 'dashboard' : 'config', 'team');
+    return ui_card('Sale alerts', $body, ['id' => 'team', 'size' => 'full', 'sub' => 'Who else hears about each paid seat, by email and WhatsApp.']);
 }
