@@ -461,6 +461,12 @@ function m_signed(int $paise): string
     return $paise < 0 ? '−' . money(-$paise) : money($paise);
 }
 
+/** Meta spend with 18% GST added: what actually leaves the ad account. Shown for reference only; profit stays before GST (Deenu claims it back). */
+function m_with_gst(int $paise): int
+{
+    return (int) round($paise * 1.18);
+}
+
 /** Chart points for the days a chart covers, from m_money_days: value from $pick, a tip with revenue, ad spend and profit. */
 function m_money_points(array $d, array $money, callable $pick): array
 {
@@ -490,7 +496,7 @@ function m_money_facts(array $t, array $money): string
 {
     $less = static fn(int $paise): string => $paise > 0 ? '−' . money($paise) : money(0);
     $adsCell = match ($money['ads']) {
-        'ok'    => h($less((int) $t['ads'])),
+        'ok'    => h($less((int) $t['ads'])) . ($t['ads'] > 0 ? '<small class="sub">' . h(money(m_with_gst((int) $t['ads'])) . ' with GST') . '</small>' : ''),
         'error' => ui_pill('Meta did not answer', 'warn'),
         default => ui_pill('Not connected', 'neutral'),
     };

@@ -36,7 +36,7 @@ return static function (array $d): array {
     };
     $adsValue = $t['ads'] === null ? '<span class="muted">—</span>' : h(money($t['ads']));
     $adsNote = $t['ads'] === null ? ($money['ads'] === 'error' ? 'Meta did not answer, try again soon' : 'Not connected yet')
-        : ($t['ads'] > 0 ? number_format($t['gross'] / $t['ads'], 1) . '× return' . ($t['seats'] > 0 ? ' · ' . money(intdiv($t['ads'], $t['seats'])) . ' per seat' : '') : 'No spend in this period');
+        : ($t['ads'] > 0 ? money(m_with_gst($t['ads'])) . ' with GST · ' . number_format($t['gross'] / $t['ads'], 1) . '× return' : 'No spend in this period');
     // The numbers first (the first one is the filled hero card), then anything that needs Deenu.
     $body = ui_kpis([
         ['label' => $t['profit_full'] ? 'Profit' : 'Profit before ads', 'value' => h(m_signed($t['profit'])), 'note' => $profitNote,

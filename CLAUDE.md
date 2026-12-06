@@ -417,11 +417,12 @@ switching to named users means he sets it up again under `deenu` (the old `''` r
   The reel's Instagram link is not shown: it would need a Zernio API key in the private config (Deenu chose to skip).
 - **Profit** (`views/profit.php`, menu Business, 6 Dec 2026, Deenu's ask) and the Overview's money: revenue minus Razorpay fees,
   refunds, Meta ad spend and WhatsApp (our estimate) = profit, for the period and day by day (table, ad spend chart, CSV).
-  The Overview's KPIs are Profit (the hero), Revenue, Ad spend (return and spend per seat) and Seats sold (add-on and visit
+  The Overview's KPIs are Profit (the hero), Revenue, Ad spend (with-GST amount and return) and Seats sold (add-on and visit
   to sale in the note), plus a "Where the money went" card; the revenue chart's tips add ad spend and profit per day.
   Counting is `m_money_days` / `m_money_sum` in `lib/metrics.php`; ad spend is one Meta call per period for the whole
   ad account by day (`admin_meta_spend_daily` in `lib/checks.php`, `time_increment=1`, cached 30 minutes). Spend is
-  Meta's figure **before GST** (Deenu claims the GST back, his call). Refunds sit on the day of the sale. Without Meta
+  Meta's figure **before GST** (Deenu claims the GST back, his call); a small "₹X with GST" line (`m_with_gst`, ×1.18,
+  added 6 Dec on his ask) sits under ad spend on the Overview, Profit and Ads pages so it matches his bank, but profit ignores it. Refunds sit on the day of the sale. Without Meta
   (not connected or no answer) profit is shown as "before ads". Not counted: fixed costs (Zoom, tools, team) and sales
   outside this checkout (Payment Page recordings, the 1:1 offer). "All time" starts at the first sale or `M_ADS_SINCE`.
 - CSV downloads (logged) and WhatsApp chat links.
