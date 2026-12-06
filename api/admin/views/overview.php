@@ -17,23 +17,43 @@ return static function (array $d): array {
         $needs = ui_card($title, ui_checks(array_slice($issues, 0, 3)), ['wide' => true, 'flush' => true, 'action' => $more]);
     }
 
+    // Money in and out: the period, the period before (for trend chips) and the chart's days, in one read.
+    [$start, $end] = m_money_period($d);
+    $prev = m_money_before($d, $start, $end);
+    $chartStart = m_chart_days($d)[0]->format('Y-m-d');
+    $money = m_money_days($d, min($start, $chartStart, $prev[0] ?? $start), $end);
+    $t = m_money_sum($money, $start, $end);
+    $b = $prev !== null ? m_money_sum($money, $prev[0], $prev[1]) : null;
+
     // Trend chips: this period against the one before it, of the same length.
     $before = m_sales_before($d);
     $vs = admin_range_vs($d['range']);
     $convert = $funnel['visits'] > 0 ? pct($funnel['paid'], $funnel['visits']) : pct($funnel['paid'], $funnel['forms']);
+    $profitNote = match ($money['ads']) {
+        'ok'    => 'After fees, refunds, ads and WhatsApp',
+        'error' => 'Meta did not answer, so ads are left out',
+        default => 'Meta not connected, so ads are left out',
+    };
+    $adsValue = $t['ads'] === null ? '<span class="muted">—</span>' : h(money($t['ads']));
+    $adsNote = $t['ads'] === null ? ($money['ads'] === 'error' ? 'Meta did not answer, try again soon' : 'Not connected yet')
+        : ($t['ads'] > 0 ? number_format($t['gross'] / $t['ads'], 1) . '× return' . ($t['seats'] > 0 ? ' · ' . money(intdiv($t['ads'], $t['seats'])) . ' per seat' : '') : 'No spend in this period');
     // The numbers first (the first one is the filled hero card), then anything that needs Deenu.
     $body = ui_kpis([
+        ['label' => $t['profit_full'] ? 'Profit' : 'Profit before ads', 'value' => h(m_signed($t['profit'])), 'note' => $profitNote,
+         'trend' => $b !== null && $b['profit_full'] ? m_trend_profit($t['profit'], $b['profit'], $vs) : null],
         ['label' => 'Revenue', 'value' => h(money($sales['gross'])), 'note' => $d['range']['label'],
          'trend' => $before !== null ? m_trend($sales['gross'], $before['gross'], $vs) : null],
-        ['label' => 'Seats sold', 'value' => h(num($sales['seats'])), 'note' => $sales['addons'] . ' with the add-on',
+        ['label' => 'Ad spend', 'value' => $adsValue, 'note' => $adsNote,
+         'trend' => $b !== null && $b['ads'] !== null && $t['ads'] !== null ? m_trend_cost($t['ads'], $b['ads'], $vs) : null],
+        ['label' => 'Seats sold', 'value' => h(num($sales['seats'])),
+         'note' => $sales['addons'] . ' with add-on · ' . $convert . ' of ' . ($funnel['visits'] > 0 ? 'visits' : 'forms') . ' paid',
          'trend' => $before !== null ? m_trend($sales['seats'], $before['seats'], $vs) : null],
-        ['label' => 'Add-on taken', 'value' => h(pct($sales['addons'], $sales['seats'])), 'note' => 'of buyers'],
-        ['label' => $funnel['visits'] > 0 ? 'Visitors who paid' : 'Forms that paid', 'value' => h($convert),
-         'note' => $funnel['paid'] . ' of ' . num($funnel['visits'] > 0 ? $funnel['visits'] : $funnel['forms'])],
     ]) . $needs;
 
-    $chart = ui_card('Revenue by day', ui_columns(m_daily_revenue($d), 'm_axis_money'),
-        ['size' => 'two-thirds', 'sub' => 'Hover a day for seats and amount', 'action' => ui_button('All sales', admin_url(['view' => 'sales', 'range' => $d['range']['key'] === '30d' ? '' : $d['range']['key']]), 'quiet', 'arrow')]);
+    $chart = ui_card('Revenue by day', ui_columns(m_money_points($d, $money, static fn(array $n): int => $n['gross']), 'm_axis_money'),
+        ['size' => 'two-thirds', 'sub' => 'Hover a day for seats, ad spend and profit', 'action' => ui_button('All sales', admin_url(['view' => 'sales', 'range' => $d['range']['key'] === '30d' ? '' : $d['range']['key']]), 'quiet', 'arrow')]);
+    $moneyCard = ui_card('Where the money went', m_money_facts($t, $money),
+        ['size' => 'third', 'sub' => $d['range']['label'], 'action' => ui_button('Profit', admin_url(['view' => 'profit', 'range' => $d['range']['key'] === '30d' ? '' : $d['range']['key']]), 'quiet', 'arrow')]);
 
     $closed = $d['now'] >= $next['close'];
     $session = '<p class="hero-date">' . h((new DateTimeImmutable($next['at'], ist()))->format('l, j F')) . '</p>'
@@ -55,7 +75,7 @@ return static function (array $d): array {
         $list[] = [m_person($b), h(when($b['paid_at'])), $b['addon'] ? ui_pill('Add-on', 'info') : '', h(money((int) $b['amount_paise']))];
     }
     $latestCard = ui_card('Latest sales', ui_table([['Buyer', ''], ['Paid', 'muted'], ['', ''], ['Amount', 'num']], $list,
-        ['empty' => 'No sales yet.']), ['flush' => true, 'action' => ui_button('All sales', admin_url(['view' => 'sales']), 'quiet', 'arrow')]);
+        ['empty' => 'No sales yet.']), ['size' => 'two-thirds', 'flush' => true, 'action' => ui_button('All sales', admin_url(['view' => 'sales']), 'quiet', 'arrow')]);
 
     $steps = [
         ['Page visits', $funnel['visits']], ['Opened the booking pop-up', $funnel['popups']],
@@ -66,9 +86,9 @@ return static function (array $d): array {
         $bars[] = ['label' => $label, 'value' => $n, 'display' => num($n)];
     }
     $funnelCard = ui_card('Funnel', ui_bars($bars, (float) max($funnel['visits'], $funnel['forms'], 1)),
-        ['sub' => $d['range']['label'], 'action' => ui_button('Details', admin_url(['view' => 'funnel', 'range' => $d['range']['key'] === '30d' ? '' : $d['range']['key']]), 'quiet', 'arrow')]);
+        ['wide' => true, 'sub' => $d['range']['label'], 'action' => ui_button('Details', admin_url(['view' => 'funnel', 'range' => $d['range']['key'] === '30d' ? '' : $d['range']['key']]), 'quiet', 'arrow')]);
 
-    $body .= ui_grid($chart, $sessionCard, $latestCard, $funnelCard);
+    $body .= ui_grid($chart, $moneyCard, $latestCard, $sessionCard, $funnelCard);
     if (!$issues) {
         $body .= '<p class="all-clear">' . icon('check') . 'Everything is working. Nothing needs you right now.</p>';
     }

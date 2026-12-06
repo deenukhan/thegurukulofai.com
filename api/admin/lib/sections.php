@@ -13,6 +13,8 @@ return [
                    'intro' => 'How sales are going, and anything that needs you.'],
     'sales'    => ['label' => 'Sales',         'icon' => 'rupee',     'group' => 'Business', 'range' => true,
                    'intro' => 'Every payment, the money after fees, and payouts to your bank.'],
+    'profit'   => ['label' => 'Profit',        'icon' => 'chart',     'group' => 'Business', 'range' => true,
+                   'intro' => 'What you keep after Razorpay fees, refunds, Meta ads and WhatsApp.'],
     'funnel'   => ['label' => 'Funnel',        'icon' => 'funnel',    'group' => 'Business', 'range' => true,
                    'intro' => 'From page visit to paid seat, and who stopped on the way.'],
     'sessions' => ['label' => 'Sessions',      'icon' => 'calendar',  'group' => 'Business', 'range' => false,

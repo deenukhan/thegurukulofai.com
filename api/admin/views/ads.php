@@ -38,7 +38,7 @@ return static function (array $d): array {
     $spend = null;
     $spendCard = '';
     if (admin_meta_ads_ready($config)) {
-        $since = $d['range']['day'] ?? '2026-11-08';
+        $since = $d['range']['day'] ?? M_ADS_SINCE;
         $until = $d['range']['until'] ?? (new DateTimeImmutable('@' . $d['now']))->setTimezone(ist())->format('Y-m-d');
         $meta = admin_meta_spend($config, $since, $until);
         if (!empty($meta['ok'])) {

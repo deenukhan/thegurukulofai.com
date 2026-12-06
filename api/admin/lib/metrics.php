@@ -330,3 +330,182 @@ function m_by_tag(array $d, string $expr, string $where = '1 = 1'): array
     return $list;
 }
 
+
+/** The first day ad spend is read from Meta for "All time" (the masterclass ads began then). */
+const M_ADS_SINCE = '2026-11-08';
+
+/**
+ * Money in and out per IST day, from $start to $end (Y-m-d, both counted): seats, gross,
+ * Razorpay fees (with how many are still unknown), refunds, WhatsApp (our estimate) and
+ * ad spend from Meta. Returns days (Y-m-d => numbers, oldest first), ads ('ok', 'off'
+ * when Meta isn't connected, 'error'), ads_error and ads_at. Refunds count on the day of
+ * the sale they belong to; ad spend is the whole ad account, as Meta bills it, before GST.
+ */
+function m_money_days(array $d, string $start, string $end): array
+{
+    $from = new DateTimeImmutable($start, ist());
+    $to = (new DateTimeImmutable($end, ist()))->modify('+1 day');
+    $blank = ['seats' => 0, 'gross' => 0, 'fees' => 0, 'fee_missing' => 0, 'refunded' => 0, 'wa' => 0, 'ads' => 0];
+    $days = [];
+    for ($day = $from; $day < $to; $day = $day->modify('+1 day')) {
+        $days[$day->format('Y-m-d')] = $blank;
+    }
+    $window = [$from->format('Y-m-d H:i:s'), $to->format('Y-m-d H:i:s')];
+
+    foreach (rows($d['pdo'], "SELECT DATE(paid_at) AS day, COUNT(*) AS seats, COALESCE(SUM(amount_paise), 0) AS gross,
+            COALESCE(SUM(fee_paise), 0) AS fees, COALESCE(SUM(fee_paise IS NULL), 0) AS fee_missing, COALESCE(SUM(refunded_paise), 0) AS refunded
+        FROM bookings WHERE product = ? AND status = 'paid' AND paid_at >= ? AND paid_at < ? GROUP BY DATE(paid_at)",
+        array_merge([$d['product']], $window)) as $r) {
+        if (isset($days[$r['day']])) {
+            foreach (['seats', 'gross', 'fees', 'fee_missing', 'refunded'] as $k) {
+                $days[$r['day']][$k] = (int) $r[$k];
+            }
+        }
+    }
+
+    // WhatsApp: billable templates Meta accepted, at our rates (the WhatsApp Overview counts the same way).
+    foreach (rows($d['pdo'], "SELECT DATE(created_at) AS day, UPPER(COALESCE(category, 'MARKETING')) AS cat, COUNT(*) AS n FROM wa_messages
+        WHERE direction = 'out' AND billable = 1 AND status <> 'failed' AND created_at >= ? AND created_at < ? GROUP BY DATE(created_at), cat", $window) as $r) {
+        if (isset($days[$r['day']])) {
+            $days[$r['day']]['wa'] += (int) $r['n'] * tg_wa_rate((string) $r['cat']);
+        }
+    }
+
+    $ads = 'off';
+    $error = '';
+    $at = null;
+    if (admin_meta_ads_ready($d['config'])) {
+        $meta = admin_meta_spend_daily($d['config'], $start, $end);
+        $at = (int) ($meta['at'] ?? 0);
+        if (!empty($meta['ok'])) {
+            $ads = 'ok';
+            foreach ($meta['days'] as $day => $paise) {
+                if (isset($days[$day])) {
+                    $days[$day]['ads'] = (int) $paise;
+                }
+            }
+        } else {
+            $ads = 'error';
+            $error = (string) ($meta['error'] ?? 'Meta did not answer.');
+        }
+    }
+    return ['days' => $days, 'ads' => $ads, 'ads_error' => $error, 'ads_at' => $at];
+}
+
+/**
+ * The sums of m_money_days between two days (both counted), with costs and profit.
+ * ads is null when spend isn't known (not connected, or Meta didn't answer), and then
+ * profit leaves ad spend out (profit_full says whether it is the full picture).
+ */
+function m_money_sum(array $money, string $start, string $end): array
+{
+    $t = ['seats' => 0, 'gross' => 0, 'fees' => 0, 'fee_missing' => 0, 'refunded' => 0, 'wa' => 0, 'ads' => 0];
+    foreach ($money['days'] as $day => $n) {
+        if ($day >= $start && $day <= $end) {
+            foreach ($t as $k => $_) {
+                $t[$k] += $n[$k];
+            }
+        }
+    }
+    $known = $money['ads'] === 'ok';
+    $t['ads'] = $known ? $t['ads'] : null;
+    $t['costs'] = $t['fees'] + $t['refunded'] + $t['wa'] + (int) $t['ads'];
+    $t['profit'] = $t['gross'] - $t['costs'];
+    $t['profit_full'] = $known;
+    return $t;
+}
+
+/** The days the chosen period covers, as [first, last] (Y-m-d). "All time" starts at the first sale or the first ad day. */
+function m_money_period(array $d): array
+{
+    $today = (new DateTimeImmutable('@' . $d['now']))->setTimezone(ist())->format('Y-m-d');
+    $start = $d['range']['day'];
+    if ($start === null) {
+        $first = value($d['pdo'], "SELECT MIN(DATE(paid_at)) FROM bookings WHERE product = ? AND status = 'paid'", [$d['product']]);
+        $start = $first && $first < M_ADS_SINCE ? (string) $first : M_ADS_SINCE;
+    }
+    return [$start, $d['range']['until'] ?? $today];
+}
+
+/** The same number of days just before the period, as [first, last], for trend chips; null when m_sales_before has none. */
+function m_money_before(array $d, string $start, string $end): ?array
+{
+    $days = $d['range']['days'];
+    if ($days === null || $days < 7 || $d['range']['from'] === null) {
+        return null;
+    }
+    $a = new DateTimeImmutable($start, ist());
+    return [$a->modify('-' . $days . ' days')->format('Y-m-d'), $a->modify('-1 day')->format('Y-m-d')];
+}
+
+/** A trend chip for profit, which can go below zero (m_trend expects a positive "before"). */
+function m_trend_profit(int $now, int $before, string $caption): ?array
+{
+    if ($before === 0) {
+        return $now === 0 ? null : [$now > 0 ? 'New' : 'Loss', $now > 0 ? 'good' : 'bad', $caption];
+    }
+    $change = (int) round(($now - $before) / abs($before) * 100);
+    return [($change > 0 ? '+' : '') . $change . '%', $change > 0 ? 'good' : ($change < 0 ? 'bad' : 'flat'), $caption];
+}
+
+/** A trend chip for a cost: shown without good or bad, since more spend can be the plan. */
+function m_trend_cost(int $now, int $before, string $caption): ?array
+{
+    $t = m_trend($now, $before, $caption);
+    return $t === null ? null : [$t[0], 'flat', $t[2]];
+}
+
+/** Money that can be below zero: "−₹1,200". */
+function m_signed(int $paise): string
+{
+    return $paise < 0 ? '−' . money(-$paise) : money($paise);
+}
+
+/** Chart points for the days a chart covers, from m_money_days: value from $pick, a tip with revenue, ad spend and profit. */
+function m_money_points(array $d, array $money, callable $pick): array
+{
+    [$start, $count] = m_chart_days($d);
+    $points = [];
+    for ($i = 0; $i < $count; $i++) {
+        $day = $start->modify('+' . $i . ' days');
+        $n = $money['days'][$day->format('Y-m-d')] ?? null;
+        if ($n === null) {
+            continue;
+        }
+        $profit = $n['gross'] - $n['fees'] - $n['refunded'] - $n['wa'] - ($money['ads'] === 'ok' ? $n['ads'] : 0);
+        $tip = $day->format('D j M') . ': ' . money($n['gross']) . ' · ' . $n['seats'] . ' seat' . ($n['seats'] === 1 ? '' : 's');
+        if ($money['ads'] === 'ok') {
+            $tip .= "\nAds " . money($n['ads']) . ' · profit ' . m_signed($profit); // second line of the tip
+        }
+        $points[] = ['label' => $day->format('j M'), 'value' => (int) $pick($n, $profit), 'tip' => $tip];
+    }
+    return $points;
+}
+
+/**
+ * The "Where the money went" card body: revenue, each cost, profit, then cost per seat
+ * and return on ad spend. $t is from m_money_sum; $money for the ad-spend state.
+ */
+function m_money_facts(array $t, array $money): string
+{
+    $less = static fn(int $paise): string => $paise > 0 ? '−' . money($paise) : money(0);
+    $adsCell = match ($money['ads']) {
+        'ok'    => h($less((int) $t['ads'])),
+        'error' => ui_pill('Meta did not answer', 'warn'),
+        default => ui_pill('Not connected', 'neutral'),
+    };
+    $feeNote = $t['fee_missing'] > 0 ? ' <small class="sub">' . h($t['fee_missing'] . ' still to come from Razorpay') . '</small>' : '';
+    $pairs = [
+        ['Revenue', '<strong>' . h(money($t['gross'])) . '</strong>'],
+        ['Razorpay fees', h($less($t['fees'])) . $feeNote],
+        ['Refunds', h($less($t['refunded']))],
+        ['Ad spend (Meta)', $adsCell],
+        ['WhatsApp (estimate)', h($less($t['wa']))],
+        [$t['profit_full'] ? 'Profit' : 'Profit before ads', '<strong class="' . ($t['profit'] < 0 ? 'tone-bad' : 'tone-good') . '">' . h(m_signed($t['profit'])) . '</strong>'],
+    ];
+    if ($t['ads'] !== null) {
+        $pairs[] = ['Ad spend per seat', $t['seats'] > 0 ? h(money(intdiv((int) $t['ads'], $t['seats']))) : '—'];
+        $pairs[] = ['Return on ad spend', $t['ads'] > 0 ? h(number_format($t['gross'] / $t['ads'], 2) . '×') : '—'];
+    }
+    return ui_facts($pairs);
+}

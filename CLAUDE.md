@@ -415,6 +415,15 @@ switching to named users means he sets it up again under `deenu` (the old `''` r
   Counting is `m_by_tag` in `lib/metrics.php` (bookings plus `visit_sources`), shared with the Ads page, which now
   shows ads only. Sources read plainly everywhere (`m_source`: "Reel DM: Chhotu trial", "Meta ad …730111", "No tag").
   The reel's Instagram link is not shown: it would need a Zernio API key in the private config (Deenu chose to skip).
+- **Profit** (`views/profit.php`, menu Business, 6 Dec 2026, Deenu's ask) and the Overview's money: revenue minus Razorpay fees,
+  refunds, Meta ad spend and WhatsApp (our estimate) = profit, for the period and day by day (table, ad spend chart, CSV).
+  The Overview's KPIs are Profit (the hero), Revenue, Ad spend (return and spend per seat) and Seats sold (add-on and visit
+  to sale in the note), plus a "Where the money went" card; the revenue chart's tips add ad spend and profit per day.
+  Counting is `m_money_days` / `m_money_sum` in `lib/metrics.php`; ad spend is one Meta call per period for the whole
+  ad account by day (`admin_meta_spend_daily` in `lib/checks.php`, `time_increment=1`, cached 30 minutes). Spend is
+  Meta's figure **before GST** (Deenu claims the GST back, his call). Refunds sit on the day of the sale. Without Meta
+  (not connected or no answer) profit is shown as "before ads". Not counted: fixed costs (Zoom, tools, team) and sales
+  outside this checkout (Payment Page recordings, the 1:1 offer). "All time" starts at the first sale or `M_ADS_SINCE`.
 - CSV downloads (logged) and WhatsApp chat links.
 
 **Adding a page:** one line in `api/admin/lib/sections.php` (menu label, icon, group, period picker)
@@ -425,7 +434,7 @@ several buttons, `ui_tick` row boxes, `ui_pager`), so every page looks the same.
 
 - **Layout rule:** one row of four KPIs, then cards on a six-column grid sized `third`, `half`,
   `two-thirds` or `full`. Styles live only in `api/admin/admin.css` (bump `ADMIN_CSS_VERSION` in
-  `index.php` when it changes; 24 now). One small script only, `api/admin/admin.js` (2 Dec 2026, Deenu's call): it keeps
+  `index.php` when it changes; 28 now). One small script only, `api/admin/admin.js` (2 Dec 2026, Deenu's call): it keeps
   the sidebar menu scrolled where it was between pages (sessionStorage) and keeps the current page in view.
   The CSP allows `script-src 'self'` for it, nothing else. Everything else stays pure CSS: the chart
   tooltips, the phone menu (a `#nav-open` checkbox) and the toasts. Bump `ADMIN_JS_VERSION` when it changes.

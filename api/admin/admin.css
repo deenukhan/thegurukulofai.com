@@ -247,15 +247,15 @@ code { font: 12px var(--mono); color: var(--slate); }
 .trend-flat { background: var(--neutral-bg); color: var(--slate); }
 
 /* The Overview's first number is the hero: filled with the accent colour. */
-.page-overview .kpis > .kpi:first-child { background: var(--accent); color: var(--on-accent); box-shadow: 0 10px 28px var(--glow); }
-.page-overview .kpis > .kpi:first-child::after {
+.page-overview .kpis > .kpi:first-child, .page-profit .kpis > .kpi:first-child { background: var(--accent); color: var(--on-accent); box-shadow: 0 10px 28px var(--glow); }
+.page-overview .kpis > .kpi:first-child::after, .page-profit .kpis > .kpi:first-child::after {
   content: ""; position: absolute; right: -40px; top: -40px; width: 150px; height: 150px; border-radius: 50%;
   background: radial-gradient(circle, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 70%); pointer-events: none;
 }
-.page-overview .kpis > .kpi:first-child .kpi-label,
-.page-overview .kpis > .kpi:first-child .kpi-note,
-.page-overview .kpis > .kpi:first-child .kpi-trend { color: var(--on-accent); }
-.page-overview .kpis > .kpi:first-child .trend { background: var(--ink); color: var(--accent); }
+.page-overview .kpis > .kpi:first-child .kpi-label, .page-profit .kpis > .kpi:first-child .kpi-label,
+.page-overview .kpis > .kpi:first-child .kpi-note, .page-profit .kpis > .kpi:first-child .kpi-note,
+.page-overview .kpis > .kpi:first-child .kpi-trend, .page-profit .kpis > .kpi:first-child .kpi-trend { color: var(--on-accent); }
+.page-overview .kpis > .kpi:first-child .trend, .page-profit .kpis > .kpi:first-child .trend { background: var(--ink); color: var(--accent); }
 
 /* ---------- Cards ---------- */
 .grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; align-items: start; }
@@ -404,7 +404,7 @@ td a:not(.btn):not(.wa):hover { color: var(--accent-text); text-decoration: unde
   content: attr(data-tip);
   position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translate(-50%, 4px);
   padding: 7px 11px; border-radius: 10px; background: var(--ink); color: var(--card);
-  font-size: 12px; font-weight: 500; white-space: nowrap; pointer-events: none;
+  font-size: 12px; font-weight: 500; line-height: 1.45; white-space: pre; pointer-events: none;
   opacity: 0; transition: opacity 0.15s ease, transform 0.15s var(--ease); z-index: 5;
 }
 .cc-col:nth-child(-n+3)::after { left: 0; transform: translateY(4px); }

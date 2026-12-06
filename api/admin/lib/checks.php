@@ -191,6 +191,50 @@ function admin_meta_spend(array $config, string $since, string $until): array
 }
 
 /**
+ * Ad spend for the whole ad account per day between two IST dates (Y-m-d), read from Meta:
+ * ['ok' => true, 'days' => [Y-m-d => paise]] or ['ok' => false, 'error' => text]. Meta's
+ * spend is before GST (Deenu claims the GST back, so profit leaves it out).
+ */
+function admin_meta_spend_daily(array $config, string $since, string $until): array
+{
+    $meta = $config['meta'];
+    $account = preg_replace('/\D+/', '', (string) $meta['ad_account_id']);
+    return admin_cached($config, 'metad:' . $account . ':' . $since . ':' . $until, 1800, static function () use ($meta, $account, $since, $until): array {
+        $url = 'https://graph.facebook.com/' . rawurlencode((string) ($meta['graph_version'] ?? 'v25.0')) . '/act_' . $account . '/insights?'
+            . http_build_query([
+                'level'          => 'account',
+                'fields'         => 'spend',
+                'time_increment' => 1,
+                'time_range'     => json_encode(['since' => $since, 'until' => $until]),
+                'limit'          => 500,
+                'access_token'   => (string) $meta['ads_token'],
+            ]);
+        $days = [];
+        for ($page = 0; $page < 5 && $url !== ''; $page++) {
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 4, CURLOPT_TIMEOUT => 8]);
+            $response = curl_exec($ch);
+            $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+            $body = is_string($response) ? json_decode($response, true) : null;
+            if ($status !== 200 || !is_array($body)) {
+                $why = is_array($body) ? (string) ($body['error']['message'] ?? '') : '';
+                return ['ok' => false, 'error' => $why !== '' ? mb_substr($why, 0, 200) : 'Meta did not answer (HTTP ' . $status . ').'];
+            }
+            foreach ($body['data'] ?? [] as $r) {
+                $day = (string) ($r['date_start'] ?? '');
+                if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $day)) {
+                    $days[$day] = ($days[$day] ?? 0) + (int) round((float) ($r['spend'] ?? 0) * 100);
+                }
+            }
+            // Only follow Meta's own next page.
+            $next = (string) ($body['paging']['next'] ?? '');
+            $url = str_starts_with($next, 'https://graph.facebook.com/') ? $next : '';
+        }
+        return ['ok' => true, 'days' => $days];
+    });
+}
+
+/**
  * Everything worth a look, worst first. Each check: level (bad, warn, ok), area,
  * title, detail and the page to open. Used by Overview, System health and the menu badge.
  */
