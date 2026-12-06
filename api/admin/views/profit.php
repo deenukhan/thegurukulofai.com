@@ -37,9 +37,12 @@ return static function (array $d): array {
             'refunded_rs', 'meta_ad_spend_rs', 'whatsapp_estimate_rs', $adsOk ? 'profit_rs' : 'profit_before_ads_rs'], $lines);
     }
 
+    $split = m_money_split($d, $t, $start, $end);
+    $organic = $split['organic'];
     $margin = $t['gross'] > 0 ? (int) round($t['profit'] / $t['gross'] * 100) : null;
     $body = ui_kpis([
         ['label' => $adsOk ? 'Profit' : 'Profit before ads', 'value' => h(m_signed($t['profit'])),
+         'note2' => $organic['seats'] > 0 ? m_signed($organic['profit']) . ' from organic · ' . $organic['seats'] . ' seat' . ($organic['seats'] === 1 ? '' : 's') : 'No organic sales in this period',
          'note' => $adsOk ? 'After fees, refunds, ads and WhatsApp' : ($money['ads'] === 'error' ? 'Meta did not answer, so ads are left out' : 'Meta not connected, so ads are left out'),
          'trend' => $b !== null && $b['profit_full'] ? m_trend_profit($t['profit'], $b['profit'], $vs) : null],
         ['label' => 'Revenue', 'value' => h(money($t['gross'])), 'note' => num($t['seats']) . ' seat' . ($t['seats'] === 1 ? '' : 's') . ' · ' . $d['range']['label'],
@@ -66,6 +69,27 @@ return static function (array $d): array {
     $chart = ui_card($chartTitle, $chartBody, ['size' => 'two-thirds', 'sub' => $chartSub,
         'action' => ui_button('Ads', admin_url(['view' => 'ads', 'range' => $d['range']['key'] === '30d' ? '' : $d['range']['key']]), 'quiet', 'arrow')]);
 
+    // Where the profit came from: ads, organic, no tag.
+    $srcRows = [];
+    foreach ([['ads', 'From ads', 'Meta campaign tag'], ['organic', 'Organic', 'Your tagged links: reel DMs, bio'], ['none', 'No tag', 'Typed address, old or plain links']] as [$k, $label, $what]) {
+        $n = $split[$k];
+        $isAds = $k === 'ads';
+        $profitCell = $k === 'none'
+            ? '<span class="muted">' . h(m_signed($n['profit'])) . '</span>'
+            : '<strong class="' . ($n['profit'] < 0 ? 'tone-bad' : 'tone-good') . '">' . h(m_signed($n['profit'])) . '</strong>';
+        $srcRows[] = [
+            '<strong>' . h($label) . '</strong><small class="sub">' . h($what) . '</small>',
+            h(num($n['seats'])),
+            h(money($n['gross'])),
+            ($n['fees'] + $n['refunded']) > 0 ? '−' . h(money($n['fees'] + $n['refunded'])) : '<span class="muted">' . money(0) . '</span>',
+            $isAds ? ($adsOk ? ($t['ads'] > 0 ? '−' . h(money((int) $t['ads'])) : '<span class="muted">' . money(0) . '</span>') : '<span class="muted">—</span>') : '<span class="muted">—</span>',
+            $isAds && !$adsOk ? '<span class="muted">' . h(m_signed($n['profit'])) . ' before ads</span>' : $profitCell,
+        ];
+    }
+    $srcCard = ui_card('Where the profit came from', ui_table([['Source', ''], ['Seats', 'num'], ['Revenue', 'num'], ['Fees and refunds', 'num'],
+        ['Ad spend', 'num'], ['Profit', 'num']], $srcRows),
+        ['wide' => true, 'flush' => true, 'sub' => 'Organic counts only sales from your tagged links. "No tag" is kept apart, because some of those are ad buyers whose link tags Instagram dropped. WhatsApp (' . money($t['wa']) . ') is in the total profit only.']);
+
     // Day by day.
     $less = static fn(int $paise): string => $paise > 0 ? '−' . money($paise) : '<span class="muted">' . money(0) . '</span>';
     $cells = [];
@@ -79,15 +103,15 @@ return static function (array $d): array {
             $adsOk ? $less($r['ads']) : '<span class="muted">—</span>',
             $less($r['wa']),
             '<strong class="' . ($r['profit'] < 0 ? 'tone-bad' : '') . '">' . h(m_signed($r['profit'])) . '</strong>',
-            $adsOk && $r['ads'] > 0 ? h(number_format($r['gross'] / $r['ads'], 1) . '×') : '<span class="muted">—</span>',
+            $adsOk && $r['ads'] > 0 ? h(number_format($r['ads_gross'] / $r['ads'], 1) . '×') : '<span class="muted">—</span>',
         ];
     }
     $dayCard = ui_card('Day by day', ui_table([['Day', ''], ['Seats', 'num'], ['Revenue', 'num'], ['Razorpay fees', 'num'], ['Refunds', 'num'],
         ['Ad spend', 'num'], ['WhatsApp', 'num'], [$adsOk ? 'Profit' : 'Before ads', 'num'], ['Return', 'num']], $cells,
-        ['empty' => 'Nothing in this period.']), ['wide' => true, 'flush' => true, 'sub' => 'Newest first. Refunds sit on the day of the sale they belong to.']);
+        ['empty' => 'Nothing in this period.']), ['wide' => true, 'flush' => true, 'sub' => 'Newest first. Refunds sit on the day of the sale they belong to. Return is ad sales ÷ ad spend.']);
 
     return [
-        'body'    => $body . ui_grid($moneyCard, $chart, $dayCard),
+        'body'    => $body . ui_grid($moneyCard, $chart, $srcCard, $dayCard),
         'actions' => ui_button('Download CSV', admin_url(['view' => 'profit', 'range' => $d['range']['key'] === '30d' ? '' : $d['range']['key'], 'export' => 'csv']), 'quiet', 'download'),
     ];
 };

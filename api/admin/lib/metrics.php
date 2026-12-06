@@ -345,19 +345,22 @@ function m_money_days(array $d, string $start, string $end): array
 {
     $from = new DateTimeImmutable($start, ist());
     $to = (new DateTimeImmutable($end, ist()))->modify('+1 day');
-    $blank = ['seats' => 0, 'gross' => 0, 'fees' => 0, 'fee_missing' => 0, 'refunded' => 0, 'wa' => 0, 'ads' => 0];
+    $blank = ['seats' => 0, 'gross' => 0, 'fees' => 0, 'fee_missing' => 0, 'refunded' => 0, 'wa' => 0, 'ads' => 0, 'ads_seats' => 0, 'ads_gross' => 0];
     $days = [];
     for ($day = $from; $day < $to; $day = $day->modify('+1 day')) {
         $days[$day->format('Y-m-d')] = $blank;
     }
     $window = [$from->format('Y-m-d H:i:s'), $to->format('Y-m-d H:i:s')];
+    // A sale from an ad: Meta puts the campaign ID (all digits) in utm_campaign. ads_seats and ads_gross feed the return on ad spend.
+    $isAd = "COALESCE(utm_campaign, '') REGEXP '^[0-9]{6,}$'";
 
     foreach (rows($d['pdo'], "SELECT DATE(paid_at) AS day, COUNT(*) AS seats, COALESCE(SUM(amount_paise), 0) AS gross,
-            COALESCE(SUM(fee_paise), 0) AS fees, COALESCE(SUM(fee_paise IS NULL), 0) AS fee_missing, COALESCE(SUM(refunded_paise), 0) AS refunded
+            COALESCE(SUM(fee_paise), 0) AS fees, COALESCE(SUM(fee_paise IS NULL), 0) AS fee_missing, COALESCE(SUM(refunded_paise), 0) AS refunded,
+            COALESCE(SUM({$isAd}), 0) AS ads_seats, COALESCE(SUM(CASE WHEN {$isAd} THEN amount_paise ELSE 0 END), 0) AS ads_gross
         FROM bookings WHERE product = ? AND status = 'paid' AND paid_at >= ? AND paid_at < ? GROUP BY DATE(paid_at)",
         array_merge([$d['product']], $window)) as $r) {
         if (isset($days[$r['day']])) {
-            foreach (['seats', 'gross', 'fees', 'fee_missing', 'refunded'] as $k) {
+            foreach (['seats', 'gross', 'fees', 'fee_missing', 'refunded', 'ads_seats', 'ads_gross'] as $k) {
                 $days[$r['day']][$k] = (int) $r[$k];
             }
         }
@@ -399,7 +402,7 @@ function m_money_days(array $d, string $start, string $end): array
  */
 function m_money_sum(array $money, string $start, string $end): array
 {
-    $t = ['seats' => 0, 'gross' => 0, 'fees' => 0, 'fee_missing' => 0, 'refunded' => 0, 'wa' => 0, 'ads' => 0];
+    $t = ['seats' => 0, 'gross' => 0, 'fees' => 0, 'fee_missing' => 0, 'refunded' => 0, 'wa' => 0, 'ads' => 0, 'ads_seats' => 0, 'ads_gross' => 0];
     foreach ($money['days'] as $day => $n) {
         if ($day >= $start && $day <= $end) {
             foreach ($t as $k => $_) {
@@ -413,6 +416,35 @@ function m_money_sum(array $money, string $start, string $end): array
     $t['profit'] = $t['gross'] - $t['costs'];
     $t['profit_full'] = $known;
     return $t;
+}
+
+/**
+ * Where the profit came from, between two days (both counted): ads (Meta's campaign tag),
+ * organic (Deenu's own tagged links: reel DMs, bio) and none (no tag: typed address, old or
+ * plain links, and ad buyers whose tags Instagram's browser dropped). Each has seats, gross,
+ * fees, refunded and profit (gross − fees − refunds); ads also subtract ad spend when it is
+ * known ($t from m_money_sum). Untagged sales are never counted as organic (Deenu, 6 Dec),
+ * so the organic figure is never too high. WhatsApp stays in the total only.
+ */
+function m_money_split(array $d, array $t, string $start, string $end): array
+{
+    $from = (new DateTimeImmutable($start, ist()))->format('Y-m-d H:i:s');
+    $to = (new DateTimeImmutable($end, ist()))->modify('+1 day')->format('Y-m-d H:i:s');
+    $blank = ['seats' => 0, 'gross' => 0, 'fees' => 0, 'refunded' => 0];
+    $out = ['ads' => $blank, 'organic' => $blank, 'none' => $blank];
+    $bucket = "CASE WHEN COALESCE(utm_campaign, '') REGEXP '^[0-9]{6,}$' THEN 'ads' WHEN " . m_organic_sql() . " THEN 'organic' ELSE 'none' END";
+    foreach (rows($d['pdo'], "SELECT {$bucket} AS src, COUNT(*) AS seats, COALESCE(SUM(amount_paise), 0) AS gross,
+            COALESCE(SUM(fee_paise), 0) AS fees, COALESCE(SUM(refunded_paise), 0) AS refunded
+        FROM bookings WHERE product = ? AND status = 'paid' AND paid_at >= ? AND paid_at < ? GROUP BY src",
+        [$d['product'], $from, $to]) as $r) {
+        foreach ($blank as $k => $_) {
+            $out[$r['src']][$k] = (int) $r[$k];
+        }
+    }
+    foreach ($out as $k => $n) {
+        $out[$k]['profit'] = $n['gross'] - $n['fees'] - $n['refunded'] - ($k === 'ads' ? (int) $t['ads'] : 0);
+    }
+    return $out;
 }
 
 /** The days the chosen period covers, as [first, last] (Y-m-d). "All time" starts at the first sale or the first ad day. */
@@ -510,8 +542,9 @@ function m_money_facts(array $t, array $money): string
         [$t['profit_full'] ? 'Profit' : 'Profit before ads', '<strong class="' . ($t['profit'] < 0 ? 'tone-bad' : 'tone-good') . '">' . h(m_signed($t['profit'])) . '</strong>'],
     ];
     if ($t['ads'] !== null) {
-        $pairs[] = ['Ad spend per seat', $t['seats'] > 0 ? h(money(intdiv((int) $t['ads'], $t['seats']))) : '—'];
-        $pairs[] = ['Return on ad spend', $t['ads'] > 0 ? h(number_format($t['gross'] / $t['ads'], 2) . '×') : '—'];
+        // Both use ad sales only (Meta campaign tag), like the Ads page, so organic sales don't flatter the ads (Deenu, 6 Dec).
+        $pairs[] = ['Ad spend per seat from ads', $t['ads_seats'] > 0 ? h(money(intdiv((int) $t['ads'], $t['ads_seats']))) : '—'];
+        $pairs[] = ['Return on ad spend', $t['ads'] > 0 ? h(number_format($t['ads_gross'] / $t['ads'], 2) . '×') . '<small class="sub">ad sales only</small>' : '—'];
     }
     return ui_facts($pairs);
 }

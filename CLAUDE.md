@@ -417,12 +417,19 @@ switching to named users means he sets it up again under `deenu` (the old `''` r
   The reel's Instagram link is not shown: it would need a Zernio API key in the private config (Deenu chose to skip).
 - **Profit** (`views/profit.php`, menu Business, 6 Dec 2026, Deenu's ask) and the Overview's money: revenue minus Razorpay fees,
   refunds, Meta ad spend and WhatsApp (our estimate) = profit, for the period and day by day (table, ad spend chart, CSV).
-  The Overview's KPIs are Profit (the hero), Revenue, Ad spend (with-GST amount and return) and Seats sold (add-on and visit
+  The Overview's KPIs are Profit (the hero), Revenue, Ad spend (with-GST amount and ad return) and Seats sold (add-on and visit
   to sale in the note), plus a "Where the money went" card; the revenue chart's tips add ad spend and profit per day.
   Counting is `m_money_days` / `m_money_sum` in `lib/metrics.php`; ad spend is one Meta call per period for the whole
   ad account by day (`admin_meta_spend_daily` in `lib/checks.php`, `time_increment=1`, cached 30 minutes). Spend is
   Meta's figure **before GST** (Deenu claims the GST back, his call); a small "₹X with GST" line (`m_with_gst`, ×1.18,
-  added 6 Dec on his ask) sits under ad spend on the Overview, Profit and Ads pages so it matches his bank, but profit ignores it. Refunds sit on the day of the sale. Without Meta
+  added 6 Dec on his ask) sits under ad spend on the Overview, Profit and Ads pages so it matches his bank, but profit ignores it.
+  Organic split (6 Dec, Deenu's ask): `m_money_split` sorts the period's paid sales into ads (all-digit utm_campaign),
+  organic (`m_organic_sql`) and no tag; the Profit hero keeps "After fees, refunds, ads and WhatsApp" and adds a bold second line (`note2` in `ui_kpis`)
+  "₹X from organic · N seats" (Overview and Profit),
+  and the Profit page has a "Where the profit came from" table. No-tag sales are never counted as organic (his call),
+  ads profit subtracts all ad spend, WhatsApp stays in the total only, so the three rows minus WhatsApp = profit.
+  Return on ad spend and spend per seat use **ad sales only** (`ads_gross` / `ads_seats` in `m_money_days`), everywhere,
+  like the Ads page (Deenu, 6 Dec): all revenue ÷ ad spend flattered the ads. It runs a little low (some ad buyers lose the tag). Refunds sit on the day of the sale. Without Meta
   (not connected or no answer) profit is shown as "before ads". Not counted: fixed costs (Zoom, tools, team) and sales
   outside this checkout (Payment Page recordings, the 1:1 offer). "All time" starts at the first sale or `M_ADS_SINCE`.
 - CSV downloads (logged) and WhatsApp chat links.
@@ -435,7 +442,7 @@ several buttons, `ui_tick` row boxes, `ui_pager`), so every page looks the same.
 
 - **Layout rule:** one row of four KPIs, then cards on a six-column grid sized `third`, `half`,
   `two-thirds` or `full`. Styles live only in `api/admin/admin.css` (bump `ADMIN_CSS_VERSION` in
-  `index.php` when it changes; 28 now). One small script only, `api/admin/admin.js` (2 Dec 2026, Deenu's call): it keeps
+  `index.php` when it changes; 29 now). One small script only, `api/admin/admin.js` (2 Dec 2026, Deenu's call): it keeps
   the sidebar menu scrolled where it was between pages (sessionStorage) and keeps the current page in view.
   The CSP allows `script-src 'self'` for it, nothing else. Everything else stays pure CSS: the chart
   tooltips, the phone menu (a `#nav-open` checkbox) and the toasts. Bump `ADMIN_JS_VERSION` when it changes.

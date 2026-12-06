@@ -34,7 +34,7 @@ require __DIR__ . '/lib/actions.php';
 $config = rp_config();
 date_default_timezone_set('Asia/Kolkata'); // the store keeps IST times
 
-const ADMIN_CSS_VERSION = 28;
+const ADMIN_CSS_VERSION = 29;
 const ADMIN_JS_VERSION = 1; // admin.js, the sidebar's scroll keeper: bump when it changes
 
 header('Cache-Control: no-store');

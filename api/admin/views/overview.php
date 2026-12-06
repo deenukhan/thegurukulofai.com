@@ -29,6 +29,8 @@ return static function (array $d): array {
     $before = m_sales_before($d);
     $vs = admin_range_vs($d['range']);
     $convert = $funnel['visits'] > 0 ? pct($funnel['paid'], $funnel['visits']) : pct($funnel['paid'], $funnel['forms']);
+    $split = m_money_split($d, $t, $start, $end);
+    $organic = $split['organic'];
     $profitNote = match ($money['ads']) {
         'ok'    => 'After fees, refunds, ads and WhatsApp',
         'error' => 'Meta did not answer, so ads are left out',
@@ -36,10 +38,11 @@ return static function (array $d): array {
     };
     $adsValue = $t['ads'] === null ? '<span class="muted">—</span>' : h(money($t['ads']));
     $adsNote = $t['ads'] === null ? ($money['ads'] === 'error' ? 'Meta did not answer, try again soon' : 'Not connected yet')
-        : ($t['ads'] > 0 ? money(m_with_gst($t['ads'])) . ' with GST · ' . number_format($t['gross'] / $t['ads'], 1) . '× return' : 'No spend in this period');
+        : ($t['ads'] > 0 ? money(m_with_gst($t['ads'])) . ' with GST · ' . number_format($t['ads_gross'] / $t['ads'], 1) . '× ad return' : 'No spend in this period');
     // The numbers first (the first one is the filled hero card), then anything that needs Deenu.
     $body = ui_kpis([
         ['label' => $t['profit_full'] ? 'Profit' : 'Profit before ads', 'value' => h(m_signed($t['profit'])), 'note' => $profitNote,
+         'note2' => $organic['seats'] > 0 ? m_signed($organic['profit']) . ' from organic · ' . $organic['seats'] . ' seat' . ($organic['seats'] === 1 ? '' : 's') : 'No organic sales in this period',
          'trend' => $b !== null && $b['profit_full'] ? m_trend_profit($t['profit'], $b['profit'], $vs) : null],
         ['label' => 'Revenue', 'value' => h(money($sales['gross'])), 'note' => $d['range']['label'],
          'trend' => $before !== null ? m_trend($sales['gross'], $before['gross'], $vs) : null],

@@ -49,7 +49,7 @@ function icon(string $name): string
 
 /**
  * A row of headline numbers. Each item: label, value (html), and optional
- * note (text) with tone good, bad or warn, and trend: [chip text, good|bad|flat, caption].
+ * note (text) with tone good, bad or warn, note2 (a second, stronger line of text), and trend: [chip text, good|bad|flat, caption].
  */
 function ui_kpis(array $items): string
 {
@@ -59,6 +59,7 @@ function ui_kpis(array $items): string
         $html .= '<div class="kpi"><div class="kpi-label">' . h($k['label']) . '</div>'
             . '<div class="kpi-value">' . $k['value'] . '</div>'
             . (isset($k['note']) && $k['note'] !== '' ? '<div class="kpi-note' . $tone . '">' . h($k['note']) . '</div>' : '')
+            . (isset($k['note2']) && $k['note2'] !== '' ? '<div class="kpi-note kpi-note2">' . h($k['note2']) . '</div>' : '')
             . (!empty($k['trend']) ? '<div class="kpi-trend"><span class="trend trend-' . h($k['trend'][1]) . '">' . h($k['trend'][0]) . '</span>'
                 . h($k['trend'][2] ?? '') . '</div>' : '')
             . '</div>';
