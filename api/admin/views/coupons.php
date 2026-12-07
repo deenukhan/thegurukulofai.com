@@ -220,7 +220,7 @@ return static function (array $d): array {
                 . '<a class="row-link" href="' . h($open) . '#list">See the codes and download</a>',
             $discount($first),
             $valid($first),
-            h(num($usedSum)) . ($first['max_uses'] !== null ? ' of ' . h(num((int) $first['max_uses'] * count($codes))) : ' <span class="muted">· no limit</span>')
+            h(num($usedSum)) . ($first['max_uses'] !== null ? ' of ' . h(num(array_sum(array_map('intval', array_column($codes, 'max_uses'))))) : ' <span class="muted">· no limit</span>')
                 . '<small class="sub">' . ($paidSum > 0 ? h(num($paidSum)) . ' paid' : 'none paid yet') . '</small>',
             ui_button('Open', $open . '#list', 'quiet'),
         ];

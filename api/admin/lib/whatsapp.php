@@ -383,7 +383,7 @@ function admin_nudge_card(PDO $pdo, array $config, int $now): string
         JOIN bookings b ON b.id = n.booking_id JOIN contacts c ON c.id = b.contact_id
         LEFT JOIN outbox wa ON wa.booking_id = b.id AND wa.template = 'nudge' AND wa.channel = 'whatsapp'
         LEFT JOIN outbox em ON em.booking_id = b.id AND em.template = 'nudge' AND em.channel = 'email'
-        LEFT JOIN coupons cp ON cp.batch = ? AND cp.note = CONCAT('Checkout coupon, booking ', b.id)
+        LEFT JOIN coupons cp ON cp.id = (SELECT MAX(x.id) FROM coupons x WHERE x.batch = ? AND x.note = CONCAT('Checkout coupon, booking ', b.id))
         ORDER BY n.last DESC", [TG_NUDGE_BATCH]);
     $result = static function (?string $status, ?string $read, ?string $error): string {
         if ($status === null) {

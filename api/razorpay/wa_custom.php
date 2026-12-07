@@ -26,6 +26,7 @@ const TG_WA_FIELDS = [
     'session'      => 'Their paid session, e.g. Sunday 30 Nov, 3 PM IST',
     'next_session' => 'The next Sunday session',
     'event'        => 'The event name',
+    'coupon'       => 'Their ₹200 coupon (only in rules for leads who have not paid)',
     'fixed'        => 'Text you type when sending',
 ];
 /** Meta's limits, and ours where Meta allows more. */
@@ -147,10 +148,17 @@ function tg_wa_video_problem(string $url): ?string
     return null;
 }
 
-/** The Meta app id from the config (needed to upload a video sample), or ''. */
+/**
+ * The Meta app id (needed to upload a video sample): from the config, else Meta says which
+ * app the access token belongs to. '' when neither answers.
+ */
 function tg_wa_app_id(array $config): string
 {
     $id = (string) ($config['whatsapp']['app_id'] ?? '');
+    if (!ctype_digit($id)) {
+        [$status, $body] = tg_wa_graph($config, 'GET', 'app', null, ['fields' => 'id']);
+        $id = $status === 200 && is_scalar($body['id'] ?? null) ? (string) $body['id'] : '';
+    }
     return ctype_digit($id) ? $id : '';
 }
 
@@ -168,7 +176,7 @@ function tg_wa_upload_sample(array $config, string $url): array
     }
     $app = tg_wa_app_id($config);
     if ($app === '') {
-        return ['handle' => null, 'error' => 'Video headers need the Meta app id: add app_id to the whatsapp block of the private config.'];
+        return ['handle' => null, 'error' => 'Meta did not say which app the token belongs to. Add app_id (App settings > Basic in the Meta app) to the whatsapp block of the private config.'];
     }
     // The video itself, at most 16 MB. Fetched from our own CDN only (checked above).
     // Tests only: a fake CDN stands in for Bunny, honoured only with Razorpay test keys (like test_now).
@@ -285,9 +293,6 @@ function tg_wat_check(array $config, PDO $pdo, array $t, ?array $metaNames = nul
         $problem = tg_wa_video_problem((string) ($t['header_url'] ?? ''));
         if ($problem !== null) {
             $errors[] = $problem;
-        }
-        if (tg_wa_app_id($config) === '') {
-            $errors[] = 'Video headers need the Meta app id. Add app_id (App settings > Basic in the Meta app) to the whatsapp block of the private config.';
         }
     }
     if ($header !== '') {
@@ -713,6 +718,7 @@ function tg_wat_fill(array $config, string $field, array $person, string $typed,
         'session'      => !empty($person['session_at']) ? tg_wat_session_text((string) $person['session_at']) : null,
         'next_session' => tg_wat_session_text(rp_next_session($now)->format('Y-m-d H:i:s')),
         'event'        => (string) ($config['event']['name'] ?? 'AI Video Editing Masterclass'),
+        'coupon'       => !empty($person['coupon']) ? (string) $person['coupon'] : null, // the lead rules put it in (tg_rule_plan_one)
         'fixed'        => tg_wat_clean_value($typed) !== '' ? $typed : null,
         default        => null,
     };

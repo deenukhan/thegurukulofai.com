@@ -17,6 +17,13 @@
  */
 const TG_CONSENT_VERSIONS = ['v1', 'v2'];
 
+/**
+ * The checkout coupons' batch (tg_nudge_coupon in whatsapp.php). One with a use limit of 1
+ * is a lasting one (8 Dec 2026): no end date, and its use counts when a seat is paid with
+ * it, not when the payment window opens, so a failed payment never burns it.
+ */
+const TG_NUDGE_BATCH = 'c0c0c200';
+
 /** Booking states, in order of strength. A weaker one never replaces a stronger one. */
 const TG_STATUS_RANK = ['order_failed' => 0, 'started' => 1, 'failed' => 2, 'paid' => 3];
 
@@ -929,6 +936,9 @@ function tg_record_order(array $config, array $order, string $status, array $ext
             return 'unchanged';
         }
         $pdo->commit();
+        if ($wanted > $current && $status === 'paid') {
+            tg_coupon_paid($pdo, (int) $row['id']);
+        }
         return 'updated';
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {
@@ -1091,6 +1101,7 @@ function tg_coupon_state(array $c, int $now): string
  * Finds a dashboard coupon that works right now and returns ['id', 'seat_paise'], or null.
  * With $reserve, one use is taken by the same statement that checks the limit, so two
  * buyers at once can never both take the last use. Null too when the store is off or down.
+ * A lasting checkout coupon (TG_NUDGE_BATCH) takes no use here: its use counts when it is paid.
  */
 function tg_coupon_claim(array $config, string $code, bool $reserve): ?array
 {
@@ -1103,7 +1114,9 @@ function tg_coupon_claim(array $config, string $code, bool $reserve): ?array
     $live = 'code = ? AND paused = 0 AND (starts_at IS NULL OR starts_at <= ?) AND (ends_at IS NULL OR ends_at > ?)
         AND (max_uses IS NULL OR used < max_uses)';
     try {
-        if ($reserve) {
+        $lasting = $pdo->prepare('SELECT COUNT(*) FROM coupons WHERE code = ? AND batch = ? AND max_uses = 1');
+        $lasting->execute([$code, TG_NUDGE_BATCH]);
+        if ($reserve && (int) $lasting->fetchColumn() === 0) {
             $take = $pdo->prepare("UPDATE coupons SET used = used + 1 WHERE {$live}");
             $take->execute([$code, $now, $now]);
             if ($take->rowCount() !== 1) {
@@ -1129,6 +1142,20 @@ function tg_coupon_claim(array $config, string $code, bool $reserve): ?array
     ];
 }
 
+/**
+ * A seat was paid: if it used a lasting checkout coupon (TG_NUDGE_BATCH), that one is used up
+ * now. Counted from the bookings, so running it twice changes nothing. Never holds up the sale.
+ */
+function tg_coupon_paid(PDO $pdo, int $bookingId): void
+{
+    try {
+        $pdo->prepare('UPDATE coupons SET used = (SELECT COUNT(*) FROM bookings p WHERE p.coupon_id = coupons.id AND p.paid_at IS NOT NULL)
+            WHERE batch = ? AND max_uses = 1 AND id = (SELECT coupon_id FROM bookings WHERE id = ?)')->execute([TG_NUDGE_BATCH, $bookingId]);
+    } catch (Throwable $e) {
+        error_log('contact store: checkout coupon not marked used: ' . $e->getMessage());
+    }
+}
+
 /** Gives back a use taken by tg_coupon_claim, when Razorpay did not create the order. */
 function tg_coupon_release(array $config, int $id): void
 {
@@ -1137,7 +1164,9 @@ function tg_coupon_release(array $config, int $id): void
         return;
     }
     try {
-        $pdo->prepare('UPDATE coupons SET used = used - 1 WHERE id = ? AND used > 0')->execute([$id]);
+        // A lasting checkout coupon took no use, so there is none to give back.
+        $pdo->prepare('UPDATE coupons SET used = used - 1 WHERE id = ? AND used > 0 AND NOT (batch <=> ? AND max_uses <=> 1)')
+            ->execute([$id, TG_NUDGE_BATCH]);
     } catch (Throwable $e) {
         error_log('contact store: coupon use not given back: ' . $e->getMessage());
     }

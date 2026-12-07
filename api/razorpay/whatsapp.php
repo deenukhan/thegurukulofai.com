@@ -38,16 +38,18 @@ const TG_WA_FOOTER = 'Reply STOP to stop these messages';
 /**
  * Checkout coupon (Deenu, 23 Nov 2026): someone who filled the pop-up but has not paid
  * 10 minutes after their last try gets a personal ₹200-off coupon on WhatsApp, named
- * after them (PRIYA200), working for 2 hours, with the link that applies it. One per
+ * after them (PRIYA200), with the link that applies it. With the video message it lasts
+ * until they pay with it once (Deenu, 8 Dec 2026); the older plain message says 2 hours, so
+ * its coupon works for 2 hours. One per
  * person per session. Switched on and off on the dashboard's Settings page.
  * The amount and hours are also written into the template's wording, so change both together.
  */
 const TG_NUDGE_AFTER = 600;           // seconds after the last unpaid try (10 minutes, Deenu 24 Nov 2026)
 const TG_NUDGE_LOOKBACK = 3 * 3600;   // tries older than this are left alone (and the row expires)
-const TG_NUDGE_VALID = 7200;          // the coupon works for this long after it is made
+const TG_NUDGE_VALID = 7200;          // the plain message's coupon works for this long after it is made
 const TG_NUDGE_OFF_PAISE = 20000;     // ₹200 off the seat
-const TG_NUDGE_MAX_USES = 3;          // a use is taken when the payment window opens, so a failed retry doesn't burn it
-const TG_NUDGE_BATCH = 'c0c0c200';    // every checkout coupon shares this batch, so they show as one row on Coupons
+const TG_NUDGE_MAX_USES = 3;          // the same one: a use is taken when the payment window opens, so a failed retry doesn't burn it
+// TG_NUDGE_BATCH (store.php): every checkout coupon shares it, so they show as one row on Coupons.
 
 function tg_wa_templates(array $config): array
 {
@@ -118,7 +120,7 @@ function tg_wa_templates(array $config): array
         ],
         // L1 of the video funnel (1 Dec 2026): the checkout coupon with Deenu's video on top,
         // words from docs/whatsapp-video-funnel-scripts.md (video whatsapp/mc-fv-l1-v1.mp4).
-        // The same four values as 'nudge'. The worker sends this one instead once Meta has
+        // No end time, unlike 'nudge': its coupon lasts until used once. The worker sends this one instead once Meta has
         // approved it and its video link is set in Settings (whatsapp.coupon_video); until
         // then the plain coupon goes (tg_nudge_template). The page reads coupon anywhere in the link.
         'nudge_video' => [
@@ -127,9 +129,9 @@ function tg_wa_templates(array $config): array
             'when'     => 'Instead of the checkout coupon, once approved and a video is set',
             'category' => 'MARKETING',
             'header'   => 'VIDEO',
-            'body'     => "Hi {{1}}, this short video is from Deenu. Your booking for the {{2}} didn't go through, so here is a personal coupon for you: {{3}} for ₹200 off.\n\n"
-                . "It works for the next 2 hours, until {{4}}. Tap below and it is already applied.",
-            'example'  => ['Priya', $event, 'PRIYA200', '8:40 PM IST'],
+            'body'     => "Hi {{1}}, your booking for the {{2}} didn't go through, so here is a personal coupon for you: {{3}} for ₹200 off.\n\n"
+                . "It works one time and stays valid until you use it. Tap below and it is already applied.",
+            'example'  => ['Priya', $event, 'PRIYA200'],
             'buttons'  => [['text' => 'Finish my booking', 'url' => $site . '/masterclass/?utm_source=whatsapp&utm_medium=funnel&utm_campaign=l1&coupon={{1}}',
                 'example' => $site . '/masterclass/?utm_source=whatsapp&utm_medium=funnel&utm_campaign=l1&coupon=PRIYA200']],
         ],
@@ -308,19 +310,23 @@ function tg_nudge_code_base(string $name): string
 }
 
 /**
- * The personal coupon for one nudge: found again if it was made already (a retry), or
- * made now, working for TG_NUDGE_VALID from now. A code already taken gets a letter
- * (PRIYA200B, PRIYA200C, ...). Returns ['code', 'until' (unix)], or null if it can't be made.
+ * The personal coupon for one nudge: found again if it was made already (a retry, or the
+ * other channel), or made now. A code already taken gets a letter (PRIYA200B, PRIYA200C, ...).
+ * $lasting: no end date and one paid use, and the person keeps the same one until they use
+ * it (the Sunday message carries it too). Otherwise it works for TG_NUDGE_VALID from now.
+ * Returns ['code', 'until' (unix, null when lasting)], or null if it can't be made.
  * $bookingId null is a dashboard test message.
  */
-function tg_nudge_coupon(PDO $pdo, string $name, ?int $bookingId, int $now): ?array
+function tg_nudge_coupon(PDO $pdo, string $name, ?int $bookingId, int $now, bool $lasting): ?array
 {
     $note = $bookingId === null ? 'Checkout coupon, test message' : 'Checkout coupon, booking ' . $bookingId;
-    if ($bookingId !== null && ($made = tg_nudge_coupon_made($pdo, $bookingId)) !== null) {
+    $made = $lasting ? tg_nudge_coupon_kept($pdo, $bookingId, $note)
+        : ($bookingId !== null ? tg_nudge_coupon_made($pdo, $bookingId) : null);
+    if ($made !== null) {
         return $made;
     }
     $base = tg_nudge_code_base($name);
-    $until = $now + TG_NUDGE_VALID;
+    $until = $lasting ? null : $now + TG_NUDGE_VALID;
     $insert = $pdo->prepare("INSERT IGNORE INTO coupons (code, discount_type, discount_value, starts_at, ends_at, max_uses, batch, note)
         VALUES (?, 'amount', ?, NULL, ?, ?, ?, ?)");
     $tries = array_merge([''], range('B', 'Z'));
@@ -329,7 +335,7 @@ function tg_nudge_coupon(PDO $pdo, string $name, ?int $bookingId, int $now): ?ar
     }
     foreach ($tries as $suffix) {
         $code = $base . $suffix;
-        $insert->execute([$code, TG_NUDGE_OFF_PAISE, tg_ist($until), TG_NUDGE_MAX_USES, TG_NUDGE_BATCH, $note]);
+        $insert->execute([$code, TG_NUDGE_OFF_PAISE, $until !== null ? tg_ist($until) : null, $lasting ? 1 : TG_NUDGE_MAX_USES, TG_NUDGE_BATCH, $note]);
         if ($insert->rowCount() === 1) {
             return ['code' => $code, 'until' => $until];
         }
@@ -338,17 +344,40 @@ function tg_nudge_coupon(PDO $pdo, string $name, ?int $bookingId, int $now): ?ar
 }
 
 /**
- * The checkout coupon already made for one booking (by its WhatsApp message or its email,
+ * The 2-hour coupon already made for one booking (by its WhatsApp message or its email,
  * whichever went first), as ['code', 'until' (unix)], or null if none was made yet.
  * Both share it, so the person gets one code.
  */
 function tg_nudge_coupon_made(PDO $pdo, int $bookingId): ?array
 {
-    $find = $pdo->prepare('SELECT code, ends_at FROM coupons WHERE batch = ? AND note = ? ORDER BY id LIMIT 1');
+    $find = $pdo->prepare('SELECT code, ends_at FROM coupons WHERE batch = ? AND note = ? AND ends_at IS NOT NULL ORDER BY id LIMIT 1');
     $find->execute([TG_NUDGE_BATCH, 'Checkout coupon, booking ' . $bookingId]);
     $c = $find->fetch();
     return $c ? ['code' => (string) $c['code'],
         'until' => (new DateTimeImmutable((string) $c['ends_at'], new DateTimeZone('Asia/Kolkata')))->getTimestamp()] : null;
+}
+
+/**
+ * The lasting coupon this person has and has not used yet (from any of their bookings, by
+ * email or phone number), or null. $bookingId null looks for the test message's.
+ */
+function tg_nudge_coupon_kept(PDO $pdo, ?int $bookingId, string $note): ?array
+{
+    $notes = [$note];
+    if ($bookingId !== null) {
+        $q = $pdo->prepare("SELECT b.id FROM bookings me JOIN contacts c ON c.id = me.contact_id
+            JOIN contacts pc ON pc.id = c.id OR (c.phone <> '' AND pc.phone = c.phone)
+            JOIN bookings b ON b.contact_id = pc.id WHERE me.id = ?");
+        $q->execute([$bookingId]);
+        foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $id) {
+            $notes[] = 'Checkout coupon, booking ' . $id;
+        }
+    }
+    $find = $pdo->prepare('SELECT code FROM coupons WHERE batch = ? AND max_uses = 1 AND used = 0 AND paused = 0 AND ends_at IS NULL
+        AND note IN (' . implode(',', array_fill(0, count($notes), '?')) . ') ORDER BY id LIMIT 1');
+    $find->execute(array_merge([TG_NUDGE_BATCH], $notes));
+    $c = $find->fetch();
+    return $c ? ['code' => (string) $c['code'], 'until' => null] : null;
 }
 
 /**
@@ -505,7 +534,7 @@ function tg_wa_values(array $config, string $template, array $row): array
             $code = (string) ($row['coupon_code'] ?? tg_nudge_code_base((string) ($row['name'] ?? '')));
             $until = (int) ($row['coupon_until'] ?? (rp_now($config) + TG_NUDGE_VALID));
             $time = (new DateTimeImmutable('@' . $until))->setTimezone(new DateTimeZone('Asia/Kolkata'))->format('g:i A') . ' IST';
-            return ['body' => [$first, $event, $code, $time], 'buttons' => [$code]];
+            return ['body' => $template === 'nudge_video' ? [$first, $event, $code] : [$first, $event, $code, $time], 'buttons' => [$code]];
         default:
             return ['body' => [$first], 'buttons' => [$token]];
     }

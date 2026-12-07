@@ -565,6 +565,9 @@ function admin_rule_sample(PDO $pdo, array $config, array $r, array $t, int $now
         }
     }
     $sample = ['name' => 'Priya Sharma', 'session_at' => rp_next_session($now)->format('Y-m-d H:i:s')];
+    if (in_array('coupon', tg_wat_slots($t), true)) {
+        $sample['coupon'] = tg_nudge_coupon($pdo, $sample['name'], null, $now, true)['code'] ?? null; // a real one, so the test's button works
+    }
     return [tg_wat_values($config, $t, $sample, $fixed, $now), 'Priya Sharma'];
 }
 
@@ -603,7 +606,8 @@ function admin_rule_action(PDO $pdo, array $config, string $action): void
         if (isset($s['buttons'])) {
             foreach ($s['buttons'] as $b) {
                 $buttons[] = $b['type'] === 'URL'
-                    ? ['type' => 'URL', 'text' => $b['text'], 'url' => str_replace('{site}', tg_site($config), (string) $b['url']), 'example' => '', 'field' => 'fixed']
+                    ? ['type' => 'URL', 'text' => $b['text'], 'url' => str_replace('{site}', tg_site($config), (string) $b['url']),
+                        'example' => isset($b['value']) ? str_replace(['{site}', '{{1}}'], [tg_site($config), $b['value']], (string) $b['url']) : '', 'field' => $b['field'] ?? 'fixed']
                     : ['type' => 'QUICK_REPLY', 'text' => $b['text']];
             }
         } elseif (isset($s['button'])) {

@@ -85,11 +85,12 @@ const TG_RULE_FUNNEL = [
             'examples' => ['Priya', 'Sunday 6 Dec, 3 PM IST'], 'fields' => TG_RULE_FUNNEL_LEAD_FIELDS,
             'buttons' => [['type' => 'URL', 'text' => 'Save my seat', 'url' => '{site}/masterclass/?utm_source=whatsapp&utm_medium=funnel&utm_campaign=l3']]]],
     'funnel_l4' => ['step' => 'L4', 'name' => 'Funnel L4: We start today', 'trigger' => 'lead_before', 'value' => '5', 'delay' => 0, 'audience' => [], 'funnel' => true,
-        'about' => 'Session day at 10 AM, to leads from the last 7 days who have not paid: last call. Marketing.',
+        'about' => 'Session day at 10 AM, to leads from the last 7 days who have not paid: last call, with their ₹200 coupon (the one they have, or a new one). Marketing.',
         'template' => ['name' => 'mc_fv_l4_today', 'category' => 'MARKETING', 'video' => 'mc-fv-l4-v1.mp4',
-            'body' => "Hi {{1}}, the masterclass is today, {{2}}, live on Zoom.\n\nBookings close 15 minutes before we start. If you want to join us, tap below.",
-            'examples' => ['Priya', 'Sunday 6 Dec, 3 PM IST'], 'fields' => TG_RULE_FUNNEL_LEAD_FIELDS,
-            'buttons' => [['type' => 'URL', 'text' => 'Save my seat', 'url' => '{site}/masterclass/?utm_source=whatsapp&utm_medium=funnel&utm_campaign=l4']]]],
+            'body' => "Hi {{1}}, the masterclass is today, {{2}}, live on Zoom.\n\nYour ₹200 coupon is {{3}}. It works one time. Bookings close 15 minutes before we start. Tap below and your coupon is already applied.",
+            'examples' => ['Priya', 'Sunday 6 Dec, 3 PM IST', 'PRIYA200'], 'fields' => ['first_name', 'next_session', 'coupon'],
+            'buttons' => [['type' => 'URL', 'text' => 'Save my seat', 'url' => '{site}/masterclass/?utm_source=whatsapp&utm_medium=funnel&utm_campaign=l4&coupon={{1}}',
+                'field' => 'coupon', 'value' => 'PRIYA200']]]],
     'funnel_b1' => ['step' => 'B1', 'name' => 'Funnel B1: Welcome to the batch', 'trigger' => 'paid', 'value' => '', 'delay' => 30, 'audience' => [], 'funnel' => false,
         'about' => '30 minutes after paying: welcome, and what happens next. Utility.',
         'template' => ['name' => 'mc_fv_b1_welcome', 'category' => 'UTILITY', 'video' => 'mc-fv-b1-v1.mp4',
@@ -629,14 +630,18 @@ function tg_rule_plan_one(PDO $pdo, array $config, array $r, int $now): int
         if (!empty($s['session_at'])) {
             $person['session_at'] = (string) $s['session_at'];
         }
-        $values = tg_wat_values($config, $t, $person, $fixed, $now);
-        $why = $values['missing'] ? 'Nothing to fill ' . implode(', ', $values['missing']) : null;
         // Who may get it, checked now and again when it goes. Quiet hours and the daily limit only hold it.
-        if ($why === null) {
-            $why = tg_wa_can_message($pdo, $config, $phone, 'template', $now);
-        }
+        $why = tg_wa_can_message($pdo, $config, $phone, 'template', $now);
         if ($why === null && $category === 'MARKETING' && tg_wa_marketing_off($pdo, $phone)) {
             $why = 'They turned off marketing from you in WhatsApp';
+        }
+        // A lead's personal coupon: the one they have not used yet, or a new one. Only for someone who will get the message.
+        if ($why === null && $s['check'] === 'unpaid' && $s['booking'] !== null && in_array('coupon', tg_wat_slots($t), true)) {
+            $person['coupon'] = tg_nudge_coupon($pdo, (string) $person['name'], (int) $s['booking'], $now, true)['code'] ?? null;
+        }
+        $values = tg_wat_values($config, $t, $person, $fixed, $now);
+        if ($why === null && $values['missing']) {
+            $why = 'Nothing to fill ' . implode(', ', $values['missing']);
         }
         unset($values['missing']);
         $params = ['body' => $values['body'], 'buttons' => (object) $values['buttons'], 'name' => tg_first_name((string) $person['name'])];

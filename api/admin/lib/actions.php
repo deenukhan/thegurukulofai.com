@@ -321,9 +321,10 @@ function admin_wa_test(PDO $pdo, array $config, string $template, string $to): v
         return;
     }
     $sample = ['name' => 'Priya Sharma', 'session_at' => rp_next_session(time())->format('Y-m-d H:i:s'), 'join_token' => 'sample0000000000000000ab'];
-    if ($template === 'nudge') {
-        // A real coupon, so the test's button works: PRIYA200 (or PRIYA200B...), 2 hours, Checkout coupons batch.
-        $coupon = tg_nudge_coupon($pdo, $sample['name'], null, time());
+    if ($template === 'nudge' || $template === 'nudge_video') {
+        // A real coupon, so the test's button works: PRIYA200 (or PRIYA200B...), Checkout coupons batch.
+        // 2 hours, or with the video until it is used once.
+        $coupon = tg_nudge_coupon($pdo, $sample['name'], null, time(), $template === 'nudge_video');
         if ($coupon === null) {
             admin_flash('bad', 'Not sent: the test coupon could not be made.');
             return;

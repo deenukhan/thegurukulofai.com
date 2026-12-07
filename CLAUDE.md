@@ -548,11 +548,11 @@ emptying `test_numbers`.
   The confirmation, day-before (`mc_reminder_day_before`) and 3-hour (`mc_reminder_3_hours`) messages say the
   joining link comes at 2:45 PM instead. The emails still carry the join link as before.
 - **Video checkout coupon (L1, `nudge_video`, `mc_fv_l1_coupon`, marketing, 1 Dec 2026):** the coupon with Deenu's video
-  on top and one line more ("this short video is from Deenu"); the button "Finish my booking" carries the funnel's tags
+  on top; the button "Finish my booking" carries the funnel's tags
   before `coupon={{1}}` (the page reads `coupon` anywhere in the link). The worker sends it instead of `mc_checkout_coupon`
   only when Settings has its video (`whatsapp.coupon_video`, a Bunny link) and Meta approved it, as last read from Meta or
   heard by the webhook (`tg_wa_known_states`, private `whatsapp-template-states.json`); otherwise, or if Meta refuses it, the
-  plain one goes in the same run. The outbox row stays template `nudge`. Submit to Meta skips it until its video is set;
+  plain one goes in the same run, with its own 2-hour coupon. The outbox row stays template `nudge`. Submit to Meta skips it until its video is set;
   the health checks and the WhatsApp tab's count leave it out until then.
 - **Checkout coupon (template `nudge`, `mc_checkout_coupon`, marketing):** someone who filled the pop-up but hasn't paid
   10 minutes after their **last** try gets one WhatsApp **and one email** (`tg_nudge_email` in `emails.php`, added 2 Dec 2026)
@@ -560,8 +560,11 @@ emptying `test_numbers`.
   The email goes even when WhatsApp is off, paused, refused by Meta (131049) or the person said STOP; the pop-up's "we may send
   you a reminder" line covers it. A message whose shared code ends within 15 minutes is cancelled, not sent. The coupon card on
   Messages > WhatsApp shows one row per person with the WhatsApp and Email results. Each person gets a coupon (PRIYA200; PRIYA200B if
-  taken; FRIEND200 without English letters): ₹200 off, 2 hours from sending, 3 uses (a failed retry takes a use),
-  made at send time in coupon batch `c0c0c200`. One per person per session; never if they paid since (same email or
+  taken; FRIEND200 without English letters), ₹200 off, made at send time in coupon batch `c0c0c200`. **Two kinds (8 Dec 2026):** with
+  the video message it is **lasting**: no end date, one use (`max_uses` 1), counted when a seat is paid with it (`tg_coupon_paid`),
+  not when the payment window opens, and the person keeps the same code until they use it. With the older plain message,
+  whose approved words say 2 hours, it works 2 hours from sending with 3 uses (a failed retry takes a use). The email follows
+  whichever kind goes. One per person per session; never if they paid since (same email or
   phone), said STOP (stops the WhatsApp one only), or the try is over 3 hours old. Off until switched on in Settings (`whatsapp.checkout_coupon`).
   Constants `TG_NUDGE_*` in `whatsapp.php`; the amount and hours are also in the template wording. The WhatsApp tab
   shows sent, paid with it and ₹ recovered. Checkout times are stamped from PHP's clock (`tg_save_lead`).
@@ -622,7 +625,7 @@ emptying `test_numbers`.
   the numbers, a missing example, a variable in the header or footer, header newlines or emoji, button text over 25, a
   WhatsApp link in a button, a link variable not at the very end) and warns on offer words in a utility template.
   Errors block submitting; warnings don't. Each variable is filled at send time from a field (`TG_WA_FIELDS`: first
-  name, full name, their paid session, the next session, the event name, or text typed when sending). Submitted
+  name, full name, their paid session, the next session, the event name, a lead's ₹200 coupon (filled only by rules for unpaid leads), or text typed when sending). Submitted
   templates are never edited: "Duplicate" makes `<name>_v2`. Deleting a draft just removes it; deleting a submitted
   one deletes it at Meta too and keeps the row, because Meta blocks the name for about 30 days. Status, category and
   quality come from the webhook and from reading Meta's list (all pages) when the page opens, at most every 10 minutes,
@@ -637,7 +640,7 @@ emptying `test_numbers`.
   Submitting fetches the video (16 MB at most) and uploads it through Meta's Resumable Upload API (`POST /{app-id}/uploads`
   with file_name, file_length and file_type in the query and the token in the header, then `POST /upload:<session>` with
   `Authorization: OAuth <token>` and `file_offset: 0`), and sends `format: VIDEO` with `example.header_handle` (`tg_wa_upload_sample`).
-  It needs `whatsapp.app_id` in the private config (not a secret). Every send of a dashboard template goes through `tg_wat_send`,
+  The app id comes from `whatsapp.app_id` in the private config, else from Meta (`GET /app` with the token). Every send of a dashboard template goes through `tg_wat_send`,
   which puts `{type: header, parameters: [{type: video, video: {link}}]}` first, so the inbox, broadcasts, rules and tests all
   carry it. An approved video template's link can be changed on its page ("Change video", `wat_video`) without a new review,
   for a re-recorded clip under a new file name. The preview shows a placeholder, never the video; the inbox stores "[a video]".
@@ -726,7 +729,8 @@ emptying `test_numbers`.
     rules (`TG_RULE_FUNNEL`, presets `funnel_*`), seeded off by schema 14 and deletable (the two older presets still aren't):
     L2 unpaid 1,440, L3 unpaid 2,880, L4 `lead_before` 5, B1 paid +30 minutes, B2 to B6 125/101/77/53/29 hours before,
     A1 2 hours after (one each for with and without the add-on), A2 16 hours after. B1 and both A1s are not marked funnel, so
-    the welcome and the thank-you never push the next morning's video out. L1 is the built-in checkout coupon. "Make its
+    the welcome and the thank-you never push the next morning's video out. L1 is the built-in checkout coupon. L4 carries the lead's
+    lasting coupon in its words and button link: the one they have not used, or a new one made at planning. "Make its
     template" writes the step's draft (`mc_fv_l2_build` ... `mc_fv_a2_challenge`) with the words, variables and buttons from
     the scripts doc and a video header whose link is pasted in once the video is on Bunny (the card names the file to
     record, `mc-fv-<step>-v1.mp4`). Lead steps' buttons link to `/masterclass/`, A1 without the add-on to `/recording/buy/`,

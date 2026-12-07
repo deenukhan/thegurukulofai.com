@@ -276,9 +276,10 @@ function tg_outbox_run(array $config, int $now): array
                 continue;
             }
         }
-        // A checkout coupon whose code (made by the other channel's message) has ended,
+        // A 2-hour checkout coupon whose code (made by the other channel's message) has ended,
         // or ends within 15 minutes, is not sent: the code would not work.
-        if ($row['template'] === 'nudge' && $row['booking_id'] !== null
+        $nudge = $row['template'] === 'nudge' ? tg_nudge_template($config) : '';
+        if ($nudge === 'nudge' && $row['booking_id'] !== null
             && ($made = tg_nudge_coupon_made($pdo, (int) $row['booking_id'])) !== null && $made['until'] <= $now + 900) {
             $drop->execute(['The coupon had already ended', $row['id']]);
             $sum['cancelled'] += $drop->rowCount();
@@ -295,26 +296,37 @@ function tg_outbox_run(array $config, int $now): array
         $values = null;
         try {
             if ($row['template'] === 'nudge') {
-                // Made at the last moment, so the 2 hours start when the first message goes.
-                // The email and the WhatsApp message share it.
-                $coupon = tg_nudge_coupon($pdo, (string) $row['name'], (int) $row['booking_id'], $now);
+                // Made at the last moment, so a 2-hour one starts when the first message goes.
+                // The email and the WhatsApp message share it. The video message's lasts until used.
+                $coupon = tg_nudge_coupon($pdo, (string) $row['name'], (int) $row['booking_id'], $now, $nudge === 'nudge_video');
                 if ($coupon === null) {
                     throw new RuntimeException('the personal coupon could not be made');
+                }
+                if ($coupon['until'] === null) {
+                    // One they already had: the dashboard's coupon list shows it with this checkout now.
+                    $pdo->prepare('UPDATE coupons SET note = ? WHERE code = ?')->execute(['Checkout coupon, booking ' . $row['booking_id'], $coupon['code']]);
                 }
                 $row['coupon_code'] = $coupon['code'];
                 $row['coupon_until'] = $coupon['until'];
                 if ($channel === 'whatsapp') {
                     // The video version (L1 of the funnel) once approved and its video is set.
-                    $row['send_as'] = tg_nudge_template($config);
+                    $row['send_as'] = $nudge;
                 }
             }
             if ($channel === 'whatsapp') {
-                $values = tg_wa_values($config, $row['template'], $row);
+                $values = tg_wa_values($config, $row['send_as'] ?? $row['template'], $row);
                 $sent = tg_wa_send($config, $row['send_as'] ?? $row['template'], $row['to_addr'], $values);
                 if (!$sent['ok'] && ($row['send_as'] ?? '') === 'nudge_video' && !$sent['retry']) {
-                    // Meta refused the video one (say it was paused since): the plain coupon goes instead.
-                    $row['send_as'] = 'nudge';
-                    $sent = tg_wa_send($config, 'nudge', $row['to_addr'], $values);
+                    // Meta refused the video one (say it was paused since): the plain message goes
+                    // instead, with the 2-hour coupon its words promise.
+                    $coupon = tg_nudge_coupon($pdo, (string) $row['name'], (int) $row['booking_id'], $now, false);
+                    if ($coupon !== null && $coupon['until'] > $now + 900) {
+                        $row['send_as'] = 'nudge';
+                        $row['coupon_code'] = $coupon['code'];
+                        $row['coupon_until'] = $coupon['until'];
+                        $values = tg_wa_values($config, 'nudge', $row);
+                        $sent = tg_wa_send($config, 'nudge', $row['to_addr'], $values);
+                    }
                 }
                 $ok = $sent['ok'];
                 $messageId = $sent['id'];
