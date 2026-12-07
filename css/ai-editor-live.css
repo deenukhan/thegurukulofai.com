@@ -420,8 +420,8 @@
 
 /* ---------- Booking bar ---------- */
 .el .dock { position: fixed; inset: auto 0 0; z-index: 90; display: flex; justify-content: center; padding: 12px 14px calc(14px + env(safe-area-inset-bottom)); pointer-events: none; }
-.el .dock-in { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; max-width: 640px; padding: 11px 12px 15px 20px; border-radius: 18px; background: rgba(20, 34, 52, 0.96); color: #ece7d8; box-shadow: 0 20px 44px -14px rgba(0, 0, 0, 0.5); opacity: 0; transform: translateY(16px); visibility: hidden; transition: opacity 0.3s, transform 0.3s, visibility 0.3s; }
-.el .dock.is-on .dock-in { opacity: 1; transform: none; visibility: visible; pointer-events: auto; }
+.el .dock-in { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; max-width: 640px; padding: 11px 12px 15px 20px; border-radius: 18px; background: rgba(20, 34, 52, 0.96); color: #ece7d8; box-shadow: 0 20px 44px -14px rgba(0, 0, 0, 0.5); opacity: 0; transform: translateY(16px); visibility: hidden; transition: opacity 0.15s, transform 0.15s, visibility 0.15s; }
+.el .dock.is-on .dock-in { transition-duration: 0.3s; opacity: 1; transform: none; visibility: visible; pointer-events: auto; }
 .el .dock b { display: block; font-size: 16px; line-height: 1.4; }
 .el .dock-when { display: block; font-size: 13px; line-height: 1.4; color: #b4bdcb; }
 .el .dock .p-only { display: none; }
@@ -509,9 +509,11 @@
   .el .asks summary { padding: 18px 0; font-size: 19px; }
   .el .bill li { padding-inline: 18px; font-size: 16px; }
   .el .bill-pay { padding-inline: 18px; }
-  /* Phones: the bar is always there, one centred button */
-  .el .dock { padding: 10px 12px calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(253, 252, 250, 0.96) 35%); }
-  .el .dock-in { max-width: 520px; padding: 0; background: none; box-shadow: none; opacity: 1; transform: none; visibility: visible; pointer-events: auto; }
+  /* Phones: one centred button, there whenever no other button is on screen */
+  .el .dock { padding: 10px 12px calc(14px + env(safe-area-inset-bottom)); }
+  .el .dock::before { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent, rgba(253, 252, 250, 0.96) 35%); opacity: 0; transition: opacity 0.15s; }
+  .el .dock.is-on::before { opacity: 1; }
+  .el .dock-in { position: relative; max-width: 520px; padding: 0; background: none; box-shadow: none; }
   .el .dock-in > span { display: none; }
   .el .dock .buy { flex: 1; padding: 17px; font-size: 18px; }
   .el .dock .p-only { display: inline; }

@@ -5,14 +5,20 @@
   const $ = (s) => document.querySelector(s);
   const hasIO = 'IntersectionObserver' in window;
 
-  // Laptops: the bar shows once the first button is gone, and hides beside the price card. Phones always show it (CSS).
+  // The bar steps aside whenever one of the page's own buttons is on screen, so two never overlap.
+  // Laptops also wait until the first button has been scrolled past, to keep the video clear.
   const dock = $('.dock');
   if (hasIO) {
-    let first = true;
-    let price = false;
-    const update = () => dock.classList.toggle('is-on', !first && !price);
-    new IntersectionObserver(([e]) => { first = e.isIntersecting || e.boundingClientRect.top > 0; update(); }).observe($('#hero-cta'));
-    new IntersectionObserver(([e]) => { price = e.isIntersecting; update(); }).observe($('#price-cta'));
+    const hero = $('#hero-cta');
+    const phone = window.matchMedia('(max-width: 720px)');
+    const onScreen = new Set();
+    const update = () => dock.classList.toggle('is-on', !onScreen.size && (phone.matches || hero.getBoundingClientRect().top < 0));
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((e) => onScreen[e.isIntersecting ? 'add' : 'delete'](e.target));
+      update();
+    }, { rootMargin: '0px 0px 20px 0px' });
+    document.querySelectorAll('main .buy').forEach((b) => io.observe(b));
+    phone.addEventListener('change', update);
   } else dock.classList.add('is-on');
 
   const more = $('.more-btn');
