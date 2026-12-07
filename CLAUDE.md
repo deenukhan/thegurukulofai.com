@@ -491,6 +491,13 @@ several buttons, `ui_tick` row boxes, `ui_pager`), so every page looks the same.
   `wa_templates.header_type`/`header_url` and `wa_rules.funnel`, and seeds the 12 funnel rules once; 15 added
   `admin_auth.user` (one two-step row per person) and widened `audit.actor` to 64). `api/admin/lib` and `api/admin/views` return 404 from the web (`.htaccess`).
 
+## AI Editor Live page (`/ai-editor-live/`)
+- A long-form page for the same masterclass: warm paper, Fraunces headlines, orange 3D buttons. Layout modelled on a webinar page Deenu liked; all copy, drawings and proof are our own. `noindex`.
+- Files: `ai-editor-live/index.html`, `css/ai-editor-live.css` (all scoped to `body.el`), `js/ai-editor-live.js` (booking bar, "see more", reveal).
+- Shares the checkout pop-up, dates and prices (`js/masterclass.js`) and the VSL player and looping clips (`js/ai-video-editing.js`). If the pop-up markup changes on `/masterclass/`, copy it here too.
+- Don't give a section `id="proof"`: `js/masterclass.js` hides it on pages without the proof wall.
+- Copy promises what the session teaches and shows, not that people build along. No fake scarcity, refunds or made-up item values.
+
 ## Masterclass VSL pages (7 Dec 2026)
 
 - `/masterclass-with-vsl/` has the VSL right under the headline; `/masterclass-with-vsl-2/` keeps the main hero and shows the VSL
