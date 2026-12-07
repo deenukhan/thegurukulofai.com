@@ -136,7 +136,9 @@
     if (!scrubbing) return;
     scrubbing = false;
     clearTimeout(holdTimer);
-    seek(target);
+    // Go straight there: don't wait for an earlier seek that is still loading
+    queued = null;
+    if (!(v.seeking && Math.abs(v.currentTime - target) < 0.05)) v.currentTime = target;
     if (resume) play();
     box.classList.remove('is-scrubbing');
     moveTip(target); // its width changes back
