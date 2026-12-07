@@ -138,6 +138,7 @@
 .cc .hero h1 .g-light { display: inline-block; }
 .cc .hero .sub { margin: 10px auto 28px; font-size: 18px; line-height: 1.5; text-align: center; text-wrap: balance; color: var(--ink); }
 .cc .highlight { background: linear-gradient(transparent 57%, #fff1a2 57%, #fff1a2 94%, transparent 94%); }
+.cc .hero h1 + .hero-grid { margin-top: 26px; }
 .cc .hero-grid { display: grid; grid-template-columns: minmax(0, 1.53fr) minmax(0, 1fr); gap: 28px; align-items: center; }
 .cc .hero-video, .cc .hero-offer { min-width: 0; }
 .cc .hero-offer { text-align: center; }
@@ -1218,6 +1219,9 @@
 @media (max-width: 600px) {
   .cc .hero { padding: 18px 0 32px; }
   .cc .hero h1 { font-size: clamp(28px, 7.2vw, 32px); line-height: 1.14; }
+  /* Set line breaks: Safari does not balance a heading with an inline-block in it, so "Hours" fell alone */
+  .cc .hero h1 .ln { display: block; }
+  .cc .hero h1 + .hero-grid { margin-top: 16px; }
   .cc .hero .sub { margin: 8px auto 16px; font-size: 17px; line-height: 1.4; }
   .cc .hero-grid { gap: 16px; }
   .cc .sale-content { padding: 12px; }
@@ -1293,7 +1297,7 @@
   .cc .wrap, .cc .hero > .wrap, .cc .yt-proof .inner, .cc .rb-inner, .cc .sp-inner, .cc .instructor-inner, .cc .footer-inner, .cc .faq-inner, .cc .refund-card { width: calc(100% - 32px); }
   .cc .cta { font-size: 20px; padding: 12px 10px; }
   .cc .cta .guarantee { font-size: 15px; }
-  .cc .hero h1 { font-size: 28px; }
+  .cc .hero h1 { font-size: clamp(24px, 7.8vw, 28px); }
   .cc .sec-copy, .cc .rb-lede, .cc .instructor-copy { font-size: 18px; }
   .cc .learn-card { padding: 23px 16px 26px; }
   .cc .learn-reassurance { font-size: 20px; }
