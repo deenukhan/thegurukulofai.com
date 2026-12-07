@@ -143,101 +143,8 @@
 .cc .hero-video, .cc .hero-offer { min-width: 0; }
 .cc .hero-offer { text-align: center; }
 
-/* 16:9 player, styled like a hosted video player */
-.cc .film {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  border-radius: 17px;
-  overflow: hidden;
-  background: #11223d;
-  outline: 1px solid #25426b;
-  box-shadow: 0 22px 44px #0b2d6926, 0 4px 12px #0b2d6914;
-}
-.cc .film video { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: contain; }
-.cc .film-play {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  display: grid;
-  place-items: center;
-  width: 96px;
-  height: 64px;
-  border: 0;
-  border-radius: 4px;
-  background: #2949e5;
-  transform: translate(-50%, -50%);
-  box-shadow: 0 6px 24px #0005;
-  transition: background 0.15s, transform 0.15s;
-  z-index: 2;
-}
-.cc .film-play svg { width: 34px; height: 34px; fill: #fff; }
-.cc .film-play:hover { background: #3a5bff; transform: translate(-50%, -50%) scale(1.04); }
-.cc .film.is-playing .film-play { opacity: 0; pointer-events: none; }
-/* Plays muted on arrival; this button brings the sound in and restarts from the top */
-.cc .film-sound {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  z-index: 3;
-  display: none;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 20px 12px 16px;
-  border: 0;
-  border-radius: 6px;
-  background: #2949e5e6;
-  color: #fff;
-  font: 600 16px/1.2 Poppins, Arial, sans-serif;
-  transform: translate(-50%, -50%);
-  box-shadow: 0 6px 24px #0005;
-  transition: background 0.15s, transform 0.15s;
-  animation: ccSoundPulse 2.4s ease-in-out infinite;
-}
-.cc .film-sound svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.cc .film-sound svg .fill { fill: currentColor; stroke: none; }
-.cc .film-sound:hover { background: #3a5bff; transform: translate(-50%, -50%) scale(1.04); }
-.cc .film.is-playing.is-muted .film-sound { display: inline-flex; }
-@keyframes ccSoundPulse { 0%, 100% { box-shadow: 0 6px 24px #0005, 0 0 0 0 #2949e566; } 50% { box-shadow: 0 6px 24px #0005, 0 0 0 10px #2949e500; } }
-/* Phones: low on the left, clear of the face and the captions */
-@media (max-width: 600px) {
-  .cc .film-sound { left: 10px; top: 62%; font-size: 14px; padding: 10px 16px 10px 12px; }
-  .cc .film-sound, .cc .film-sound:hover { transform: translateY(-50%); }
-}
-.cc .film-bar {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 36px;
-  padding: 0 8px 0 0;
-  background: #2949e5e6;
-  color: #fff;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-/* Hidden while it plays, so it never covers the captions. Pausing or hovering brings it back. */
-.cc .film-bar { transition: opacity 0.2s; }
-.cc .film.is-playing .film-bar { opacity: 0; pointer-events: none; }
-.cc .film.is-playing:has(:focus-visible) .film-bar { opacity: 1; pointer-events: auto; }
-@media (hover: hover) { .cc .film.is-playing:hover .film-bar { opacity: 1; pointer-events: auto; } }
-.cc .film-btn { display: grid; place-items: center; width: 34px; height: 36px; padding: 0; border: 0; background: transparent; color: #fff; }
-.cc .film-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.cc .film-toggle { width: 40px; background: #0000002e; }
-.cc .film-toggle svg { fill: currentColor; stroke: none; }
-.cc .film-btn .fill { fill: currentColor; }
-.cc .film .i-pause { display: none; }
-.cc .film.is-playing .i-play { display: none; }
-.cc .film.is-playing .i-pause { display: block; }
-.cc .film.is-muted .film-mute path:last-child { opacity: 0.3; }
-.cc .film-track { position: relative; flex: 1; height: 4px; border-radius: 2px; background: #ffffff4d; cursor: pointer; }
-.cc .film-track::before { content: ""; position: absolute; inset: -14px 0; }
-.cc .film-track i { position: absolute; inset: 0 auto 0 0; width: var(--p, 0%); border-radius: 2px; background: #fff; }
-.cc .film-track b { position: absolute; top: 50%; left: var(--p, 0%); width: 12px; height: 12px; border-radius: 50%; background: #fff; transform: translate(-50%, -50%); }
+/* The VSL player itself is css/video-player.css */
+.cc .vp { --vp-accent: #2949e5; --vp-fill: #4f74ff; --vp-radius: 17px; outline: 1px solid #25426b; box-shadow: 0 22px 44px #0b2d6926, 0 4px 12px #0b2d6914; }
 
 /* Sale box with a travelling gradient edge */
 .cc .sale-box {
@@ -1126,7 +1033,7 @@
   .cc .hero h1 { font-size: clamp(32px, 5.8vw, 48px); letter-spacing: -0.03em; }
   .cc .hero .sub { font-size: 21px; margin: 8px auto 28px; }
   .cc .hero-grid { grid-template-columns: 1fr; gap: 30px; }
-  .cc .film { border-radius: 14px; }
+  .cc .vp { --vp-radius: 14px; }
   .cc .trust-badge { font-size: 17px; padding: 12px 18px; }
   .cc .learn-card { padding: 25px 28px 28px; border-radius: 20px; }
   .cc .learn-reassurance { font-size: 21px; margin-bottom: 9px; }
@@ -1232,7 +1139,6 @@
   .cc .price strong { font-size: 48px; }
   .cc .terms { font-size: 14px; }
   .cc .hero .cta .guarantee { font-size: 13px; }
-  .cc .film-play { width: 76px; height: 50px; }
   .cc .style-showcase { --h: clamp(240px, 68vw, 300px); }
   .cc .styles-track { gap: 18px; }
   .cc .style-frame { border-radius: 11px; }

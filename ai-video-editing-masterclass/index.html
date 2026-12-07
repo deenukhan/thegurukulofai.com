@@ -26,7 +26,8 @@
 
   <link rel="stylesheet" href="../css/base.css?v=37">
   <link rel="stylesheet" href="../css/masterclass.css?v=46">
-  <link rel="stylesheet" href="../css/ai-video-editing.css?v=7">
+  <link rel="stylesheet" href="../css/video-player.css?v=1">
+  <link rel="stylesheet" href="../css/ai-video-editing.css?v=8">
 </head>
 <body class="cc">
 
@@ -46,32 +47,39 @@
 
         <div class="hero-grid">
           <div class="hero-video">
-            <div class="film" data-film>
+            <div class="vp is-muted" data-vp data-len="154.77" data-sheets="https://tgai-cdn-2.b-cdn.net/masterclass/vsl-sheet-v1-">
               <!-- Phones get the 720p file, everything else the 1080p one -->
               <video muted autoplay loop playsinline preload="auto" poster="https://tgai-cdn-2.b-cdn.net/masterclass/vsl-poster-v1.webp">
                 <source media="(max-width: 820px)" src="https://tgai-cdn-2.b-cdn.net/masterclass/vsl-720-v1.mp4" type="video/mp4">
                 <source src="https://tgai-cdn-2.b-cdn.net/masterclass/vsl-1080-v1.mp4" type="video/mp4">
               </video>
-              <button type="button" class="film-sound" aria-label="Turn the sound on">
+              <canvas class="vp-cover" width="384" height="216" aria-hidden="true"></canvas>
+              <i class="vp-spin" aria-hidden="true"></i>
+              <button type="button" class="vp-sound" aria-label="Turn the sound on">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" class="fill"/><path d="M16 9l5 6M21 9l-5 6"/></svg>
                 <span>Click for sound</span>
               </button>
-              <button type="button" class="film-play" aria-label="Play the video">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+              <button type="button" class="vp-big" aria-label="Play or pause">
+                <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" class="fill"/></svg>
+                <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" class="fill"/></svg>
               </button>
-              <div class="film-bar">
-                <button type="button" class="film-btn film-toggle" aria-label="Play or pause">
-                  <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
-                  <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
+              <div class="vp-row">
+                <button type="button" class="vp-toggle" aria-label="Play or pause">
+                  <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" class="fill"/></svg>
+                  <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" class="fill"/></svg>
                 </button>
-                <span class="film-time">0:00</span>
-                <div class="film-track"><i></i><b></b></div>
-                <button type="button" class="film-btn film-mute" aria-label="Mute or unmute">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" class="fill"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
+                <span class="vp-time">0:00</span>
+                <button type="button" class="vp-mute" aria-label="Mute or unmute">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" class="fill"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="cross" d="M16 9l5 6M21 9l-5 6"/></svg>
                 </button>
-                <button type="button" class="film-btn film-full" aria-label="Full screen">
+                <button type="button" class="vp-full" aria-label="Full screen">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
                 </button>
+              </div>
+              <div class="vp-seek" role="slider" tabindex="0" aria-label="Video position" aria-valuemin="0" aria-valuemax="154" aria-valuenow="0">
+                <div class="vp-line"><i></i></div>
+                <div class="vp-head"><b></b></div>
+                <div class="vp-tip" aria-hidden="true"><canvas width="384" height="216"></canvas><span>0:00</span></div>
               </div>
             </div>
           </div>
@@ -694,6 +702,7 @@
 
   <script src="../js/meta-pixel.js?v=1"></script>
   <script src="../js/masterclass.js?v=38"></script>
+  <script src="../js/video-player.js?v=1"></script>
   <script src="../js/ai-video-editing.js?v=5"></script>
 </body>
 </html>

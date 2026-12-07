@@ -1,0 +1,143 @@
+/* ==========================================================================
+   VSL player (js/video-player.js). Each page sets --vp-accent (buttons) and
+   --vp-fill (the played part of the bar), and can adjust --vp-radius.
+   ========================================================================== */
+.vp {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--vp-radius, 18px);
+  overflow: hidden;
+  background: #0c1220;
+  color: #fff;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.vp video, .vp .vp-cover { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: contain; }
+.vp video { cursor: pointer; }
+.vp:fullscreen { border-radius: 0; background: #000; }
+.vp.is-playing:not(.is-active):fullscreen { cursor: none; }
+.vp svg { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.vp svg .fill { fill: currentColor; stroke: none; }
+.vp button { border: 0; padding: 0; color: #fff; cursor: pointer; touch-action: manipulation; }
+
+/* Preview frame over the video while dragging */
+.vp .vp-cover { opacity: 0; pointer-events: none; transition: opacity 0.14s; }
+.vp.is-covered .vp-cover { opacity: 1; transition: none; }
+
+/* Big play / pause */
+.vp .vp-big {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 80px;
+  height: 80px;
+  margin: -40px 0 0 -40px;
+  border-radius: 50%;
+  background: var(--vp-accent);
+  box-shadow: 0 8px 28px #0006;
+  transition: opacity 0.18s, transform 0.18s;
+}
+.vp .vp-big svg { width: 36px; height: 36px; }
+.vp.is-playing .vp-big { opacity: 0; transform: scale(0.86); pointer-events: none; }
+.vp.is-scrubbing .vp-big { opacity: 0; pointer-events: none; transition: none; }
+@media (hover: hover) { .vp .vp-big:hover { transform: scale(1.06); } }
+@media (hover: none) {
+  .vp.is-playing.is-active:not(.is-muted):not(.is-scrubbing) .vp-big { opacity: 1; transform: none; pointer-events: auto; background: #0009; box-shadow: none; }
+}
+.vp .i-pause, .vp.is-playing .i-play { display: none; }
+.vp.is-playing .i-pause { display: block; }
+
+/* Muted on arrival: this brings the sound in */
+.vp .vp-sound {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 3;
+  display: none;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 24px 13px 18px;
+  border-radius: 999px;
+  background: var(--vp-accent);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+}
+.vp.is-playing.is-muted:not(.is-scrubbing) .vp-sound { display: inline-flex; }
+@media (prefers-reduced-motion: no-preference) { .vp .vp-sound { animation: vpPulse 2.2s ease-in-out infinite; } }
+@keyframes vpPulse {
+  0%, 100% { box-shadow: 0 8px 26px #0006, 0 0 0 0 #ffffff59; }
+  50%      { box-shadow: 0 8px 26px #0006, 0 0 0 11px #fff0; }
+}
+
+/* Loading ring, only if the wait is noticeable */
+.vp .vp-spin { position: absolute; left: 50%; top: 50%; z-index: 2; width: 46px; height: 46px; margin: -23px 0 0 -23px; border: 3px solid #ffffff40; border-top-color: #fff; border-radius: 50%; opacity: 0; pointer-events: none; }
+.vp.is-waiting:not(.is-scrubbing):not(.is-muted) .vp-spin { opacity: 1; transition: opacity 0.2s 0.35s; animation: vpSpin 0.8s linear infinite; }
+@keyframes vpSpin { to { transform: rotate(1turn); } }
+
+/* Shade and buttons: fade away while it plays */
+.vp .vp-row {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 44px 8px 30px;
+  background: linear-gradient(transparent, #000000b3);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.vp .vp-row button { display: grid; place-items: center; width: 44px; height: 40px; background: none; pointer-events: auto; }
+.vp .vp-time { margin-right: auto; padding-left: 2px; text-shadow: 0 1px 3px #0008; }
+.vp.is-muted .vp-mute .wave, .vp:not(.is-muted) .vp-mute .cross { display: none; }
+.vp.is-playing:not(.is-active):not(.is-held) .vp-row { opacity: 0; }
+.vp.is-playing:not(.is-active):not(.is-held) .vp-row button { pointer-events: none; }
+.vp.is-playing:has(:focus-visible) .vp-row { opacity: 1; }
+.vp.is-scrubbing .vp-row button, .vp.is-scrubbing .vp-time { opacity: 0; }
+
+/* Seek bar: always there as a thin line, 40px tall to the finger, thicker when held */
+.vp .vp-seek { position: absolute; left: 16px; right: 16px; bottom: 0; z-index: 4; height: 34px; cursor: pointer; touch-action: pan-y; outline: 0; }
+.vp .vp-seek::before { content: ""; position: absolute; inset: -6px -16px 0; }
+.vp .vp-line { position: absolute; inset: auto 0 12px; height: 6px; border-radius: 3px; overflow: hidden; background: #ffffff57; transform: scaleY(0.5); transition: transform 0.16s; }
+.vp .vp-line i { position: absolute; inset: 0; background: var(--vp-fill, #fff); transform: scaleX(var(--p, 0)); transform-origin: 0 50%; }
+.vp .vp-head { position: absolute; inset: auto 0 15px; height: 0; transform: translateX(calc(var(--p, 0) * 100%)); pointer-events: none; }
+.vp .vp-head b { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px #0007; transform: scale(0); transition: transform 0.16s; }
+.vp.is-active .vp-line, .vp:not(.is-playing) .vp-line { transform: scaleY(0.84); }
+.vp.is-active .vp-head b, .vp:not(.is-playing) .vp-head b { transform: scale(0.84); }
+.vp.is-held .vp-line { transform: scaleY(1.5); }
+.vp.is-held .vp-head b { transform: scale(1.34); }
+.vp .vp-seek:focus-visible .vp-line { box-shadow: 0 0 0 2px #fff; }
+
+/* Time above the knob; with a mouse, a small picture too */
+.vp .vp-tip { position: absolute; left: 0; bottom: 40px; display: grid; justify-items: center; gap: 6px; opacity: 0; pointer-events: none; transition: opacity 0.14s; }
+.vp .vp-tip canvas { display: none; width: 168px; height: auto; border-radius: 8px; box-shadow: 0 0 0 2px #fff, 0 8px 24px #0008; }
+.vp .vp-tip span { padding: 6px 11px; border-radius: 999px; background: #000000c7; font-size: 14px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.vp.is-scrubbing .vp-tip { opacity: 1; }
+.vp.is-scrubbing .vp-tip span { font-size: 18px; padding: 8px 14px; }
+@media (hover: hover) {
+  .vp .vp-seek:hover .vp-tip { opacity: 1; }
+  .vp:not(.is-scrubbing) .vp-seek:hover .vp-tip.has-pic canvas { display: block; }
+}
+
+@media (max-width: 640px) {
+  .vp .vp-big { width: 62px; height: 62px; margin: -31px 0 0 -31px; }
+  .vp .vp-big svg { width: 28px; height: 28px; }
+  /* Top left: never on the face or the captions */
+  .vp .vp-sound { left: 10px; top: 10px; gap: 7px; padding: 8px 14px 8px 11px; font-size: 13px; transform: none; }
+  .vp .vp-sound svg { width: 20px; height: 20px; }
+  .vp .vp-row { padding: 30px 4px 25px; font-size: 13px; }
+  .vp .vp-row button { height: 36px; }
+}

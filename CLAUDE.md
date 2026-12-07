@@ -505,10 +505,13 @@ several buttons, `ui_tick` row boxes, `ui_pager`), so every page looks the same.
   `python3 scripts/masterclass/make-vsl.py`. Never hand-edit them. `/masterclass/` itself has no VSL and stays
   as it is until Deenu picks a version (decided 7 Dec 2026).
 - The player's markup lives in `ai-video-editing-masterclass/index.html` (the script copies it), its behaviour in
-  `js/ai-video-editing.js`, and its brand look in `css/masterclass-vsl.css`.
+  `js/video-player.js`, its look in `css/video-player.css`, and each page's colours in `--vp-accent` / `--vp-fill`.
+  The gold page and `/ai-editor-live/` still use the older `[data-film]` player in `js/ai-video-editing.js`.
+- Dragging the bar shows preview frames, one per second: `vsl-sheet-v1-0.webp` (all, tiny) and `-1` to `-4` (sharper), in the same
+  Bunny folder. A new cut needs new sheets and a new `data-len`.
 - Files on Bunny under `masterclass/`: `vsl-1080-v1.mp4` (H.264 CRF 21, original audio), `vsl-720-v1.mp4` (CRF 23, screens up to
   820px wide) and `vsl-poster-v1.webp`. A new cut needs new names (`-v2`).
-- Muted preview plays only on screen; "Click for sound" restarts it and plays once. Booking clicks pause it.
+- Muted preview plays only on screen; "Click for sound" restarts it (unless they have dragged to a spot) and plays once. Booking clicks pause it.
 
 ## Masterclass WhatsApp (`api/razorpay/whatsapp.php`, `api/whatsapp/webhook.php`)
 
