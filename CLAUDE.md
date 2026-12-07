@@ -491,6 +491,18 @@ several buttons, `ui_tick` row boxes, `ui_pager`), so every page looks the same.
   `wa_templates.header_type`/`header_url` and `wa_rules.funnel`, and seeds the 12 funnel rules once; 15 added
   `admin_auth.user` (one two-step row per person) and widened `audit.actor` to 64). `api/admin/lib` and `api/admin/views` return 404 from the web (`.htaccess`).
 
+## Masterclass VSL pages (7 Dec 2026)
+
+- `/masterclass-with-vsl/` has the VSL right under the headline; `/masterclass-with-vsl-2/` keeps the main hero and shows the VSL
+  straight after it. Both are `noindex` and generated: edit `masterclass/index.html`, then run
+  `python3 scripts/masterclass/make-vsl.py`. Never hand-edit them. `/masterclass/` itself has no VSL and stays
+  as it is until Deenu picks a version (decided 7 Dec 2026).
+- The player's markup lives in `ai-video-editing-masterclass/index.html` (the script copies it), its behaviour in
+  `js/ai-video-editing.js`, and its brand look in `css/masterclass-vsl.css`.
+- Files on Bunny under `masterclass/`: `vsl-1080-v1.mp4` (H.264 CRF 21, original audio), `vsl-720-v1.mp4` (CRF 23, screens up to
+  820px wide) and `vsl-poster-v1.webp`. A new cut needs new names (`-v2`).
+- Muted preview plays only on screen; "Click for sound" restarts it and plays once. Booking clicks pause it.
+
 ## Masterclass WhatsApp (`api/razorpay/whatsapp.php`, `api/whatsapp/webhook.php`)
 
 Sent directly through Meta's WhatsApp Cloud API (no AiSensy or other middleman), from

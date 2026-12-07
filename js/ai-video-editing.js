@@ -71,7 +71,7 @@
     });
   });
 
-  /* ---------- Hero player ---------- */
+  /* ---------- VSL player (also on /masterclass-with-vsl/ and /masterclass-with-vsl-2/) ---------- */
   const film = $('[data-film]');
   if (film) {
     const v = $('video', film);
@@ -79,18 +79,32 @@
     const time = $('.film-time', film);
     const toggle = () => { if (v.paused) v.play().catch(() => {}); else v.pause(); };
     // First visit: plays muted. "Click for sound" turns it on and starts from the top.
+    // With sound it plays once, so the pitch doesn't start over by itself.
     const soundOn = () => {
       v.muted = false;
+      v.loop = false;
       v.currentTime = 0;
       v.play().catch(() => {});
     };
     film.classList.toggle('is-muted', v.muted);
+    film.classList.toggle('is-playing', !v.paused); // autoplay can start before this script runs
     if (still) {
       v.removeAttribute('autoplay');
       v.pause();
+    } else if (hasIO) {
+      // The muted preview only runs (and only uses data) while it is on screen.
+      let autoPaused = true;
+      new IntersectionObserver(([e]) => {
+        if (!v.muted) return;
+        if (e.isIntersecting && autoPaused) { autoPaused = false; v.play().catch(() => {}); }
+        else if (!e.isIntersecting && !v.paused) { autoPaused = true; v.pause(); }
+      }, { threshold: 0.25 }).observe(film);
     } else {
-      v.play().then(() => film.classList.add('is-playing')).catch(() => {});
+      v.play().catch(() => {});
     }
+    // Going to book, or starting another video with sound, pauses this one.
+    document.addEventListener('click', (e) => { if (!v.muted && e.target.closest('.js-pay, a[href="#pricing"]')) v.pause(); });
+    document.addEventListener('play', (e) => { if (e.target !== v && !e.target.muted && !v.muted) v.pause(); }, true);
     $('.film-sound', film).addEventListener('click', soundOn);
     $('.film-play', film).addEventListener('click', () => (v.muted ? soundOn() : toggle()));
     $('.film-toggle', film).addEventListener('click', toggle);
@@ -104,11 +118,15 @@
       track.style.setProperty('--p', `${(v.currentTime / v.duration) * 100}%`);
       time.textContent = fmt(v.currentTime);
     });
-    $('.film-mute', film).addEventListener('click', () => { v.muted = !v.muted; });
+    $('.film-mute', film).addEventListener('click', () => { v.muted = !v.muted; if (!v.muted) v.loop = false; });
     $('.film-full', film).addEventListener('click', () => {
-      const el = v.webkitEnterFullscreen ? v : film;
-      if (el.requestFullscreen) el.requestFullscreen();
-      else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();
+      // iPhones can only go full screen on the video itself
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (film.requestFullscreen) {
+        film.requestFullscreen()
+          .then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'))
+          .catch(() => {});
+      } else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();
     });
     track.addEventListener('click', (e) => {
       if (!v.duration) return;

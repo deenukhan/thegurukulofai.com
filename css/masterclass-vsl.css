@@ -1,0 +1,110 @@
+/* ==========================================================================
+   VSL versions of /masterclass/ (/masterclass-with-vsl/ and /masterclass-with-vsl-2/).
+   Loaded after masterclass.css. The player's markup and behaviour are shared
+   with /ai-video-editing-masterclass/; this file gives it the brand look.
+   ========================================================================== */
+.film {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #0d1517;
+  box-shadow: 0 0 0 1px var(--mc-line-2), 0 26px 60px rgba(2, 60, 68, 0.20);
+}
+.film video { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: contain; cursor: pointer; }
+.film svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.film svg .fill, .film-toggle svg, .film-play svg { fill: currentColor; }
+
+.film-play, .film-sound {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 3;
+  border: 0;
+  border-radius: 999px;
+  background: var(--forest);
+  color: var(--white);
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+  transition: transform 0.15s;
+}
+.film-play:hover, .film-sound:hover { transform: translate(-50%, -50%) scale(1.05); }
+.film-play { display: grid; place-items: center; width: 76px; height: 76px; box-shadow: 0 0 0 8px rgba(255, 255, 255, 0.22); }
+.film-play svg { width: 32px; height: 32px; }
+.film.is-playing .film-play { opacity: 0; pointer-events: none; }
+/* Plays muted on arrival; this button brings the sound in and restarts from the top */
+.film-sound {
+  display: none;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 24px 13px 18px;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.film-sound svg { width: 22px; height: 22px; }
+.film.is-playing.is-muted .film-sound { display: inline-flex; }
+@media (prefers-reduced-motion: no-preference) {
+  .film-sound { animation: filmPulse 2.2s ease-in-out infinite; }
+}
+@keyframes filmPulse {
+  0%, 100% { box-shadow: 0 8px 26px rgba(0, 0, 0, 0.35), 0 0 0 0 rgba(53, 189, 200, 0.6); }
+  50%      { box-shadow: 0 8px 26px rgba(0, 0, 0, 0.35), 0 0 0 12px rgba(53, 189, 200, 0); }
+}
+
+/* Hidden while it plays, so it never covers the captions. Pausing or hovering brings it back. */
+.film-bar {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 8px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.72));
+  color: var(--white);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  transition: opacity 0.2s;
+}
+.film.is-playing .film-bar { opacity: 0; pointer-events: none; }
+.film.is-playing:has(:focus-visible) .film-bar { opacity: 1; pointer-events: auto; }
+@media (hover: hover) { .film.is-playing:hover .film-bar { opacity: 1; pointer-events: auto; } }
+.film-btn { display: grid; place-items: center; width: 36px; height: 44px; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; }
+.film .i-pause { display: none; }
+.film.is-playing .i-play { display: none; }
+.film.is-playing .i-pause { display: block; }
+.film.is-muted .film-mute path:last-child { opacity: 0.3; }
+.film-track { position: relative; flex: 1; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.35); cursor: pointer; }
+.film-track::before { content: ""; position: absolute; inset: -14px 0; }
+.film-track i { position: absolute; inset: 0 auto 0 0; width: var(--p, 0%); border-radius: 2px; background: #35BDC8; }
+.film-track b { position: absolute; top: 50%; left: var(--p, 0%); width: 12px; height: 12px; border-radius: 50%; background: var(--white); transform: translate(-50%, -50%); }
+
+/* ---------- Version 1: the video leads, right under the headline ---------- */
+.mc-hero--vsl { padding-top: 84px; }
+.mc-hero--vsl .mc-host { margin-bottom: 14px; }
+.mc-hero--vsl h1 { font-size: clamp(32px, 4vw, 54px); }
+/* Sized from the window height too, so the button stays in view on laptops */
+.mc-hero--vsl .mc-vsl { width: min(100%, 880px, max(480px, calc((100vh - 400px) * 16 / 9))); margin-top: 22px; }
+.mc-hero--vsl .mc-cta { margin-top: 24px; }
+
+/* ---------- Version 2: today's hero, then the video ---------- */
+.mc-vslb { text-align: center; }
+.mc-vslb .mc-vsl { max-width: 960px; margin: 28px auto 0; }
+.mc-vslb .mc-cta { margin-top: 28px; }
+
+@media (max-width: 640px) {
+  .film { border-radius: 14px; }
+  /* Low on the left, clear of the face and the captions */
+  .film-sound { left: 10px; top: 62%; font-size: 14px; padding: 10px 18px 10px 14px; }
+  .film-sound, .film-sound:hover { transform: translateY(-50%); }
+  .film-play { width: 60px; height: 60px; }
+  .mc-hero--vsl { padding: 74px 12px 36px; }
+  .mc-hero--vsl h1 { font-size: clamp(28px, 8.4vw, 36px); }
+  .mc-hero--vsl .mc-vsl { width: 100%; margin-top: 16px; }
+  .mc-hero--vsl .mc-cta { margin-top: 18px; }
+  .mc-vslb .mc-vsl { margin-top: 20px; }
+}

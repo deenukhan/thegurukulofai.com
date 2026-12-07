@@ -153,8 +153,7 @@
   outline: 1px solid #25426b;
   box-shadow: 0 22px 44px #0b2d6926, 0 4px 12px #0b2d6914;
 }
-.cc .film-bg { position: absolute; inset: -12%; width: 124%; height: 124%; max-width: none; object-fit: cover; filter: blur(26px) brightness(0.6) saturate(1.15); }
-.cc .film video { position: absolute; top: 0; left: 50%; height: 100%; width: auto; max-width: none; aspect-ratio: 9 / 16; transform: translateX(-50%); object-fit: cover; box-shadow: 0 0 50px #0007; }
+.cc .film video { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: contain; }
 .cc .film-play {
   position: absolute;
   left: 50%;
@@ -199,7 +198,11 @@
 .cc .film-sound:hover { background: #3a5bff; transform: translate(-50%, -50%) scale(1.04); }
 .cc .film.is-playing.is-muted .film-sound { display: inline-flex; }
 @keyframes ccSoundPulse { 0%, 100% { box-shadow: 0 6px 24px #0005, 0 0 0 0 #2949e566; } 50% { box-shadow: 0 6px 24px #0005, 0 0 0 10px #2949e500; } }
-@media (max-width: 600px) { .cc .film-sound { font-size: 14px; padding: 10px 16px 10px 12px; } }
+/* Phones: low on the left, clear of the face and the captions */
+@media (max-width: 600px) {
+  .cc .film-sound { left: 10px; top: 62%; font-size: 14px; padding: 10px 16px 10px 12px; }
+  .cc .film-sound, .cc .film-sound:hover { transform: translateY(-50%); }
+}
 .cc .film-bar {
   position: absolute;
   left: 0;
@@ -216,6 +219,11 @@
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
+/* Hidden while it plays, so it never covers the captions. Pausing or hovering brings it back. */
+.cc .film-bar { transition: opacity 0.2s; }
+.cc .film.is-playing .film-bar { opacity: 0; pointer-events: none; }
+.cc .film.is-playing:has(:focus-visible) .film-bar { opacity: 1; pointer-events: auto; }
+@media (hover: hover) { .cc .film.is-playing:hover .film-bar { opacity: 1; pointer-events: auto; } }
 .cc .film-btn { display: grid; place-items: center; width: 34px; height: 36px; padding: 0; border: 0; background: transparent; color: #fff; }
 .cc .film-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .cc .film-toggle { width: 40px; background: #0000002e; }
@@ -226,6 +234,7 @@
 .cc .film.is-playing .i-pause { display: block; }
 .cc .film.is-muted .film-mute path:last-child { opacity: 0.3; }
 .cc .film-track { position: relative; flex: 1; height: 4px; border-radius: 2px; background: #ffffff4d; cursor: pointer; }
+.cc .film-track::before { content: ""; position: absolute; inset: -14px 0; }
 .cc .film-track i { position: absolute; inset: 0 auto 0 0; width: var(--p, 0%); border-radius: 2px; background: #fff; }
 .cc .film-track b { position: absolute; top: 50%; left: var(--p, 0%); width: 12px; height: 12px; border-radius: 50%; background: #fff; transform: translate(-50%, -50%); }
 
