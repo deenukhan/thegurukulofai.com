@@ -1224,3 +1224,6 @@
   .cc .af-steps { gap: 4px 8px; }
   .cc .af-step button { font-size: 12px; gap: 6px; }
 }
+
+/* js/sticky-button.js: out of the way while one of the page's own buttons is on screen */
+.cc .mc-bar.is-off { transform: translateY(110%); transition: transform 0.18s ease-in; }

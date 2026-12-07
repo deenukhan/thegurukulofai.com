@@ -13,6 +13,44 @@
 .mc-hero--vsl .mc-vsl { width: min(100%, 880px, max(480px, calc((100vh - 400px) * 16 / 9))); margin-top: 22px; }
 .mc-hero--vsl .mc-cta { margin-top: 24px; }
 
+/* Phones and tablets: the wrappers vanish, so it stays headline, video, button */
+.mc-duo, .mc-offer, .mc-offer-card { display: contents; }
+.mc-offer-top, .mc-offer-trust { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .mc-duo .mc-vsl, .mc-duo .mc-hero-note { animation: mcStage 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.24s both; }
+  .mc-duo .mc-hero-note { animation-delay: 0.48s; }
+  .mc-duo .mc-cta { animation: mcStage 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.48s backwards, mcBarPulse 2.2s ease-in-out 1.2s infinite; }
+  .mc-duo .mc-cta:hover { animation: mcStage 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.48s backwards; }
+}
+/* Laptops: headline across the top, video left, price card right */
+@media (min-width: 1000px) {
+  .mc-hero--vsl { padding-bottom: 44px; }
+  .mc-hero--vsl .mc-hero-inner { max-width: 1120px; }
+  .mc-hero--vsl h1 { font-size: clamp(34px, 3.5vw, 46px); }
+  .mc-duo { display: grid; grid-template-columns: minmax(0, 1.53fr) minmax(0, 1fr); gap: 28px; align-items: center; width: 100%; margin-top: 26px; }
+  .mc-hero--vsl .mc-duo .mc-vsl { width: 100%; margin: 0; animation: none; }
+  .mc-duo .mc-hero-note { animation: none; }
+  .mc-offer { display: block; min-width: 0; }
+  .mc-offer-card { display: block; padding: 20px; border: 1.5px solid var(--teal); border-radius: 22px; background: linear-gradient(160deg, var(--white), var(--mc-aqua)); box-shadow: 0 18px 40px rgba(2, 60, 68, 0.12); }
+  .mc-offer-top { display: block; font-size: 16px; line-height: 1.4; color: var(--slate); }
+  .mc-offer-tag { margin-bottom: 4px; font-size: 14px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--forest-mid); }
+  .mc-offer-name { margin-bottom: 4px; font-size: 25px; font-weight: 700; line-height: 1.2; letter-spacing: -0.03em; color: var(--ink); text-wrap: balance; }
+  .mc-offer-price { margin-top: 6px; font-size: 56px; font-weight: 700; line-height: 1.1; letter-spacing: -0.04em; color: var(--forest); }
+  .mc-offer-when { font-size: 15px; font-weight: 600; }
+  .mc-hero--vsl .mc-offer .mc-cta { position: relative; justify-content: center; width: 100%; min-height: 64px; margin-top: 12px; padding: 8px 56px 8px 16px; }
+  .mc-offer .mc-cta i { position: absolute; top: 50%; right: 10px; transform: translateY(-50%); }
+  .mc-offer .mc-hero-note { margin-top: 12px; font-size: 13px; text-wrap: balance; }
+  .mc-offer-trust { display: flex; align-items: center; justify-content: center; gap: 8px; width: fit-content; margin: 14px auto 0; padding: 8px 16px; border: 1px solid var(--mc-line); border-radius: 999px; background: var(--white); font-size: 15px; line-height: 1.4; white-space: nowrap; color: var(--ink); }
+  .mc-offer-trust svg { width: 84px; color: #F0A020; }
+  .mc-hero--vsl .mc-info { display: none; } /* the card has the date, time and Zoom */
+}
+@media (min-width: 1000px) and (max-width: 1180px) {
+  .mc-duo { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 24px; }
+  .mc-offer-name { font-size: 22px; }
+  .mc-offer-price { font-size: 48px; }
+  .mc-hero--vsl .mc-offer .mc-cta { font-size: 14px; }
+}
+
 /* ---------- Version 2: today's hero, then the video ---------- */
 .mc-vslb { text-align: center; }
 .mc-vslb .mc-vsl { max-width: 960px; margin: 28px auto 0; }
@@ -26,3 +64,6 @@
   .mc-hero--vsl .mc-cta { margin-top: 18px; }
   .mc-vslb .mc-vsl { margin-top: 20px; }
 }
+
+/* js/sticky-button.js: out of the way while one of the page's own buttons is on screen */
+.mc-bar.is-off { transform: translateY(110%); transition: transform 0.18s ease-in; }

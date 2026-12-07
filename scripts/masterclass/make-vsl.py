@@ -13,7 +13,7 @@ import re
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 URL = 'https://thegurukulofai.com/masterclass/'
-CSS_VERSION = 2  # bump when css/masterclass-vsl.css changes
+CSS_VERSION = 3  # bump when css/masterclass-vsl.css changes
 
 
 def read(*path):
@@ -42,6 +42,8 @@ assert film.count('<div') == film.count('</div>'), 'player markup is not balance
 player = f'<div class="mc-vsl">\n            {film}\n        </div>\n\n        '
 film_js = re.search(r'<script src="\.\./js/video-player\.js\?v=\d+"></script>', blue).group(0)
 film_css = re.search(r'<link rel="stylesheet" href="\.\./css/video-player\.css\?v=\d+">', blue).group(0)
+sticky_js = re.search(r'<script src="\.\./js/sticky-button\.js\?v=\d+"></script>', blue).group(0)
+stars = re.search(r'<svg class="trust-stars".*?</svg>', blue, re.S).group(0)
 main = read('masterclass', 'index.html')
 
 
@@ -60,12 +62,34 @@ def build(slug, page):
     print(f'{slug}/index.html')
 
 
-# Version 1: headline, video, button, then the date card and countdown
+# Version 1. Laptops: headline, then the video beside a price card, then the countdown.
+# Phones and tablets: headline, video, button, date card, countdown.
+CARD = '''<div class="mc-duo">
+        {player}<div class="mc-offer">
+          <div class="mc-offer-card">
+            <div class="mc-offer-top">
+              <p class="mc-offer-tag">Live masterclass</p>
+              <p class="mc-offer-name">AI Video Editing Masterclass</p>
+              <p>3 hours live on Zoom with Deenu Khan</p>
+              <p class="mc-offer-price">₹<span data-mc="price">1,499</span></p>
+              <p class="mc-offer-when"><span data-mc="dateCompact">Every Sun</span> · <span data-mc="timeCompact">3–6 PM IST</span></p>
+            </div>
+            {button}
+          </div>
+          <p class="mc-offer-trust">{stars}<span>Trusted by <b>1,500+</b> video editors</span></p>
+        </div>
+        </div>
+
+        '''
 one = swap(main, '<section class="mc-hero" ', '<section class="mc-hero mc-hero--vsl" ')
 one, _ = cut(one, '<p class="mc-lede">', '<ul class="mc-info"')
 one, info = cut(one, '<ul class="mc-info"', '<a href="#pricing" class="mc-cta mc-cta--hero"')
-one = swap(one, '<a href="#pricing" class="mc-cta mc-cta--hero"', player + '<a href="#pricing" class="mc-cta mc-cta--hero"')
-one = swap(one, '<div class="mc-count" data-countdown>', info + '<div class="mc-count" data-countdown>')
+one, hero_button = cut(one, '<a href="#pricing" class="mc-cta mc-cta--hero"', '<div class="mc-count" data-countdown>')
+card = CARD.format(player=player, button=hero_button.rstrip(), stars=stars)
+one = swap(one, '<div class="mc-count" data-countdown>', card + info + '<div class="mc-count" data-countdown>')
+# The sticky button hides while another button is on screen (js/sticky-button.js)
+one = swap(one, '<div class="mc-bar">', '<div class="mc-bar is-off">')
+one = re.sub(r'(  <script src="\.\./js/masterclass\.js\?v=\d+"></script>\n)', lambda m: f'{m.group(1)}  {sticky_js}\n', one, count=1)
 build('masterclass-with-vsl', one)
 
 # Version 2: the video in its own section, straight after the hero

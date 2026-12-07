@@ -97,32 +97,36 @@
 .el .top-sub em { font-weight: 700; }
 .el .top .act { margin-top: 34px; }
 
-/* VSL player (behaviour in js/ai-video-editing.js) */
-.el .film { position: relative; max-width: 760px; margin: 0 auto; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: #111; outline: 1px solid var(--line-2); box-shadow: 0 28px 56px -24px rgba(27, 23, 18, 0.5); }
-.el .film video { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: contain; }
-.el .film button { cursor: pointer; }
-.el .film-play, .el .film-sound { position: absolute; left: 50%; top: 50%; border: 0; background: var(--orange); color: #fff; transform: translate(-50%, -50%); box-shadow: 0 8px 26px rgba(0, 0, 0, 0.35); }
-.el .film-play { z-index: 2; display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; }
-.el .film-play svg { width: 38px; height: 38px; fill: #fff; }
-.el .film.is-playing .film-play { opacity: 0; pointer-events: none; }
-.el .film-sound { z-index: 3; display: none; align-items: center; gap: 10px; padding: 13px 22px 13px 17px; border-radius: 999px; font: 700 16px/1.2 var(--sans); }
-.el .film-sound svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.el .film .fill { fill: currentColor; }
-.el .film.is-playing.is-muted .film-sound { display: inline-flex; }
-.el .film-bar { position: absolute; inset: auto 0 0; z-index: 2; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 8px; background: rgba(20, 17, 10, 0.82); color: #fff; font-size: 13px; font-variant-numeric: tabular-nums; transition: opacity 0.2s; }
-.el .film.is-playing .film-bar { opacity: 0; pointer-events: none; }
-.el .film.is-playing:has(:focus-visible) .film-bar { opacity: 1; pointer-events: auto; }
-@media (hover: hover) { .el .film.is-playing:hover .film-bar { opacity: 1; pointer-events: auto; } }
-.el .film-btn { display: grid; place-items: center; width: 34px; height: 40px; padding: 0; border: 0; background: none; color: #fff; }
-.el .film-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.el .film-toggle svg { fill: currentColor; stroke: none; }
-.el .film .i-pause, .el .film.is-playing .i-play { display: none; }
-.el .film.is-playing .i-pause { display: block; }
-.el .film.is-muted .film-mute path:last-child { opacity: 0.3; }
-.el .film-track { position: relative; flex: 1; height: 4px; border-radius: 2px; background: #ffffff4d; cursor: pointer; }
-.el .film-track::before { content: ""; position: absolute; inset: -16px 0; }
-.el .film-track i { position: absolute; inset: 0 auto 0 0; width: var(--p, 0%); border-radius: 2px; background: var(--orange); }
-.el .film-track b { position: absolute; top: 50%; left: var(--p, 0%); width: 12px; height: 12px; border-radius: 50%; background: #fff; transform: translate(-50%, -50%); }
+/* VSL player: css/video-player.css and js/video-player.js */
+.el .vp { --vp-accent: var(--orange); --vp-fill: var(--orange); --vp-radius: 14px; max-width: 760px; margin: 0 auto; font-family: var(--sans); outline: 1px solid var(--line-2); box-shadow: 0 28px 56px -24px rgba(27, 23, 18, 0.5); }
+
+/* Laptops: headline across the top, video left, price card right */
+.el .offer-top, .el .offer-trust { display: none; }
+@media (min-width: 1000px) {
+  .el .top { padding: 26px 0 56px; }
+  .el .top-in { max-width: 1104px; margin-bottom: 26px; }
+  .el .top .who-pill { margin-bottom: 16px; padding: 8px 20px; }
+  .el .top h1 { font-size: clamp(36px, 3.2vw, 46px); }
+  .el .duo { display: grid; grid-template-columns: minmax(0, 1.53fr) minmax(0, 1fr); gap: 28px; align-items: center; }
+  .el .duo .vp { width: 100%; max-width: none; }
+  .el .offer-card { padding: 20px 20px 18px; border: 1.5px solid rgba(232, 80, 31, 0.4); border-radius: 20px; background: linear-gradient(160deg, #fffdf8, #fdeee4); box-shadow: var(--lift); }
+  .el .offer-top { display: block; font-size: 16px; line-height: 1.4; color: var(--soft); }
+  .el .offer-top .tag { margin-bottom: 4px; font-size: 15px; }
+  .el .offer-name { margin-bottom: 4px; font: 800 26px/1.2 var(--serif); letter-spacing: -0.02em; color: var(--ink); text-wrap: balance; }
+  .el .offer-price { margin-top: 6px; font: 800 56px/1.1 var(--serif); letter-spacing: -0.03em; color: var(--orange); }
+  .el .offer-when { font-size: 15px; font-weight: 600; }
+  .el .top .offer .act { gap: 16px; margin-top: 12px; }
+  .el .offer .buy { width: 100%; padding: 18px 12px; }
+  .el .offer .act-note { font-size: 14px; }
+  .el .offer .act-note span:first-child { display: none; } /* the card already says Zoom */
+  .el .offer-trust { display: flex; align-items: center; justify-content: center; gap: 8px; width: fit-content; margin: 14px auto 0; padding: 8px 16px; border: 1px solid var(--line); border-radius: 999px; background: #fff; font-size: 15px; line-height: 1.4; white-space: nowrap; }
+  .el .offer-trust svg { width: 84px; color: #f0a020; }
+}
+@media (min-width: 1000px) and (max-width: 1180px) {
+  .el .duo { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 24px; }
+  .el .offer-name { font-size: 23px; }
+  .el .offer-price { font-size: 48px; }
+}
 
 /* Looping clips (built by js/ai-video-editing.js) */
 .el .vframe { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: #111; }
@@ -474,8 +478,6 @@
   .el .buy:not(.buy--sm) { padding: 19px 22px; font-size: 18px; }
   .el .act .buy { width: 100%; max-width: 420px; }
   .el .act--gap { margin-top: 36px; }
-  .el .film-play { width: 64px; height: 64px; }
-  .el .film-sound { left: 10px; top: auto; bottom: 12px; padding: 10px 15px 10px 12px; font-size: 14px; transform: none; }
   /* Comments run full width; the three reels sit side by side between them */
   .el .proof-col { display: contents; }
   .el .proof { gap: 12px; }

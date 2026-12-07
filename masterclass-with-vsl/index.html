@@ -30,7 +30,7 @@
   <link rel="stylesheet" href="../css/base.css?v=37">
   <link rel="stylesheet" href="../css/masterclass.css?v=46">
   <link rel="stylesheet" href="../css/video-player.css?v=1">
-  <link rel="stylesheet" href="../css/masterclass-vsl.css?v=2">
+  <link rel="stylesheet" href="../css/masterclass-vsl.css?v=3">
   <script type="text/plain" id="mc-event-ld">
   {
     "@context": "https://schema.org",
@@ -77,6 +77,7 @@
         </p>
 
         <h1 id="hero-title">Your next reel, edited by <span class="mc-claude"><img src="../assets/images/masterclass/claude-logo.svg" alt="Claude" width="412" height="90">.</span> <em>You just direct.</em></h1>
+        <div class="mc-duo">
         <div class="mc-vsl">
             <div class="vp is-muted" data-vp data-len="154.77" data-sheets="https://tgai-cdn-2.b-cdn.net/masterclass/vsl-sheet-v1-">
               <!-- Phones get the 720p file, everything else the 1080p one -->
@@ -115,11 +116,24 @@
             </div>
         </div>
 
-        <a href="#pricing" class="mc-cta mc-cta--hero" id="hero-cta">
+        <div class="mc-offer">
+          <div class="mc-offer-card">
+            <div class="mc-offer-top">
+              <p class="mc-offer-tag">Live masterclass</p>
+              <p class="mc-offer-name">AI Video Editing Masterclass</p>
+              <p>3 hours live on Zoom with Deenu Khan</p>
+              <p class="mc-offer-price">₹<span data-mc="price">1,499</span></p>
+              <p class="mc-offer-when"><span data-mc="dateCompact">Every Sun</span> · <span data-mc="timeCompact">3–6 PM IST</span></p>
+            </div>
+            <a href="#pricing" class="mc-cta mc-cta--hero" id="hero-cta">
           <span>Save my seat · ₹<span data-mc="price">1,499</span><small>(no upsell)</small></span>
           <i aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3 8h10M9 4l4 4-4 4"/></svg></i>
         </a>
         <p class="mc-hero-note">No course pitch inside the session (no upsell). Just the workflow.</p>
+          </div>
+          <p class="mc-offer-trust"><svg class="trust-stars" viewBox="0 0 110 20" aria-hidden="true"><g fill="currentColor"><path d="M10 1l2.6 6 6.4.5-4.9 4.2 1.5 6.3L10 14.7 4.4 18l1.5-6.3L1 7.5l6.4-.5z"/><path transform="translate(22.5)" d="M10 1l2.6 6 6.4.5-4.9 4.2 1.5 6.3L10 14.7 4.4 18l1.5-6.3L1 7.5l6.4-.5z"/><path transform="translate(45)" d="M10 1l2.6 6 6.4.5-4.9 4.2 1.5 6.3L10 14.7 4.4 18l1.5-6.3L1 7.5l6.4-.5z"/><path transform="translate(67.5)" d="M10 1l2.6 6 6.4.5-4.9 4.2 1.5 6.3L10 14.7 4.4 18l1.5-6.3L1 7.5l6.4-.5z"/><path transform="translate(90)" d="M10 1l2.6 6 6.4.5-4.9 4.2 1.5 6.3L10 14.7 4.4 18l1.5-6.3L1 7.5l6.4-.5z"/></g></svg><span>Trusted by <b>1,500+</b> video editors</span></p>
+        </div>
+        </div>
 
         <ul class="mc-info" aria-label="Masterclass details">
           <li>
@@ -531,7 +545,7 @@
   </footer>
 
   <!-- Booking bar -->
-  <div class="mc-bar">
+  <div class="mc-bar is-off">
     <img src="../assets/images/masterclass/logo-tgai-102.webp" alt="" width="91" height="28" class="mc-bar-logo" loading="lazy" decoding="async">
     <p class="mc-bar-when"><span class="mc-live-dot" aria-hidden="true"></span><span data-mc="dateShort">Every Sun · 3 PM IST · Zoom</span></p>
     <a href="#pricing" class="mc-cta mc-cta--small">
@@ -621,5 +635,6 @@
   <script src="../js/meta-pixel.js?v=1"></script>
   <script src="../js/masterclass.js?v=38"></script>
   <script src="../js/video-player.js?v=2"></script>
+  <script src="../js/sticky-button.js?v=1"></script>
 </body>
 </html>

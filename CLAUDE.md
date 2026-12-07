@@ -494,7 +494,7 @@ several buttons, `ui_tick` row boxes, `ui_pager`), so every page looks the same.
 ## AI Editor Live page (`/ai-editor-live/`)
 - A long-form page for the same masterclass: warm paper, Fraunces headlines, orange 3D buttons. Layout modelled on a webinar page Deenu liked; all copy, drawings and proof are our own. `noindex`.
 - Files: `ai-editor-live/index.html`, `css/ai-editor-live.css` (all scoped to `body.el`), `js/ai-editor-live.js` (booking bar, "see more", reveal).
-- Shares the checkout pop-up, dates and prices (`js/masterclass.js`) and the VSL player and looping clips (`js/ai-video-editing.js`). If the pop-up markup changes on `/masterclass/`, copy it here too.
+- Shares the checkout pop-up, dates and prices (`js/masterclass.js`), the VSL player (`js/video-player.js`) and looping clips (`js/ai-video-editing.js`). If the pop-up markup changes on `/masterclass/`, copy it here too.
 - Don't give a section `id="proof"`: `js/masterclass.js` hides it on pages without the proof wall.
 - Copy promises what the session teaches and shows, not that people build along. No fake scarcity, refunds or made-up item values.
 
@@ -506,7 +506,9 @@ several buttons, `ui_tick` row boxes, `ui_pager`), so every page looks the same.
   as it is until Deenu picks a version (decided 7 Dec 2026).
 - The player's markup lives in `ai-video-editing-masterclass/index.html` (the script copies it), its behaviour in
   `js/video-player.js`, its look in `css/video-player.css`, and each page's colours in `--vp-accent` / `--vp-fill`.
-  The gold page and `/ai-editor-live/` still use the older `[data-film]` player in `js/ai-video-editing.js`.
+  `/ai-editor-live/` has its own copy of the markup. The gold page still uses the older `[data-film]` player in `js/ai-video-editing.js`.
+- From 1000px wide, the blue page, `/masterclass-with-vsl/` and `/ai-editor-live/` share one hero layout: headline, video left, price card right. One button only: the card's extra parts are hidden on phones and tablets.
+- `js/sticky-button.js` hides the sticky booking button while a page button is on screen (blue page and `/masterclass-with-vsl/` only; `/ai-editor-live/` does it in its own script).
 - Dragging the bar shows preview frames, one per second: `vsl-sheet-v1-0.webp` (all, tiny) and `-1` to `-4` (sharper), in the same
   Bunny folder. A new cut needs new sheets and a new `data-len`.
 - Files on Bunny under `masterclass/`: `vsl-1080-v1.mp4` (H.264 CRF 21, original audio), `vsl-720-v1.mp4` (CRF 23, screens up to
