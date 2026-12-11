@@ -739,11 +739,25 @@ function tg_bulk_label(PDO $pdo, array $r): string
 /** Emails Deenu about failed or missed messages he has not been told about. Returns how many. */
 function tg_outbox_alert(PDO $pdo, array $config, int $now): int
 {
-    $rows = $pdo->query("SELECT o.id, o.channel, o.template, o.to_addr, o.last_error, o.source, o.source_id, o.due_at, b.session_at, c.name
+    $rows = $pdo->query("SELECT o.id, o.channel, o.template, o.to_addr, o.last_error, o.source, o.source_id, o.due_at, o.booking_id, o.status,
+            b.session_at, c.name
         FROM outbox o LEFT JOIN bookings b ON b.id = o.booking_id LEFT JOIN contacts c ON c.id = b.contact_id
         WHERE o.status IN ('failed', 'expired') AND o.alerted_at IS NULL ORDER BY o.due_at, o.id LIMIT 200")->fetchAll();
     if (!$rows) {
         return 0;
+    }
+    // A checkout coupon WhatsApp that Meta did not deliver gets its own "send it by hand" email
+    // (Deenu, 11 Dec 2026), with the message ready to paste and the video, instead of a line here.
+    $told = tg_coupon_fail_notes($pdo, $config, $rows, $now);
+    if ($told !== []) {
+        $mark = $pdo->prepare('UPDATE outbox SET alerted_at = ? WHERE id = ?');
+        foreach ($told as $id) {
+            $mark->execute([tg_ist($now), $id]);
+        }
+        $rows = array_values(array_filter($rows, static fn(array $r): bool => !in_array((int) $r['id'], $told, true)));
+        if (!$rows) {
+            return count($told);
+        }
     }
     $waLabels = array_map(static fn(array $t): string => $t['label'], tg_wa_templates($config));
     $items = array_map(static function (array $r) use ($pdo, $config, $waLabels): array {
@@ -777,7 +791,110 @@ function tg_outbox_alert(PDO $pdo, array $config, int $now): int
     }
     $ids = implode(',', array_map('intval', array_column($rows, 'id')));
     $pdo->prepare("UPDATE outbox SET alerted_at = ? WHERE id IN ({$ids})")->execute([tg_ist($now)]);
-    return count($rows);
+    return count($rows) + count($told);
+}
+
+/**
+ * For each checkout coupon WhatsApp that finally failed: one email to Deenu (whatsapp.coupon_fail_email,
+ * else mail_notify) with the words, the person's coupon link, a wa.me chat link and the video, so he can
+ * send it from his own WhatsApp. Returns the outbox ids dealt with: emailed, or skipped because the
+ * person has paid since. Rows it can't help with (not on WhatsApp, no coupon left) stay for the usual alert.
+ */
+function tg_coupon_fail_notes(PDO $pdo, array $config, array $rows, int $now): array
+{
+    $to = trim((string) ($config['whatsapp']['coupon_fail_email'] ?? ''));
+    $to = filter_var($to, FILTER_VALIDATE_EMAIL) ? $to : (string) $config['mail_notify'];
+    $done = [];
+    foreach ($rows as $r) {
+        if ($r['channel'] !== 'whatsapp' || $r['template'] !== 'nudge' || $r['source'] !== null
+            || $r['status'] !== 'failed' || $r['booking_id'] === null) {
+            continue;
+        }
+        $error = (string) ($r['last_error'] ?? '');
+        $code = preg_match('/\b(13\d{4})\b/', $error, $m) ? (int) $m[1] : 0;
+        if (in_array($code, [131026, 131021, 131050], true)) {
+            continue; // not on WhatsApp, a bad number, or they turned our marketing off: nothing to send by hand
+        }
+        $bid = (int) $r['booking_id'];
+        if (tg_coupon_fail_paid($pdo, $config, $bid)) {
+            $done[] = (int) $r['id'];
+            continue;
+        }
+        $mail = tg_coupon_fail_email($pdo, $config, $r, $code, $now);
+        if ($mail === null) {
+            continue;
+        }
+        if (rp_mail($config, $to, $mail['subject'], $mail['body'])) {
+            $done[] = (int) $r['id'];
+        } else {
+            error_log('outbox: could not send the coupon hand-send email');
+        }
+    }
+    return $done;
+}
+
+/** Whether this checkout's person (same contact, email or phone) has paid for a seat since. */
+function tg_coupon_fail_paid(PDO $pdo, array $config, int $bookingId): bool
+{
+    $q = $pdo->prepare("SELECT COUNT(*) FROM bookings me JOIN contacts c ON c.id = me.contact_id
+        JOIN contacts pc ON pc.id = c.id OR (c.phone <> '' AND pc.phone = c.phone) OR pc.email = c.email
+        JOIN bookings b ON b.contact_id = pc.id
+        WHERE me.id = ? AND b.status = 'paid' AND b.product = ? AND b.created_at >= me.created_at");
+    $q->execute([$bookingId, $config['product']]);
+    return (int) $q->fetchColumn() > 0;
+}
+
+/**
+ * The "send it by hand" email for one failed coupon WhatsApp, or null if their coupon is used or over.
+ * The words follow what was meant to go: the lasting coupon with the video, or the 2-hour one.
+ */
+function tg_coupon_fail_email(PDO $pdo, array $config, array $r, int $code, int $now): ?array
+{
+    $bid = (int) $r['booking_id'];
+    $lasting = tg_nudge_coupon_kept($pdo, $bid, 'Checkout coupon, booking ' . $bid);
+    $coupon = $lasting ?? tg_nudge_coupon_made($pdo, $bid);
+    if ($coupon === null || ($lasting === null && $coupon['until'] <= $now + 900)) {
+        return null;
+    }
+    $name = trim((string) ($r['name'] ?? ''));
+    $first = tg_first_name($name);
+    $event = (string) ($config['event']['name'] ?? 'AI Video Editing Masterclass');
+    $link = tg_site($config) . '/masterclass/?utm_source=whatsapp&utm_medium=funnel&utm_campaign=l1_manual&coupon=' . rawurlencode($coupon['code']);
+    $video = $lasting !== null ? trim((string) ($config['whatsapp']['coupon_video'] ?? '')) : '';
+    $words = "Hi {$first}, your booking for the {$event} didn't go through, so here is a personal coupon for you: {$coupon['code']} for ₹200 off.\n\n"
+        . ($lasting !== null ? 'It works one time and stays valid until you use it.'
+            : 'It works until ' . (new DateTimeImmutable('@' . $coupon['until']))->setTimezone(new DateTimeZone('Asia/Kolkata'))->format('g:i A') . ' IST today.')
+        . "\n\nBook here, the coupon is already applied:\n" . $link;
+    $number = preg_replace('/\D/', '', (string) $r['to_addr']);
+    $why = $code > 0 && isset(TG_WA_PERSON_ERRORS[$code]) ? TG_WA_PERSON_ERRORS[$code] : ($r['last_error'] ?? 'unknown');
+    $lines = [
+        'The checkout coupon WhatsApp did not reach ' . ($name !== '' ? $name : 'someone') . ' (' . tg_wa_pretty((string) $r['to_addr']) . ').',
+        'Why: ' . $why . '.',
+        'Their coupon email did go out. Sending it from your own WhatsApp gets it to them.',
+        '',
+        'HOW TO SEND IT',
+    ];
+    $step = 1;
+    if ($video !== '') {
+        $lines[] = $step++ . '. Download the video: ' . $video;
+    }
+    $lines[] = $step++ . '. Open their chat with the message already typed: https://wa.me/' . $number . '?text=' . rawurlencode($words);
+    if ($video !== '') {
+        $lines[] = $step++ . '. Attach the video, then send the message.';
+    } else {
+        $lines[] = $step++ . '. Send the message.';
+    }
+    $lines[] = '';
+    $lines[] = 'THE MESSAGE (to copy, if the link does not fill it in)';
+    $lines[] = '----------';
+    $lines[] = $words;
+    $lines[] = '----------';
+    $lines[] = '';
+    $lines[] = 'Checked: they have not paid since. If they pay before you send it, skip it.';
+    return [
+        'subject' => 'Send by hand: ₹200 coupon for ' . ($name !== '' ? $name : tg_wa_pretty((string) $r['to_addr'])) . ' (WhatsApp failed)',
+        'body'    => implode("\r\n", $lines),
+    ];
 }
 
 /** The numbers for the 9 AM summary: the last 24 hours, the next session and the last one. */

@@ -157,6 +157,9 @@ return [
         // Video on the checkout coupon (mc_fv_l1_coupon), a Bunny link under whatsapp/.
         // Usually set on the dashboard's Settings page instead.
         'coupon_video'    => '',
+        // Where the "send it by hand" email goes when a checkout coupon WhatsApp fails.
+        // Empty sends it to mail_notify. Usually set on the dashboard's Settings page.
+        'coupon_fail_email' => '',
     ],
 
     // Marker files that stop a buyer being emailed twice.

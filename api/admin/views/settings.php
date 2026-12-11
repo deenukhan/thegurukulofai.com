@@ -188,7 +188,21 @@ function admin_nudge_setting(array $config, callable $reset): string
             . '<option value="0"' . ($on ? '' : ' selected') . '>Off</option></select></label>'
             . ui_code_input(), 'Save', 'primary', 'stack')
         . $reset('whatsapp.checkout_coupon', $from, 'whatsapp')
-        . admin_coupon_video_setting($config, $reset);
+        . admin_coupon_video_setting($config, $reset)
+        . admin_coupon_fail_setting($config, $reset);
+}
+
+/** Where the "send it by hand" email goes when a checkout coupon WhatsApp fails, inside the WhatsApp card. */
+function admin_coupon_fail_setting(array $config, callable $reset): string
+{
+    [$to, $from] = admin_setting($config, 'whatsapp.coupon_fail_email');
+    $to = (string) ($to ?? '');
+    return ui_post('setting_save', ['#' => 'whatsapp'],
+            ui_field('Email me failed coupon WhatsApps at', 'values[whatsapp.coupon_fail_email]', 'maxlength="120" autocomplete="off" spellcheck="false" inputmode="email" placeholder="'
+                . h((string) $config['mail_notify']) . '" value="' . h($to) . '"',
+                'When Meta does not deliver someone\'s coupon WhatsApp, you get an email with the message, their coupon link and the video, ready to send from your own WhatsApp. Leave empty for ' . h((string) $config['mail_notify']) . '.')
+            . ui_code_input(), 'Save', 'primary', 'stack')
+        . $reset('whatsapp.coupon_fail_email', $from, 'whatsapp');
 }
 
 /**

@@ -86,6 +86,17 @@ function admin_setting_defs(): array
             },
             'show' => static fn($v): string => (string) $v === '' ? 'None' : basename((string) parse_url((string) $v, PHP_URL_PATH)),
         ],
+        'whatsapp.coupon_fail_email' => [
+            'label' => 'Failed coupon emails go to',
+            'check' => static function (string $v): array {
+                $v = trim($v);
+                if ($v === '') {
+                    return ['', null];
+                }
+                return filter_var($v, FILTER_VALIDATE_EMAIL) && strlen($v) <= 120 ? [$v, null] : [null, 'That is not an email address.'];
+            },
+            'show' => static fn($v): string => (string) $v === '' ? 'Your notes address' : (string) $v,
+        ],
         'team.emails' => [
             'label' => 'Sale alert emails',
             'check' => static function (string $v): array {
