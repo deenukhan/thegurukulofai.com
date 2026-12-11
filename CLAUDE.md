@@ -525,7 +525,8 @@ Clarity's own site (clarity.microsoft.com), not on our dashboard.
   the blue and gold `/ai-video-editing-masterclass*/` pages and `/ai-editor-live/`. It sits after `meta-pixel.js` and before
   `masterclass.js`. The VSL pages get it from `masterclass/index.html` through `make-vsl.py`; the gold page has it by hand
   (as the blue page has it, so a `make-themes.py` run keeps it). A new sales page needs the same script line.
-- **The project ID** is `PROJECT_ID` at the top of the file. It is public (it is in every page's source), like the Pixel ID.
+- **The project ID** is `PROJECT_ID` at the top of the file: `zrg45o2wpd`, Clarity project "The Gurukul of AI" (made 11 Dec 2026
+  under Deenu's Google sign-in, masking Balanced). It is public (it is in every page's source), like the Pixel ID.
   Empty means nothing is loaded or sent. Only `thegurukulofai.com` and `www.` report (no other subdomain); local
   previews never load Clarity.
 - **Privacy:** the booking pop-up (`dialog.mc-pay`: name, email, WhatsApp number, coupon) carries `data-clarity-mask`, so
