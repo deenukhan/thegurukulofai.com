@@ -21,8 +21,9 @@ return static function (array $d): array {
         array_push($params, $like, $like, $like, $like);
     }
     $sql = 'SELECT b.id AS booking_id, b.contact_id, c.name, c.email, c.phone, b.paid_at, b.session_at, b.amount_paise, b.fee_paise, b.refunded_paise,
-            b.addon, b.coupon, b.payment_id, b.order_id, b.utm_source, b.utm_medium, b.utm_campaign, b.utm_content, b.source
-        FROM bookings b JOIN contacts c ON c.id = b.contact_id WHERE ' . implode(' AND ', $where) . ' ORDER BY b.paid_at DESC, b.id DESC';
+            b.addon, b.coupon, b.payment_id, b.order_id, cr.utm_source, cr.utm_medium, cr.utm_campaign, cr.utm_content,
+            cr.via_source, cr.via_medium, cr.via_campaign, cr.via_content, b.source
+        FROM bookings b JOIN contacts c ON c.id = b.contact_id JOIN ' . m_credited_bookings() . ' cr ON cr.id = b.id WHERE ' . implode(' AND ', $where) . ' ORDER BY b.paid_at DESC, b.id DESC';
 
     if (($_GET['export'] ?? '') === 'csv') {
         $all = rows($pdo, $sql, $params);
@@ -32,11 +33,12 @@ return static function (array $d): array {
             $lines[] = [$b['paid_at'], $b['name'], $b['email'], $b['phone'] !== '' ? '+91' . $b['phone'] : '', session_label($b['session_at']),
                 $b['addon'] ? 'yes' : 'no', $b['coupon'] ? 'yes' : 'no', number_format($b['amount_paise'] / 100, 2, '.', ''),
                 $b['fee_paise'] === null ? '' : number_format($b['fee_paise'] / 100, 2, '.', ''),
-                number_format($b['refunded_paise'] / 100, 2, '.', ''), $b['utm_source'], $b['utm_campaign'], $b['utm_content'],
-                $b['payment_id'], $b['order_id'], admin_confirmation($d['config'], $b['payment_id'])['state']];
+                number_format($b['refunded_paise'] / 100, 2, '.', ''), $b['via_source'], $b['via_campaign'], $b['via_content'],
+                $b['payment_id'], $b['order_id'], admin_confirmation($d['config'], $b['payment_id'])['state'], m_source($b), $b['via_medium']];
         }
         send_csv('masterclass-sales-' . date('Y-m-d') . '.csv', ['paid_at', 'name', 'email', 'whatsapp', 'session', 'addon', 'coupon',
-            'amount_rs', 'razorpay_fee_rs', 'refunded_rs', 'utm_source', 'utm_campaign', 'utm_content', 'payment_id', 'order_id', 'confirmation_email'], $lines);
+            'amount_rs', 'razorpay_fee_rs', 'refunded_rs', 'utm_source', 'utm_campaign', 'utm_content', 'payment_id', 'order_id', 'confirmation_email',
+            'came_from', 'utm_medium'], $lines);
     }
 
     $s = m_sales($d);

@@ -71,7 +71,7 @@ return static function (array $d): array {
 
     // Where the profit came from: ads, organic, no tag.
     $srcRows = [];
-    foreach ([['ads', 'From ads', 'Meta campaign tag'], ['organic', 'Organic', 'Your tagged links: reel DMs, bio'], ['none', 'No tag', 'Typed address, old or plain links']] as [$k, $label, $what]) {
+    foreach ([['ads', 'From ads', 'Meta campaign tag'], ['organic', 'Organic', 'Your tagged links: reel DMs, bio'], ['none', 'No tag', 'Typed address, old or plain links, and WhatsApp or email follow-ups with no ad or tagged link in the 30 days before']] as [$k, $label, $what]) {
         $n = $split[$k];
         $isAds = $k === 'ads';
         $profitCell = $k === 'none'

@@ -24,14 +24,16 @@ return static function (array $d): array {
     };
 
     // Meta's ad links carry the campaign ID (all digits) as utm_campaign; any other tagged link is organic (m_organic_sql).
-    $isAd = "COALESCE(utm_campaign, '') REGEXP '^[0-9]{6,}$'";
+    // Sales are credited to the person's first source (m_credited_bookings), so WhatsApp and email follow-ups count for the ad.
+    $isAd = m_ad_sql();
     $campaigns = $by("COALESCE(utm_campaign, '')", $isAd);
     $ads = $by("COALESCE(utm_content, '')", $isAd);
     $split = $by("CASE WHEN {$isAd} THEN 'Ads (Meta campaign tag)' WHEN " . m_organic_sql() . " THEN 'Organic (your tagged links)'
+        WHEN " . m_followup_sql() . " THEN 'WhatsApp or email follow-up, no ad or tagged link in the 30 days before'
         WHEN COALESCE(utm_source, '') = '' AND COALESCE(utm_medium, '') = '' AND COALESCE(utm_campaign, '') = '' AND COALESCE(utm_content, '') = '' THEN ''
         ELSE 'Other tags (source only, no campaign or content)' END");
     [$condP, $argsP] = in_range($d['range'], 'paid_at');
-    $fromAds = row($pdo, "SELECT COUNT(*) AS seats, COALESCE(SUM(amount_paise), 0) AS gross FROM bookings
+    $fromAds = row($pdo, "SELECT COUNT(*) AS seats, COALESCE(SUM(amount_paise), 0) AS gross FROM " . m_credited_bookings() . " b
         WHERE product = ? AND status = 'paid' AND {$isAd} AND {$condP}", array_merge([$d['product']], $argsP));
 
     // ---- Spend from Meta, when connected ----

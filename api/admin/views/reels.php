@@ -2,7 +2,8 @@
 /**
  * Reels & links: sales from your own tagged links (any tagged link that is not a Meta ad,
  * m_organic_sql), one row per reel DM or link, with each sale's time. New tags appear by
- * themselves on their first visit or sale. Ads are on the Ads page.
+ * themselves on their first visit or sale. Ads are on the Ads page. WhatsApp and email
+ * follow-ups are never a row: their sales count for the person's first source (m_credited_bookings).
  */
 return static function (array $d): array {
     $pdo = $d['pdo'];
@@ -13,7 +14,7 @@ return static function (array $d): array {
     [$condP, $argsP] = in_range($d['range'], 'b.paid_at');
     $sales = rows($pdo, "SELECT " . m_reel_key_sql('b.') . " AS name, b.contact_id, c.name AS buyer, c.email,
             b.paid_at, b.amount_paise, b.addon, b.utm_medium, b.utm_campaign, b.utm_content
-        FROM bookings b JOIN contacts c ON c.id = b.contact_id
+        FROM " . m_credited_bookings() . " b JOIN contacts c ON c.id = b.contact_id
         WHERE b.product = ? AND b.status = 'paid' AND " . m_organic_sql('b.') . " AND {$condP} ORDER BY b.paid_at DESC", array_merge([$d['product']], $argsP));
     $byReel = [];
     foreach ($sales as $s) {

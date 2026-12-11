@@ -432,6 +432,23 @@ switching to named users means he sets it up again under `deenu` (the old `''` r
   like the Ads page (Deenu, 6 Dec): all revenue ÷ ad spend flattered the ads. It runs a little low (some ad buyers lose the tag). Refunds sit on the day of the sale. Without Meta
   (not connected or no answer) profit is shown as "before ads". Not counted: fixed costs (Zoom, tools, team) and sales
   outside this checkout (Payment Page recordings, the 1:1 offer). "All time" starts at the first sale or `M_ADS_SINCE`.
+- **Where a sale came from: follow-ups credit the first source** (Deenu, 11 Dec 2026, after ad buyers brought back by the
+  WhatsApp coupon showed as organic). A follow-up link brings back someone who already came, so it is never the source:
+  `m_followup_sql` / `m_is_followup` = medium `funnel`, `broadcast`, `whatsapp` or `email`, or source `whatsapp…`, `wa`, `wa_…`
+  or `email`, any case. **Tag every hand-typed WhatsApp or email link to our site this way** (a broadcast button, say
+  `utm_source=whatsapp&utm_medium=broadcast&utm_campaign=<name>`), or its sales count as organic. Never give one of your
+  own links an all-digit campaign (that is how a Meta ad is spotted, `m_ad_sql`; a follow-up never counts as an ad). A
+  WhatsApp Channel or Status post that reaches new people is a first touch: tag it with a source that doesn't start with
+  `wa`/`whatsapp` (say `wachannel`). A paid booking whose own
+  link is an ad or one of Deenu's tagged links keeps it; one paid through a follow-up or with no tag is credited to the same
+  person's (contact, so email) **earliest** checkout for the product in the 30 days before (`M_CREDIT_DAYS`) that came
+  from an ad or a tagged link; with none it keeps its own (a follow-up then sits with "No tag", never organic or ads).
+  So an untagged sale can now count as organic or ads when that person's earlier checkout was tagged. It is all in
+  `m_credited_bookings()` (a derived table: `utm_*` credited, `via_*` the booking's own), used by the Overview and Profit
+  money (`m_money_days`, `m_money_split`), `m_daily_revenue`, `m_by_tag` (Ads and Reels), the Ads page's "from ads" and the
+  Sales list ("Meta ad …730111 · paid via WhatsApp: L1"; its CSV adds `came_from` and `utm_medium` at the end). People,
+  Funnel and the 9 AM summary still show each checkout's own link. Visits are never credited, so the Reels page shows
+  no WhatsApp rows. Tests: `first_source.py` (26) and the reviewer's `qa_first_source.py` (23), in the test kit's `dashboard/` folder (memory).
 - CSV downloads (logged) and WhatsApp chat links.
 
 **Adding a page:** one line in `api/admin/lib/sections.php` (menu label, icon, group, period picker)
