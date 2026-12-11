@@ -69,7 +69,7 @@ function m_daily_revenue(array $d, string $where = '1 = 1'): array
     [$start, $days] = m_chart_days($d);
     $byDay = [];
     foreach (rows($d['pdo'], "SELECT DATE(paid_at) AS day, COUNT(*) AS seats, SUM(amount_paise) AS gross
-        FROM bookings WHERE product = ? AND status = 'paid' AND paid_at >= ? AND {$where} GROUP BY DATE(paid_at)",
+        FROM " . m_credited_bookings() . " b WHERE product = ? AND status = 'paid' AND paid_at >= ? AND {$where} GROUP BY DATE(paid_at)",
         [$d['product'], $start->format('Y-m-d 00:00:00')]) as $r) {
         $byDay[$r['day']] = $r;
     }
@@ -173,7 +173,66 @@ function m_place(string $campaign): string
 function m_organic_sql(string $p = ''): string
 {
     return "(COALESCE({$p}utm_campaign, '') NOT REGEXP '^[0-9]{6,}$'"
-        . " AND (COALESCE({$p}utm_campaign, '') <> '' OR COALESCE({$p}utm_content, '') <> ''))";
+        . " AND (COALESCE({$p}utm_campaign, '') <> '' OR COALESCE({$p}utm_content, '') <> '')"
+        . " AND NOT " . m_followup_sql($p) . ")";
+}
+
+/**
+ * SQL: a follow-up link (the WhatsApp video funnel and coupon, a broadcast, an email). It
+ * brings back someone who already came, so it is never where a sale came from (Deenu,
+ * 11 Dec 2026): the sale goes to that person's first source instead (m_credited_bookings).
+ * Medium funnel, broadcast, whatsapp or email, or a source whatsapp, wa, wa_…, whatsapp… or
+ * email, in any case. Tag hand-typed WhatsApp and email links this way (CLAUDE.md).
+ */
+function m_followup_sql(string $p = ''): string
+{
+    $m = "LOWER(TRIM(COALESCE({$p}utm_medium, '')))";
+    $s = "LOWER(TRIM(COALESCE({$p}utm_source, '')))";
+    return "({$m} IN ('funnel', 'broadcast', 'whatsapp', 'email') OR {$s} IN ('whatsapp', 'wa', 'email')"
+        . " OR {$s} LIKE 'wa\\_%' OR {$s} LIKE 'whatsapp%')";
+}
+
+/**
+ * SQL: a Meta ad link: Meta puts the campaign ID (all digits) in utm_campaign. A follow-up
+ * link is never an ad, even with an all-digit campaign such as a date (QA, 11 Dec 2026).
+ */
+function m_ad_sql(string $p = ''): string
+{
+    return "(COALESCE({$p}utm_campaign, '') REGEXP '^[0-9]{6,}$' AND NOT " . m_followup_sql($p) . ")";
+}
+
+/** SQL: the link can be where someone came from: a Meta ad, or one of Deenu's own tagged links that is not a follow-up. */
+function m_first_source_sql(string $p = ''): string
+{
+    return "(" . m_ad_sql($p) . " OR " . m_organic_sql($p) . ")";
+}
+
+/** How far back a sale looks for the person's first source. */
+const M_CREDIT_DAYS = 30;
+
+/**
+ * SQL: bookings with each one credited to where the person came from ("first source wins",
+ * Deenu, 11 Dec 2026), to use as `FROM <this> b` wherever sales are split into ads, organic
+ * and no tag. A booking whose own link is an ad or one of Deenu's tagged links keeps it. One
+ * with a follow-up link (WhatsApp, email) or no tag takes the tags of the same person's
+ * earliest checkout in the M_CREDIT_DAYS before it that came from an ad or a tagged link;
+ * if there is none it keeps its own. utm_* are the credited tags, via_* the booking's own.
+ */
+function m_credited_bookings(): string
+{
+    $pick = [];
+    foreach (['source', 'medium', 'campaign', 'content'] as $c) {
+        $pick[] = "CASE WHEN f.id IS NULL THEN x.utm_{$c} ELSE f.utm_{$c} END AS utm_{$c}";
+        $pick[] = "x.utm_{$c} AS via_{$c}";
+    }
+    // The earlier checkout's id is worked out as a column first, then joined on the primary key,
+    // so both MariaDB and MySQL look it up once per booking (QA, 11 Dec 2026).
+    return "(SELECT x.id, x.contact_id, x.product, x.status, x.created_at, x.paid_at, x.amount_paise, x.fee_paise, x.refunded_paise, x.addon, "
+        . implode(', ', $pick)
+        . " FROM (SELECT b.*, CASE WHEN " . m_first_source_sql('b.') . " THEN NULL ELSE (SELECT e.id FROM bookings e"
+        . " WHERE e.contact_id = b.contact_id AND e.product = b.product AND e.id <> b.id AND e.created_at <= b.created_at"
+        . " AND e.created_at >= b.created_at - INTERVAL " . M_CREDIT_DAYS . " DAY AND " . m_first_source_sql('e.')
+        . " ORDER BY e.created_at, e.id LIMIT 1) END AS src_id FROM bookings b) x LEFT JOIN bookings f ON f.id = x.src_id)";
 }
 
 /**
@@ -189,13 +248,22 @@ function m_reel_key_sql(string $p = ''): string
 /** True for one of Deenu's own tagged links (the PHP twin of m_organic_sql). */
 function m_is_organic(array $b): bool
 {
-    return !m_is_ad($b) && ((string) ($b['utm_campaign'] ?? '') !== '' || (string) ($b['utm_content'] ?? '') !== '');
+    return !m_is_ad($b) && !m_is_followup($b) && ((string) ($b['utm_campaign'] ?? '') !== '' || (string) ($b['utm_content'] ?? '') !== '');
+}
+
+/** True for a follow-up link (the PHP twin of m_followup_sql). */
+function m_is_followup(array $b): bool
+{
+    $medium = strtolower(trim((string) ($b['utm_medium'] ?? '')));
+    $source = strtolower(trim((string) ($b['utm_source'] ?? '')));
+    return in_array($medium, ['funnel', 'broadcast', 'whatsapp', 'email'], true) || in_array($source, ['wa', 'email'], true)
+        || str_starts_with($source, 'wa_') || str_starts_with($source, 'whatsapp');
 }
 
 /** True when a booking came from a Meta ad: Meta puts the campaign ID (all digits) in utm_campaign. */
 function m_is_ad(array $b): bool
 {
-    return (bool) preg_match('/^[0-9]{6,}$/', (string) ($b['utm_campaign'] ?? ''));
+    return (bool) preg_match('/^[0-9]{6,}$/', (string) ($b['utm_campaign'] ?? '')) && !m_is_followup($b);
 }
 
 /**
@@ -204,6 +272,19 @@ function m_is_ad(array $b): bool
  */
 function m_source(array $b): string
 {
+    // A credited booking (m_credited_bookings) also names the link they paid through when it differs.
+    if (array_key_exists('via_campaign', $b)) {
+        $via = ['utm_source' => $b['via_source'] ?? '', 'utm_medium' => $b['via_medium'] ?? '', 'utm_campaign' => $b['via_campaign'] ?? '', 'utm_content' => $b['via_content'] ?? ''];
+        unset($b['via_source'], $b['via_medium'], $b['via_campaign'], $b['via_content']);
+        $own = m_source($b);
+        $through = m_source($via);
+        return $through === $own ? $own : $own . ' · paid via ' . ($through === 'No tag' ? 'an untagged link' : $through);
+    }
+    if (m_is_followup($b)) {
+        $tag = (string) ($b['utm_campaign'] ?? '') !== '' ? (string) $b['utm_campaign'] : (string) ($b['utm_content'] ?? '');
+        $from = strtolower(trim((string) ($b['utm_source'] ?? ''))) === 'email' || strtolower(trim((string) ($b['utm_medium'] ?? ''))) === 'email' ? 'Email' : 'WhatsApp';
+        return $from . ($tag !== '' ? ': ' . m_tag_name($tag) : ' follow-up');
+    }
     $campaign = (string) ($b['utm_campaign'] ?? '');
     $content = (string) ($b['utm_content'] ?? '');
     if (m_is_ad($b)) {
@@ -306,7 +387,7 @@ function m_by_tag(array $d, string $expr, string $where = '1 = 1'): array
     $blank = ['forms' => 0, 'paid' => 0, 'gross' => 0, 'views' => 0, 'popups' => 0];
     foreach (rows($pdo, "SELECT {$expr} AS name, COUNT(*) AS forms, COALESCE(SUM(status = 'paid'), 0) AS paid,
             COALESCE(SUM(CASE WHEN status = 'paid' THEN amount_paise ELSE 0 END), 0) AS gross
-        FROM bookings WHERE product = ? AND {$cond} AND {$where} GROUP BY 1", array_merge([$d['product']], $args)) as $r) {
+        FROM " . m_credited_bookings() . " b WHERE product = ? AND {$cond} AND {$where} GROUP BY 1", array_merge([$d['product']], $args)) as $r) {
         $out[(string) $r['name']] = ['forms' => (int) $r['forms'], 'paid' => (int) $r['paid'], 'gross' => (int) $r['gross']] + $blank;
     }
     try {
@@ -351,13 +432,14 @@ function m_money_days(array $d, string $start, string $end): array
         $days[$day->format('Y-m-d')] = $blank;
     }
     $window = [$from->format('Y-m-d H:i:s'), $to->format('Y-m-d H:i:s')];
-    // A sale from an ad: Meta puts the campaign ID (all digits) in utm_campaign. ads_seats and ads_gross feed the return on ad spend.
-    $isAd = "COALESCE(utm_campaign, '') REGEXP '^[0-9]{6,}$'";
+    // A sale from an ad: Meta puts the campaign ID (all digits) in utm_campaign. Sales are credited to the person's first
+    // source (m_credited_bookings), so an ad buyer won back by WhatsApp still counts. ads_seats and ads_gross feed the return on ad spend.
+    $isAd = m_ad_sql();
 
     foreach (rows($d['pdo'], "SELECT DATE(paid_at) AS day, COUNT(*) AS seats, COALESCE(SUM(amount_paise), 0) AS gross,
             COALESCE(SUM(fee_paise), 0) AS fees, COALESCE(SUM(fee_paise IS NULL), 0) AS fee_missing, COALESCE(SUM(refunded_paise), 0) AS refunded,
             COALESCE(SUM({$isAd}), 0) AS ads_seats, COALESCE(SUM(CASE WHEN {$isAd} THEN amount_paise ELSE 0 END), 0) AS ads_gross
-        FROM bookings WHERE product = ? AND status = 'paid' AND paid_at >= ? AND paid_at < ? GROUP BY DATE(paid_at)",
+        FROM " . m_credited_bookings() . " b WHERE product = ? AND status = 'paid' AND paid_at >= ? AND paid_at < ? GROUP BY DATE(paid_at)",
         array_merge([$d['product']], $window)) as $r) {
         if (isset($days[$r['day']])) {
             foreach (['seats', 'gross', 'fees', 'fee_missing', 'refunded', 'ads_seats', 'ads_gross'] as $k) {
@@ -432,10 +514,10 @@ function m_money_split(array $d, array $t, string $start, string $end): array
     $to = (new DateTimeImmutable($end, ist()))->modify('+1 day')->format('Y-m-d H:i:s');
     $blank = ['seats' => 0, 'gross' => 0, 'fees' => 0, 'refunded' => 0];
     $out = ['ads' => $blank, 'organic' => $blank, 'none' => $blank];
-    $bucket = "CASE WHEN COALESCE(utm_campaign, '') REGEXP '^[0-9]{6,}$' THEN 'ads' WHEN " . m_organic_sql() . " THEN 'organic' ELSE 'none' END";
+    $bucket = "CASE WHEN " . m_ad_sql() . " THEN 'ads' WHEN " . m_organic_sql() . " THEN 'organic' ELSE 'none' END";
     foreach (rows($d['pdo'], "SELECT {$bucket} AS src, COUNT(*) AS seats, COALESCE(SUM(amount_paise), 0) AS gross,
             COALESCE(SUM(fee_paise), 0) AS fees, COALESCE(SUM(refunded_paise), 0) AS refunded
-        FROM bookings WHERE product = ? AND status = 'paid' AND paid_at >= ? AND paid_at < ? GROUP BY src",
+        FROM " . m_credited_bookings() . " b WHERE product = ? AND status = 'paid' AND paid_at >= ? AND paid_at < ? GROUP BY src",
         [$d['product'], $from, $to]) as $r) {
         foreach ($blank as $k => $_) {
             $out[$r['src']][$k] = (int) $r[$k];
