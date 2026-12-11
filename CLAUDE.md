@@ -192,7 +192,7 @@ scripts/
 ## Technical Rules
 
 - No frameworks — vanilla HTML/CSS/JS only
-- External dependency: Google Fonts only (exceptions: Razorpay `checkout.js`, loaded only on the masterclass page when the pop-up opens; Meta's `fbevents.js`, loaded by `js/meta-pixel.js` on the masterclass and thank-you pages only)
+- External dependency: Google Fonts only (exceptions: Razorpay `checkout.js`, loaded only on the masterclass page when the pop-up opens; Meta's `fbevents.js`, loaded by `js/meta-pixel.js` on the masterclass and thank-you pages only; Microsoft Clarity, loaded by `js/clarity.js` on the six masterclass sales pages only, see "Heatmaps")
 - Semantic HTML: `nav`, `section`, `footer`, `h1`–`h3`, `p`, `ul`, `a`
 - Smooth scroll + `scroll-padding-top: 90px` on `html`
 - Target browsers: Chrome, Safari, Firefox
@@ -514,6 +514,38 @@ several buttons, `ui_tick` row boxes, `ui_pager`), so every page looks the same.
 - Files on Bunny under `masterclass/`: `vsl-1080-v1.mp4` (H.264 CRF 21, original audio), `vsl-720-v1.mp4` (CRF 23, screens up to
   820px wide) and `vsl-poster-v1.webp`. A new cut needs new names (`-v2`).
 - Muted preview plays only on screen; "Click for sound" restarts it (unless they have dragged to a spot) and plays once. Booking clicks pause it.
+
+## Heatmaps (Microsoft Clarity, 11 Dec 2026)
+
+Deenu asked for heatmaps of the whole landing page. Clarity (free, no traffic cap) draws click, scroll and attention
+heatmaps of the full page for phone, tablet and laptop separately, and keeps recordings of visits. All viewing happens in
+Clarity's own site (clarity.microsoft.com), not on our dashboard.
+
+- `js/clarity.js` loads it, on the six sales pages only: `/masterclass/`, `/masterclass-with-vsl/`, `/masterclass-with-vsl-2/`,
+  the blue and gold `/ai-video-editing-masterclass*/` pages and `/ai-editor-live/`. It sits after `meta-pixel.js` and before
+  `masterclass.js`. The VSL pages get it from `masterclass/index.html` through `make-vsl.py`; the gold page has it by hand
+  (as the blue page has it, so a `make-themes.py` run keeps it). A new sales page needs the same script line.
+- **The project ID** is `PROJECT_ID` at the top of the file. It is public (it is in every page's source), like the Pixel ID.
+  Empty means nothing is loaded or sent. Only `thegurukulofai.com` and `www.` report (no other subdomain); local
+  previews never load Clarity.
+- **Privacy:** the booking pop-up (`dialog.mc-pay`: name, email, WhatsApp number, coupon) carries `data-clarity-mask`, so
+  what a buyer types is never recorded. Razorpay's window is another site and is never recorded. The thank-you page never
+  loads Clarity, because it shows the private community link. **A visit whose address has `?coupon` is not recorded**:
+  personal codes are a first name plus 200 (PRIYA200) and Clarity records the full address (QA, 11 Dec 2026). Never strip
+  the parameter instead: `masterclass.js` reads it later. In Clarity's settings keep masking on "Balanced" or "Strict".
+  The privacy policy's cookies section names Clarity, its cookies and the masked booking form; keep it in step.
+- Visitors from the EEA, UK and Switzerland need a consent signal for Clarity's cookies; without one their visits split
+  into pieces. Accepted for a mostly Indian audience.
+- **Tags on every visit** (filters in Clarity): `page` (the folder name), `source` (`followup`, `meta_ad`, `organic`,
+  `other_tag`, `no_tag`, the same rules and order as the dashboard's `m_followup_sql` / `m_ad_sql` / `m_organic_sql`; change
+  both together; sorted on the whole value, as the dashboard does), `utm_campaign` and `utm_content` (cut to 50 characters). So a heatmap can show ad visitors only, or one reel.
+- **Events:** `popup_open` (first pop-up open in a visit, which also asks Clarity to keep that recording) and
+  `payment_window` (Razorpay opens), sent from `js/masterclass.js` through `window.mcClarity`, always behind
+  `if (window.mcClarity)` so a blocked file never breaks checkout.
+- Tests in the test kit's `heatmaps/` folder: `clarity_check.js` (`node clarity_check.js <repo>`, 109 checks: live,
+  subdomain and look-alike hosts, coupon links, empty ID, every source rule, masking, tags, event shapes, which pages load
+  it, the thank-you page) and the QA reviewer's `qa_clarity.js` (`node qa_clarity.js <repo> [metrics.php]`, 57 checks,
+  compares the source rule with the dashboard's PHP).
 
 ## Masterclass WhatsApp (`api/razorpay/whatsapp.php`, `api/whatsapp/webhook.php`)
 

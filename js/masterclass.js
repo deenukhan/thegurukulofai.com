@@ -249,6 +249,7 @@ const CONFIG = {
         checkoutSeen = true;
         meta('InitiateCheckout', { value: CONFIG.price });
         count('popup');
+        if (window.mcClarity) { window.mcClarity.event('popup_open'); window.mcClarity.keep('popup_open'); }
       }
       loadRazorpay().catch(() => {});
       payBox.dispatchEvent(new Event('mc:open'));
@@ -448,6 +449,7 @@ const CONFIG = {
       payBox.close();
       // One ID per order, so Meta can drop a repeat of the same event.
       meta('AddPaymentInfo', { value: data.amount / 100 }, `payinfo_${data.order_id}`);
+      if (window.mcClarity) window.mcClarity.event('payment_window');
       rzp.open();
     });
   }
