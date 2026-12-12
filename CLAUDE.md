@@ -594,6 +594,17 @@ emptying `test_numbers`.
 - **Recording ready (`mc_recording_ready`, utility):** "Hi {{1}}, the recording of your {{2}} from {{3}} is ready.
   Tap the button below to watch it." with a "Watch the recording" button to `/recording/?t={{1}}`. Sent only from
   a class page's Send recording button (see the dashboard section). Submit it to Meta once from Messages > WhatsApp.
+- **One confirmation, with the video (12 Dec 2026, Deenu: "just one message").** The seat confirmation now has Deenu's
+  welcome video on top: built-in `confirm_video`, template `mc_seat_confirmed_video` (utility), the same words and community
+  button as `mc_seat_confirmed` plus the laptop and Claude Pro line. The video is `TG_CONFIRM_VIDEO` in `whatsapp.php` (the clip
+  B1 used, `whatsapp/mc-seat-confirm-5cfcce1f.mp4`), or `whatsapp.confirm_video` in the private config; a re-recorded clip needs a
+  new file name. The outbox row stays template `confirm`; the worker sends it as `confirm_video` once Meta has approved it
+  **as utility** (`tg_confirm_template`, from `tg_wa_known_states`, which now keeps the category too), else as the plain one. If
+  Meta refuses the video one at send time, or its last try still gets a busy answer, the plain one goes in the same run; if Meta
+  takes it and reports it failed later (say 131053, the video could not be fetched), the webhook queues the plain one once
+  (`tg_wa_confirm_fallback`, dedupe `wa:confirm:b<id>:plain`, params `{"plain":1}`, never once the class has started, and it ends at the start). A rejected or paused video version is a
+  warning in health, not an outage. The B1 welcome rule was switched off the same day, so buyers get one message. Press Submit
+  to Meta once (WhatsApp tab) for the new template. Tests: `video_confirm.py` (44) in the test kit; a QA agent agreed.
 - **Join button only in the last two WhatsApp messages** (15-minute and "We're live"), Deenu's call on 23 Nov 2026.
   The confirmation, day-before (`mc_reminder_day_before`) and 3-hour (`mc_reminder_3_hours`) messages say the
   joining link comes at 2:45 PM instead. The emails still carry the join link as before.

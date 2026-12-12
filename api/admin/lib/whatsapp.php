@@ -113,7 +113,13 @@ function admin_wa_template_summary(array $config, ?array $states): array
         $state = strtoupper($s['status']);
         $out['approved'] += $state === 'APPROVED' ? 1 : 0;
         $out['pending'] += in_array($state, ['PENDING', 'IN_APPEAL'], true) ? 1 : 0;
-        $out['rejected'] += in_array($state, ['REJECTED', 'PAUSED', 'DISABLED', 'FLAGGED'], true) ? 1 : 0;
+        $off = in_array($state, ['REJECTED', 'PAUSED', 'DISABLED', 'FLAGGED'], true);
+        if ($key === 'confirm_video') {
+            // The plain confirmation goes while the video one can't, so it is news, not an outage.
+            $out['video_off'] = $off;
+            $off = false;
+        }
+        $out['rejected'] += $off ? 1 : 0;
         $out['recategorised'] += $s['category'] !== '' && strtoupper($s['category']) !== strtoupper($t['category'] ?? 'UTILITY') ? 1 : 0;
         $out['nudge_ready'] = ($out['nudge_ready'] ?? false) || ($t['name'] === tg_wa_templates($config)['nudge']['name'] && $state === 'APPROVED');
     }
@@ -149,6 +155,9 @@ function admin_wa_checks(PDO $pdo, array $config, int $now, callable $add): void
         $add('warn', 'WhatsApp', 'Could not read the WhatsApp templates', 'The token may be missing whatsapp_business_management.', 'emails');
     } elseif ($t['rejected'] > 0) {
         $add('bad', 'WhatsApp', $t['rejected'] . ' WhatsApp template' . ($t['rejected'] === 1 ? ' was' : 's were') . ' rejected or paused', 'Those messages are not going out. See the reason on the WhatsApp tab.', 'emails');
+    } elseif (!empty($t['video_off'])) {
+        $add('warn', 'WhatsApp', 'The seat confirmation with your video was rejected or paused',
+            'Buyers get the plain confirmation instead. See Meta\'s reason on the WhatsApp tab.', 'emails');
     } elseif ($t['missing'] > 0) {
         $add('warn', 'WhatsApp', $t['missing'] . ' WhatsApp template' . ($t['missing'] === 1 ? ' is' : 's are') . ' not with Meta yet', 'Submit them from the WhatsApp tab.', 'emails');
     } elseif ($t['pending'] > 0) {

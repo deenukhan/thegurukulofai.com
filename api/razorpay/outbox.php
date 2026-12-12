@@ -313,6 +313,12 @@ function tg_outbox_run(array $config, int $now): array
                     $row['send_as'] = $nudge;
                 }
             }
+            if ($channel === 'whatsapp' && $row['template'] === 'confirm') {
+                // The seat confirmation with the welcome video, once Meta approved it (12 Dec 2026).
+                // A row queued after the video one failed at Meta's end ({"plain":1}) is always plain.
+                $plain = !empty(json_decode((string) ($row['params'] ?? ''), true)['plain']);
+                $row['send_as'] = $plain ? 'confirm' : tg_confirm_template($config);
+            }
             if ($channel === 'whatsapp') {
                 $values = tg_wa_values($config, $row['send_as'] ?? $row['template'], $row);
                 $sent = tg_wa_send($config, $row['send_as'] ?? $row['template'], $row['to_addr'], $values);
@@ -327,6 +333,15 @@ function tg_outbox_run(array $config, int $now): array
                         $values = tg_wa_values($config, 'nudge', $row);
                         $sent = tg_wa_send($config, 'nudge', $row['to_addr'], $values);
                     }
+                }
+                $lastTry = (int) $row['tries'] + 1 >= TG_MAX_TRIES || $now + TG_RETRY_SECONDS >= tg_unix($row['expires_at']);
+                if (!$sent['ok'] && ($row['send_as'] ?? '') === 'confirm_video' && (!$sent['retry'] || $lastTry)) {
+                    // Meta refused the video one (say it was paused or filed as marketing since), or this was
+                    // its last try: the plain confirmation goes instead, so the buyer still has one. A failure
+                    // Meta reports later, after taking it, queues the plain one too (tg_wa_confirm_fallback).
+                    $row['send_as'] = 'confirm';
+                    $values = tg_wa_values($config, 'confirm', $row);
+                    $sent = tg_wa_send($config, 'confirm', $row['to_addr'], $values);
                 }
                 $ok = $sent['ok'];
                 $messageId = $sent['id'];

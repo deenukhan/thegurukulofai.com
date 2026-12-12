@@ -118,8 +118,8 @@ function admin_rule_builtin(PDO $pdo, array $config, int $now): string
     $state = $live ? ui_pill('On', 'good') : ui_pill(tg_wa_paused($config) ? 'Paused' : 'Off', 'neutral');
     $table = [];
     foreach (tg_wa_templates($config) as $key => $t) {
-        if ($key === 'reopen' || $key === 'recording' || $key === 'nudge_video' || $key === 'team_sale') {
-            continue; // sent by hand (inbox, Send recording), the coupon's video version (shown with the funnel), or to the team (Settings)
+        if ($key === 'reopen' || $key === 'recording' || $key === 'nudge_video' || $key === 'confirm_video' || $key === 'team_sale') {
+            continue; // sent by hand (inbox, Send recording), the video versions (shown on the plain one's row), or to the team (Settings)
         }
         $s = $stats[$key] ?? ['sent' => 0, 'seen' => 0];
         if ($key === 'nudge') {
@@ -132,9 +132,26 @@ function admin_rule_builtin(PDO $pdo, array $config, int $now): string
         } else {
             $status = $state . ' ' . ui_pill('Locked', 'neutral');
         }
+        $sub = strtolower($t['category'] ?? 'UTILITY');
+        $name = '<span class="tpl-name">' . h($t['name']) . '</span>';
+        if ($key === 'confirm') {
+            // The version with the welcome video goes once Meta approved it as utility (tg_confirm_template).
+            $video = tg_wa_templates($config)['confirm_video']['name'];
+            $known = tg_wa_known_states($config)[$video] ?? [];
+            $vs = strtoupper((string) ($known['status'] ?? ''));
+            if (tg_confirm_template($config) === 'confirm_video') {
+                $name = '<span class="tpl-name">' . h($video) . '</span> ' . ui_pill('Video', 'good');
+            } else {
+                $sub .= ' · ' . ($vs === '' ? 'video version: submit it to Meta'
+                    : ($vs === 'APPROVED' ? 'video version filed as ' . strtolower((string) ($known['category'] ?? 'marketing')) . ', so the plain one goes'
+                    : (in_array($vs, ['PENDING', 'IN_APPEAL'], true) ? 'video version waits for Meta\'s approval'
+                    : 'video version ' . strtolower($vs) . ' by Meta, so the plain one goes')));
+            }
+        }
+        $name .= '<small class="sub">' . h($sub) . '</small>';
         $table[] = [
             h($t['label']) . '<small class="sub">' . h($t['when']) . '</small>',
-            '<span class="tpl-name">' . h($t['name']) . '</span><small class="sub">' . h(strtolower($t['category'] ?? 'UTILITY')) . '</small>',
+            $name,
             h(num((int) $s['sent'])) . '<small class="sub">' . h(num((int) $s['seen'])) . ' read</small>',
             $status,
         ];

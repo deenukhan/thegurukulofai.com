@@ -104,7 +104,8 @@ try {
                 $what = strtoupper(rp_clean($v['event'] ?? '', 30));
                 $mine = tg_wat_event($pdo, $config, $field, $v, rp_now($config));
                 if ($mine === null && tg_wat_is_system_name($config, $name)) {
-                    tg_wa_remember_state($config, $name, $what); // the worker picks the video coupon once approved
+                    // The worker picks the video coupon and the video confirmation once approved (as utility).
+                    tg_wa_remember_state($config, $name, $what, rp_clean($v['message_template_category'] ?? '', 30));
                 }
                 tg_audit($config, 'system', 'whatsapp_template', $name . ': ' . $what);
                 if (!in_array($what, ['APPROVED', 'PENDING', 'IN_APPEAL', 'DELETED', 'PENDING_DELETION'], true)) {
@@ -117,6 +118,9 @@ try {
                 $name = rp_clean($v['message_template_name'] ?? '', 80);
                 $new = strtolower(rp_clean($v['new_category'] ?? ($v['correct_category'] ?? ''), 30));
                 $mine = tg_wat_event($pdo, $config, $field, $v, rp_now($config));
+                if ($mine === null && $new !== '' && tg_wat_is_system_name($config, $name)) {
+                    tg_wa_remember_state($config, $name, '', $new); // a video confirmation filed as marketing goes plain
+                }
                 tg_audit($config, 'system', 'whatsapp_template', $name . ': category ' . $new);
                 // A template we wrote as marketing moving to utility is good news: no email.
                 if ($new !== '' && $new !== 'utility' && strtolower((string) ($mine['category'] ?? 'utility')) !== $new) {

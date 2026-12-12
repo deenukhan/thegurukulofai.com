@@ -51,6 +51,13 @@ const TG_NUDGE_OFF_PAISE = 20000;     // ₹200 off the seat
 const TG_NUDGE_MAX_USES = 3;          // the same one: a use is taken when the payment window opens, so a failed retry doesn't burn it
 // TG_NUDGE_BATCH (store.php): every checkout coupon shares it, so they show as one row on Coupons.
 
+/**
+ * The video on top of the seat confirmation (Deenu, 12 Dec 2026: one message instead of the
+ * confirmation plus the B1 welcome video). The same clip B1 used. `whatsapp.confirm_video`
+ * in the private config overrides it; a re-recorded clip needs a new file name (Bunny caches).
+ */
+const TG_CONFIRM_VIDEO = 'https://tgai-cdn-2.b-cdn.net/whatsapp/mc-seat-confirm-5cfcce1f.mp4';
+
 function tg_wa_templates(array $config): array
 {
     $site = tg_site($config);
@@ -70,6 +77,24 @@ function tg_wa_templates(array $config): array
             // No join button until 15 minutes before (Deenu, 23 Nov 2026): the link comes with
             // the last two messages only. Meta refuses WhatsApp links in template buttons, so
             // the community button goes through the site (/join/community/), which forwards on.
+            'buttons' => [['text' => 'WhatsApp community', 'url' => $site . '/join/community/?t={{1}}', 'example' => $site . '/join/community/?t=0a1b2c3d4e5f6a7b8c9d0e1f']],
+        ],
+        // The seat confirmation with Deenu's welcome video on top (12 Dec 2026), so a buyer gets
+        // one message, not the confirmation and then the B1 welcome. Same values and button as
+        // 'confirm', plus B1's laptop line. The worker sends it instead of 'confirm' once Meta has
+        // approved it (tg_confirm_template); if Meta refuses it at send time the plain one goes.
+        'confirm_video' => [
+            'name'    => 'mc_seat_confirmed_video',
+            'label'   => 'Seat confirmed with video',
+            'when'    => 'Right after payment, instead of Seat confirmed once Meta approves it',
+            'category' => 'UTILITY',
+            'header'  => 'VIDEO',
+            'body'    => "Hi {{1}}, your seat for the {{2}} is confirmed.\n\n"
+                . "When: {{3}}\nWhere: Live on Zoom\n\n"
+                . "Before the class, please keep a laptop and a paid Claude plan (Pro or higher) ready.\n\n"
+                . "Your personal joining link will come here on WhatsApp on the day at {{4}}, 15 minutes before we start.\n\n"
+                . "Your receipt and calendar invite are in your email. Tap \"WhatsApp community\" to join the other buyers.",
+            'example' => ['Priya', $event, 'Sunday, 22 November, 3 PM to 6 PM IST', '2:45 PM IST'],
             'buttons' => [['text' => 'WhatsApp community', 'url' => $site . '/join/community/?t={{1}}', 'example' => $site . '/join/community/?t=0a1b2c3d4e5f6a7b8c9d0e1f']],
         ],
         'remind24' => [
@@ -252,14 +277,34 @@ function tg_nudge_on(array $config): bool
     return !empty($config['whatsapp']['checkout_coupon']);
 }
 
-/** The video for a built-in template with a video header (only the checkout coupon's), or '' when none is set or it is not on Bunny. */
+/** The video for a built-in template with a video header (the checkout coupon's and the seat confirmation's), or '' when none is set or it is not on Bunny. */
 function tg_wa_system_video(array $config, string $template): string
 {
-    if ($template !== 'nudge_video') {
+    if ($template === 'confirm_video') {
+        $url = trim((string) ($config['whatsapp']['confirm_video'] ?? '')) ?: TG_CONFIRM_VIDEO;
+    } elseif ($template === 'nudge_video') {
+        $url = trim((string) ($config['whatsapp']['coupon_video'] ?? ''));
+    } else {
         return '';
     }
-    $url = trim((string) ($config['whatsapp']['coupon_video'] ?? ''));
     return $url !== '' && tg_wa_video_problem($url) === null ? $url : '';
+}
+
+/**
+ * Which seat confirmation goes: the one with the video once Meta approved it (as last read
+ * from Meta or heard by the webhook, tg_wa_known_states) and its video is good, else the plain one.
+ */
+function tg_confirm_template(array $config): string
+{
+    if (tg_wa_system_video($config, 'confirm_video') === '') {
+        return 'confirm';
+    }
+    $name = tg_wa_templates($config)['confirm_video']['name'];
+    $state = tg_wa_known_states($config)[$name] ?? [];
+    // Only as "utility": if Meta files it as marketing, each confirmation would cost more and could
+    // fail for someone who turned marketing off (131050) or hit Meta's marketing limit (QA, 12 Dec).
+    $category = strtoupper((string) ($state['category'] ?? ''));
+    return strtoupper((string) ($state['status'] ?? '')) === 'APPROVED' && ($category === '' || $category === 'UTILITY') ? 'confirm_video' : 'confirm';
 }
 
 /**
@@ -288,14 +333,14 @@ function tg_wa_known_states(array $config): array
     return is_array($data) ? $data : [];
 }
 
-/** Keeps one template's new status (from the webhook) in the known states. */
-function tg_wa_remember_state(array $config, string $name, string $status): void
+/** Keeps one template's new status, and category when known (from the webhook), in the known states. */
+function tg_wa_remember_state(array $config, string $name, string $status, string $category = ''): void
 {
-    if ($name === '' || $status === '') {
+    if ($name === '' || ($status === '' && $category === '')) {
         return;
     }
     $all = tg_wa_known_states($config);
-    $all[$name] = ['status' => strtoupper($status)] + ($all[$name] ?? []);
+    $all[$name] = ($status !== '' ? ['status' => strtoupper($status)] : []) + ($category !== '' ? ['category' => strtoupper($category)] : []) + ($all[$name] ?? []);
     @file_put_contents(tg_wa_states_file($config), json_encode($all, JSON_UNESCAPED_SLASHES), LOCK_EX);
 }
 
@@ -514,6 +559,7 @@ function tg_wa_values(array $config, string $template, array $row): array
     $early = (new DateTimeImmutable('@' . ($when['unix'] - 900)))->setTimezone(new DateTimeZone('Asia/Kolkata'))->format('g:i A') . ' IST';
     switch ($template) {
         case 'confirm':
+        case 'confirm_video':
             $invite = (string) ($config['community_url'] ?? '');
             if (!preg_match('~^https://chat\.whatsapp\.com/[A-Za-z0-9]{10,40}$~', $invite)) {
                 throw new RuntimeException('The WhatsApp community link is not set. Add it in Settings.');
@@ -639,7 +685,7 @@ function tg_wa_template_states(array $config): ?array
     $mine = [];
     foreach (tg_wa_templates($config) as $t) {
         if (isset($out[$t['name']])) {
-            $mine[$t['name']] = ['status' => strtoupper($out[$t['name']]['status'])];
+            $mine[$t['name']] = ['status' => strtoupper($out[$t['name']]['status']), 'category' => strtoupper($out[$t['name']]['category'])];
         }
     }
     if (!empty($config['sent_dir'])) {
@@ -751,7 +797,36 @@ function tg_wa_status(PDO $pdo, array $s): void
         }
         $pdo->prepare("UPDATE wa_messages SET status = 'failed', error = ? WHERE wa_id = ? AND direction = 'out' AND read_at IS NULL")
             ->execute([mb_substr($why, 0, 255), $id]);
+        tg_wa_confirm_fallback($pdo, $id, (int) ($s['timestamp'] ?? time()));
     }
+}
+
+/**
+ * The seat confirmation with the video failed after Meta took it (say the video could not be
+ * fetched, 131053): the plain confirmation is queued for the next worker run, once per booking
+ * (dedupe wa:confirm:b<id>:plain), so the buyer still gets one. Its row carries {"plain":1}.
+ */
+function tg_wa_confirm_fallback(PDO $pdo, string $waId, int $ts): void
+{
+    $q = $pdo->prepare("SELECT o.id, o.booking_id, o.to_addr, b.session_at FROM outbox o JOIN wa_messages m ON m.wa_id = o.provider_id AND m.direction = 'out'
+        JOIN bookings b ON b.id = o.booking_id
+        WHERE o.provider_id = ? AND o.template = 'confirm' AND o.booking_id IS NOT NULL AND o.status = 'failed' AND m.template = ? LIMIT 1");
+    $q->execute([$waId, 'mc_seat_confirmed_video']);
+    $row = $q->fetch();
+    // Never once the class has started: "joining link at 2:45 PM" would be wrong by then (QA, 12 Dec).
+    // Like the first one, it may go for 6 hours at most, and never after the start.
+    // (tg_unix lives in outbox.php, which the webhook doesn't load.)
+    $start = $row ? (new DateTimeImmutable((string) $row['session_at'], new DateTimeZone('Asia/Kolkata')))->getTimestamp() : 0;
+    if (!$row || $ts >= $start) {
+        return;
+    }
+    $ins = $pdo->prepare("INSERT INTO outbox (dedupe_key, channel, template, booking_id, to_addr, due_at, expires_at, params)
+        VALUES (?, 'whatsapp', 'confirm', ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE id = id");
+    $ins->execute(['wa:confirm:b' . (int) $row['booking_id'] . ':plain', (int) $row['booking_id'], (string) $row['to_addr'],
+        tg_ist($ts), tg_ist(min($ts + 6 * 3600, $start)), json_encode(['plain' => 1])]);
+    // Every time, as Meta may repeat the news and each repeat rewrites last_error above.
+    $pdo->prepare("UPDATE outbox SET last_error = CONCAT(LEFT(COALESCE(last_error, ''), 200), ' · the plain confirmation goes instead')
+        WHERE id = ? AND COALESCE(last_error, '') NOT LIKE '%plain confirmation goes instead%'")->execute([(int) $row['id']]);
 }
 
 /** True if this number's latest word to us was STOP (and not START since). */
