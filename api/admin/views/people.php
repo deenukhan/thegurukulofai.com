@@ -11,14 +11,112 @@ return static function (array $d): array {
             return ['title' => 'Not found', 'back' => ['People', admin_url(['view' => 'people'])],
                 'body' => ui_empty('This person is not in the store.', 'Unpaid leads are removed after the keep limit.')];
         }
-        $bookings = rows($pdo, 'SELECT * FROM bookings WHERE contact_id = ? ORDER BY created_at DESC', [$id]);
+        $bookings = rows($pdo, 'SELECT b.*, cp.code AS coupon_code, cp.discount_type, cp.discount_value FROM bookings b
+            LEFT JOIN coupons cp ON cp.id = b.coupon_id WHERE b.contact_id = ? ORDER BY b.created_at DESC, b.id DESC', [$id]);
         $paid = array_filter($bookings, static fn($b) => $b['status'] === 'paid');
         $spent = array_sum(array_map(static fn($b) => (int) $b['amount_paise'] - (int) $b['refunded_paise'], $paid));
+        $cfgCode = strtoupper(trim((string) ($d['config']['coupon']['code'] ?? '')));
+        $cfgCode = $cfgCode === '' || str_starts_with($cfgCode, 'PASTE') ? '' : $cfgCode;
+        $couponText = static function (array $b) use ($cfgCode): string {
+            if (!$b['coupon']) {
+                return '';
+            }
+            if ($b['coupon_id'] === null) {
+                return 'the Settings coupon' . ($cfgCode !== '' ? ' (' . $cfgCode . ')' : '');
+            }
+            if (($b['coupon_code'] ?? '') === '') {
+                return 'a coupon since deleted';
+            }
+            $off = $b['discount_type'] === 'percent' ? (int) $b['discount_value'] . '% off' : money((int) $b['discount_value']) . ' off';
+            return $b['coupon_code'] . ' (' . $off . ')';
+        };
+
+        // ---- Their story, in time order (12 Dec 2026, Deenu's ask) ----
+        // Each checkout try is a booking made when they sent the form. The checkout coupon messages are
+        // outbox rows on the try they were about; the coupon made for that try names it in its note.
+        $ids = array_map(static fn($b) => (int) $b['id'], $bookings);
+        $couponMsgs = [];
+        $codeSentAt = [];
+        if ($ids) {
+            $in = implode(',', $ids);
+            $made = [];
+            foreach (rows($pdo, "SELECT code, note FROM coupons WHERE batch = ? AND note IN ('" . implode("','", array_map(static fn($i) => 'Checkout coupon, booking ' . $i, $ids)) . "') ORDER BY id",
+                    [TG_NUDGE_BATCH]) as $c) {
+                $made[(int) substr((string) $c['note'], strlen('Checkout coupon, booking '))] ??= (string) $c['code'];
+            }
+            // A lasting coupon's note moves to their newest try when it is sent again, so an earlier message whose
+            // try no longer names a code was about that same code when they only ever had one.
+            $onlyCode = count(array_unique($made)) === 1 ? (string) reset($made) : '';
+            $couponMsgs = rows($pdo, "SELECT booking_id, channel, sent_at FROM outbox WHERE booking_id IN ({$in}) AND template = 'nudge'
+                AND status = 'sent' AND sent_at IS NOT NULL ORDER BY sent_at, id");
+            foreach ($couponMsgs as &$m) {
+                $m['code'] = $made[(int) $m['booking_id']] ?? $onlyCode;
+                if ($m['code'] !== '' && !isset($codeSentAt[$m['code']])) {
+                    $codeSentAt[$m['code']] = (string) $m['sent_at'];
+                }
+            }
+            unset($m);
+        }
+        $ts = static fn(?string $at): int => $at ? (new DateTimeImmutable($at, ist()))->getTimestamp() : 0;
+        $events = [];
+        $oldest = array_reverse($bookings);
+        $firstForm = [];
+        $since = []; // per product: the first try since their last payment
+        foreach ($oldest as $b) {
+            $prod = (string) $b['product'];
+            $first = !isset($firstForm[$prod]);
+            $firstForm[$prod] ??= $b['created_at'];
+            $since[$prod] ??= $b['created_at'];
+            $fromPayment = in_array((string) $b['source'], ['webhook', 'reconcile'], true);
+            $what = $fromPayment ? 'Booking recorded from the payment' : ($first ? 'Filled the booking form' : 'Filled the form again');
+            $bits = [$b['session_at'] ? 'for ' . session_label($b['session_at']) : '', money((int) $b['amount_paise']),
+                $b['addon'] ? 'with add-on' : '', $b['coupon'] ? 'coupon ' . $couponText($b) : ''];
+            $tail = $b['status'] === 'paid' ? '' : ($b['status'] === 'started' ? 'did not pay' : 'payment failed' . ($b['fail_reason'] ? ': ' . $b['fail_reason'] : ''));
+            $events[] = [$ts($b['created_at']), 1, $b['created_at'], $what, implode(' · ', array_filter($bits)) . ($tail !== '' ? ' · ' . $tail : ''), ''];
+            if ($b['status'] === 'paid' && $b['paid_at']) {
+                $gaps = $fromPayment && $since[$prod] === $b['created_at'] ? []
+                    : ['Paid ' . span_text($ts($b['paid_at']) - $ts($since[$prod])) . ' after first filling the form'];
+                if (($b['coupon_code'] ?? '') !== '' && isset($codeSentAt[$b['coupon_code']]) && $ts($codeSentAt[$b['coupon_code']]) <= $ts($b['paid_at'])) {
+                    $gaps[] = span_text($ts($b['paid_at']) - $ts($codeSentAt[$b['coupon_code']])) . ' after the coupon was sent';
+                }
+                $tries = count(array_filter($oldest, static fn($o) => (string) $o['product'] === $prod
+                    && $ts($o['created_at']) >= $ts($since[$prod]) && $ts($o['created_at']) <= $ts($b['created_at'])));
+                if ($tries > 1) {
+                    $gaps[] = $tries . ' tries';
+                }
+                $bits = [$b['session_at'] ? 'Seat for ' . session_label($b['session_at']) : '', $b['addon'] ? 'with add-on' : 'ticket only',
+                    $b['coupon'] ? 'coupon ' . $couponText($b) : 'no coupon', (int) $b['refunded_paise'] > 0 ? money((int) $b['refunded_paise']) . ' refunded since' : ''];
+                $events[] = [$ts($b['paid_at']), 3, $b['paid_at'], 'Paid ' . money((int) $b['amount_paise']), implode(' · ', array_filter($bits)), implode(' · ', $gaps)];
+                unset($since[$prod]);
+            }
+            if ($b['first_join_at']) {
+                $events[] = [$ts($b['first_join_at']), 4, $b['first_join_at'], 'Opened the join link',
+                    ((int) $b['join_clicks'] > 1 ? (int) $b['join_clicks'] . ' times in all' : 'once') . ($b['session_at'] ? ' · ' . session_label($b['session_at']) : ''), ''];
+            }
+            if ($b['addon_sent_at']) {
+                $events[] = [$ts($b['addon_sent_at']), 5, $b['addon_sent_at'], 'Recording sent', 'The add-on: recording and Vault', ''];
+            }
+        }
+        foreach ($couponMsgs as $m) {
+            $events[] = [$ts($m['sent_at']), 2, $m['sent_at'], 'Checkout coupon sent ' . ($m['channel'] === 'whatsapp' ? 'on WhatsApp' : 'by email'),
+                $m['code'] !== '' ? 'Code ' . $m['code'] : 'Their personal coupon', ''];
+        }
+        usort($events, static fn($a, $b) => [$a[0], $a[1]] <=> [$b[0], $b[1]]);
+        $story = '<ol class="timeline">';
+        foreach ($events as [, $kind, $at, $what, $detail, $gap]) {
+            $story .= '<li class="tl-' . ($kind === 3 ? 'paid' : ($kind === 2 ? 'coupon' : 'step')) . '"><span class="tl-when">' . h(when($at, 'j M Y, g:i A')) . '</span>'
+                . '<div class="tl-what"><strong>' . h($what) . '</strong>' . ($detail !== '' ? '<small>' . h($detail) . '</small>' : '')
+                . ($gap !== '' ? '<span class="tl-gap">' . h($gap) . '</span>' : '') . '</div></li>';
+        }
+        $story .= '</ol>';
+        $storyCard = $events ? ui_card('Their story', $story, ['size' => 'two-thirds', 'sub' => 'Every form, coupon and payment, oldest first']) : '';
 
         $facts = ui_facts([
             ['Email', h($p['email'])],
             ['WhatsApp', m_whatsapp((string) $p['phone'])],
             ['First seen', h(when($p['created_at'], 'j M Y, g:i A'))],
+            ['Paid in all', count($paid) > 0 ? h(money($spent)) . ' <span class="muted">(' . count($paid) . ' seat' . (count($paid) === 1 ? '' : 's') . ')</span>' : '<span class="muted">Nothing yet</span>'],
+            ['Filled the form', h((string) count($bookings)) . ' time' . (count($bookings) === 1 ? '' : 's')],
             ['Booking updates', $p['consent_at'] ? 'Agreed ' . h(when($p['consent_at'], 'j M Y')) . ' <span class="muted">(wording ' . h($p['consent_version']) . ')</span>' : '<span class="muted">Before consent wording existed</span>'],
             ['Offers', $p['email_unsub_at'] ? ui_pill('Unsubscribed', 'warn') : ($p['marketing_optin'] ? ui_pill('Said yes', 'good') : '<span class="muted">No</span>')],
             ['WhatsApp messages', $p['wa_optout_at'] ? ui_pill('Opted out', 'warn') : '<span class="muted">Allowed</span>'],
@@ -44,7 +142,8 @@ return static function (array $d): array {
                 h(when($b['created_at'])),
                 m_status_pill($b, $d['now']) . ($b['fail_reason'] ? '<small class="sub">' . h($b['fail_reason']) . '</small>' : ''),
                 $b['session_at'] ? '<a href="' . h(admin_url(['view' => 'sessions', 'at' => $b['session_at']])) . '">' . h(session_label($b['session_at'])) . '</a>' : '—',
-                h(money((int) $b['amount_paise'])) . ($b['addon'] ? '<small class="sub">with add-on' . ($b['status'] === 'paid' ? ($b['addon_sent_at'] ? ', sent' : ', not sent yet') : '') . '</small>' : '') . ($b['coupon'] ? '<small class="sub">coupon</small>' : ''),
+                h(money((int) $b['amount_paise'])) . ($b['addon'] ? '<small class="sub">with add-on' . ($b['status'] === 'paid' ? ($b['addon_sent_at'] ? ', sent' : ', not sent yet') : '') . '</small>' : '') . ($b['coupon'] ? '<small class="sub">coupon ' . h($couponText($b)) . '</small>' : '')
+                    . ((int) $b['refunded_paise'] > 0 ? '<small class="sub tone-warn">' . h(money((int) $b['refunded_paise'])) . ' refunded</small>' : ''),
                 $conf ? admin_confirmation_pill($conf) . ui_owner('<a class="row-link" href="' . h(admin_url(['view' => 'people', 'id' => $id, 'resend' => $b['id']])) . '">Resend</a>') : '<span class="muted">—</span>',
                 $b['status'] === 'paid' ? ((int) $b['join_clicks'] > 0 ? ui_pill('Opened ' . (int) $b['join_clicks'] . '×', 'good') : '<span class="muted">Not yet</span>') : '<span class="muted">—</span>',
                 '<span class="clip">' . h(m_source($b)) . '</span>',
@@ -71,7 +170,7 @@ return static function (array $d): array {
             'title' => $p['name'] !== '' ? $p['name'] : $p['email'],
             'intro' => count($paid) > 0 ? 'Buyer · ' . money($spent) . ' paid in all' : 'Lead · has not paid yet',
             'back'  => ['People', admin_url(['view' => 'people'])],
-            'body'  => ui_grid(...array_filter([$confirm, $history, $about, $mailCard])),
+            'body'  => ui_grid(...array_filter([$confirm, $storyCard, $about, $history, $mailCard])),
         ];
     }
 
@@ -91,9 +190,9 @@ return static function (array $d): array {
         $where[] = '(c.email_unsub_at IS NOT NULL OR c.wa_optout_at IS NOT NULL)';
     }
     if ($q !== '') {
-        $where[] = '(c.name LIKE ? OR c.email LIKE ? OR c.phone LIKE ?)';
-        $like = '%' . addcslashes($q, '%_\\') . '%';
-        array_push($args, $like, $like, $like);
+        [$find, $findArgs] = m_find_sql($q);
+        $where[] = $find;
+        $args = array_merge($args, $findArgs);
     }
     $sql = 'SELECT c.id AS contact_id, c.name, c.email, c.phone, c.created_at, c.marketing_optin, c.email_unsub_at,
             COUNT(b.id) AS bookings, COALESCE(SUM(b.status = \'paid\'), 0) AS paid,

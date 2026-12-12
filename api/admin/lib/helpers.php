@@ -94,6 +94,22 @@ function until(int $unix, ?int $now = null): string
     return 'in ' . ($hours ? $hours . ' h ' : '') . $mins . ' min';
 }
 
+/** How long between two moments, plainly: "under a minute", "12 min", "3 h 5 min", "2 days 3 h". */
+function span_text(int $seconds): string
+{
+    $s = max(0, $seconds);
+    $days = intdiv($s, 86400);
+    $hours = intdiv($s % 86400, 3600);
+    $mins = intdiv($s % 3600, 60);
+    if ($days > 0) {
+        return $days . ' day' . ($days === 1 ? '' : 's') . ($hours ? ' ' . $hours . ' h' : '');
+    }
+    if ($hours > 0) {
+        return $hours . ' h' . ($mins ? ' ' . $mins . ' min' : '');
+    }
+    return $mins > 0 ? $mins . ' min' : 'under a minute';
+}
+
 /** A link inside the dashboard. Empty values are dropped. */
 function admin_url(array $params): string
 {

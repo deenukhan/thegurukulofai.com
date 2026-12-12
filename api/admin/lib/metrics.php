@@ -301,6 +301,46 @@ function m_source(array $b): string
     return ($b['utm_source'] ?? '') !== '' ? $b['utm_source'] : 'No tag';
 }
 
+/**
+ * SQL that finds people by what was typed: part of a name or email, or a phone number however it
+ * was written (+91 98110 00001, 098110-00001, 9811000001 or a part of it). Numbers are kept as 10
+ * digits, so the +91 or a leading 0 is dropped before comparing. $extra adds more columns to look
+ * in (a payment ID, a coupon code). Returns [sql, args].
+ */
+function m_find_sql(string $q, string $p = 'c.', array $extra = []): array
+{
+    $like = '%' . addcslashes($q, '%_\\') . '%';
+    $parts = ["{$p}name LIKE ?", "{$p}email LIKE ?"];
+    $args = [$like, $like];
+    $digits = preg_replace('/\D+/', '', $q);
+    if (strlen($digits) >= 4 && strlen($digits) <= 16 && !preg_match('/[a-z@]/i', $q)) {
+        // Try the digits as typed, and without a 00 / 91 / 0 in front, so "+91 98110" (a part, with the country
+        // code) still finds it. Each try needs 4 digits or more, so "0091" or "9100" alone never matches everyone.
+        $tries = [$digits];
+        $d = str_starts_with($digits, '00') ? substr($digits, 2) : $digits;
+        $tries[] = $d;
+        if (str_starts_with($d, '91')) {
+            $d = substr($d, 2);
+            $tries[] = $d;
+        }
+        if (str_starts_with($d, '0')) {
+            $tries[] = substr($d, 1);
+        }
+        foreach (array_unique(array_filter($tries, static fn($t) => strlen($t) >= 4)) as $t) {
+            $parts[] = "{$p}phone LIKE ?";
+            $args[] = '%' . $t . '%';
+        }
+    } else {
+        $parts[] = "{$p}phone LIKE ?";
+        $args[] = $like;
+    }
+    foreach ($extra as $col) {
+        $parts[] = "{$col} LIKE ?";
+        $args[] = $like;
+    }
+    return ['(' . implode(' OR ', $parts) . ')', $args];
+}
+
 /** A person's name linking to their page. */
 function m_person(array $b): string
 {

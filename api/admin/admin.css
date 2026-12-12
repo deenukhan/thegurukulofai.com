@@ -375,6 +375,21 @@ td a:not(.btn):not(.wa):hover { color: var(--accent-text); text-decoration: unde
 .empty { padding: 30px 18px; color: var(--muted); text-align: center; }
 .empty-title { margin-bottom: 4px; color: var(--slate); font-weight: 600; }
 
+/* Sales filters (12 Dec 2026): one row of small fields under the chips and search. */
+.card.flush .card-body > form.filters { padding: 0 24px 16px; }
+form.filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 12px; align-items: end; }
+form.filters .field { font-size: 12px; }
+form.filters .field input, form.filters .field select { padding: 8px 12px; font-size: 13px; }
+.filters-go { display: flex; gap: 8px; align-items: center; }
+/* A person's story: one line per thing that happened, oldest first. */
+.timeline { list-style: none; margin: 0; padding: 0; }
+.timeline li { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 4px 16px; padding: 12px 0; border-top: 1px solid var(--line-soft); }
+.timeline li:first-child { border-top: 0; padding-top: 0; }
+.tl-when { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.tl-what strong { display: block; font-weight: 600; }
+.tl-what small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; }
+.tl-paid .tl-what strong { color: var(--good); }
+.tl-gap { display: inline-block; margin-top: 6px; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); font-size: 12px; font-weight: 600; }
 .facts { display: flex; flex-direction: column; margin: 0; }
 .facts > div { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 11px 0; border-bottom: 1px solid var(--line-soft); }
 .facts > div:last-child { border-bottom: 0; padding-bottom: 0; }
@@ -831,6 +846,10 @@ th.tick-col, td.tick-col { width: 48px; padding-right: 0; }
   .check { padding: 14px 18px; }
   .table-note, .pager { padding-left: 18px; padding-right: 18px; }
   .search { width: 100%; }
+  .card.flush .card-body > form.filters { padding: 0 18px 14px; }
+  form.filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filters-go { grid-column: 1 / -1; }
+  .timeline li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .cc { --h: 180px; padding-top: 36px; }
   /* Phone: every column's tip shows at the top centre of the chart, so none pokes past the screen edge. */
   .cc-col { position: static; }

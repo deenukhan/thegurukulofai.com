@@ -449,6 +449,25 @@ switching to named users means he sets it up again under `deenu` (the old `''` r
   Sales list ("Meta ad …730111 · paid via WhatsApp: L1"; its CSV adds `came_from` and `utm_medium` at the end). People,
   Funnel and the 9 AM summary still show each checkout's own link. Visits are never credited, so the Reels page shows
   no WhatsApp rows. Tests: `first_source.py` (26) and the reviewer's `qa_first_source.py` (23), in the test kit's `dashboard/` folder (memory).
+- **Find a buyer, Sales filters and a person's story** (12 Dec 2026, Deenu's ask; read only, nothing sent or changed):
+  - **Search** on Sales looks through every sale ever, whatever period is picked, and a "Who is …?" card lists everyone
+    matching (up to 20, buyers first) as **Buyer** (amount, last paid), **Not a buyer** (filled the form N×, never paid) or
+    "No one found" (a fully refunded buyer says **Refunded**). Matching is `m_find_sql` in `lib/metrics.php`: part of a name or
+    email, or a phone number however typed (+91, 0091, spaces, dashes, a leading 0, or a part with the country code; numbers are
+    stored as 10 digits), plus payment ID and coupon code on Sales (the who-card too). The Settings coupon's code (config
+    `coupon.code`) finds its sales, which have `coupon = 1` and no `coupon_id`. People's search uses `m_find_sql` too.
+  - **Filters** under the chips (a plain GET form, `#payments`): amount from/to in rupees (swapped if reversed), coupon code
+    (any case, the Settings coupon's too), came from (Meta ad / your reels and links / no tag, on the credited source as
+    everywhere else), session (the 60 newest in the list; an older one by link still works), refunds.
+    They change only the Payments list and its CSV, never the KPIs or chart. The CSV adds `coupon_code` as its last column.
+  - **Their story** on a person's page: every form (each checkout try is a booking), each checkout coupon message (outbox
+    `nudge` rows, with the code from the coupon whose note names that try), each payment (coupon code and discount, add-on,
+    refund), the join link and the recording, oldest first. A payment says how long after the first form since their last
+    payment it came, how long after the coupon was sent (when they paid with that coupon), and the number of tries.
+    A lasting coupon's note moves to their newest try when resent, so an older message with no code of its own takes the
+    person's only code. Bookings the webhook or reconcile made (`source`) read "Booking recorded from the payment", with no
+    form gap. The Settings coupon reads "the Settings coupon (CODE)"; a deleted one "a coupon since deleted".
+  - Tests: `buyer_search.py` (68) and the reviewer's `qa_buyer.py` (20) and `qa_buyer_round2.py` (14) in the test kit's `dashboard/` folder.
 - CSV downloads (logged) and WhatsApp chat links.
 
 **Adding a page:** one line in `api/admin/lib/sections.php` (menu label, icon, group, period picker)
@@ -459,7 +478,7 @@ several buttons, `ui_tick` row boxes, `ui_pager`), so every page looks the same.
 
 - **Layout rule:** one row of four KPIs, then cards on a six-column grid sized `third`, `half`,
   `two-thirds` or `full`. Styles live only in `api/admin/admin.css` (bump `ADMIN_CSS_VERSION` in
-  `index.php` when it changes; 29 now). One small script only, `api/admin/admin.js` (2 Dec 2026, Deenu's call): it keeps
+  `index.php` when it changes; 30 now). One small script only, `api/admin/admin.js` (2 Dec 2026, Deenu's call): it keeps
   the sidebar menu scrolled where it was between pages (sessionStorage) and keeps the current page in view.
   The CSP allows `script-src 'self'` for it, nothing else. Everything else stays pure CSS: the chart
   tooltips, the phone menu (a `#nav-open` checkbox) and the toasts. Bump `ADMIN_JS_VERSION` when it changes.
