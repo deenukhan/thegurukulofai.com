@@ -103,6 +103,16 @@
   background: var(--white) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5' fill='none' stroke='%231A6872' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 13px no-repeat;
 }
 
+/* The week of WhatsApp support: one wide card under the two calls */
+.oo-call--chat {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 14px clamp(24px, 3vw, 36px);
+  align-items: center;
+}
+.oo-call--chat .oo-call-body { margin-top: 0; }
+
 /* ---------- How booking works ---------- */
 .oo-flow {
   list-style: none;
@@ -139,12 +149,16 @@
 .oo-flow b { display: block; color: var(--ink); font-size: 20px; font-weight: 700; line-height: 1.25; letter-spacing: -0.02em; }
 .oo-flow span { display: block; margin-top: 8px; font-size: 16px; line-height: 1.55; }
 
+/* ---------- Price card ---------- */
+/* This card has no add-on box between the list and the button, so the list keeps its own space */
+.oo .mc-ticket .mc-stack { margin-bottom: 24px; }
+
 /* ---------- Thank-you ---------- */
 .oo-ty-ref { margin-top: 10px; font-size: 13px; opacity: 0.7; word-break: break-all; }
 
 /* ---------- Tablet and phone ---------- */
 @media (max-width: 900px) {
-  .oo-calls { grid-template-columns: 1fr; }
+  .oo-calls, .oo-call--chat { grid-template-columns: 1fr; }
   .oo-flow { grid-template-columns: 1fr; }
   .oo-flow li { padding: 22px 20px 22px 70px; }
   .oo-flow li::before { top: 24px; left: 22px; }
