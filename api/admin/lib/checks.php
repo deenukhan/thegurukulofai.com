@@ -300,11 +300,18 @@ function admin_checks(PDO $pdo, array $config, int $now): array
     }
 
     // ---- Add-on delivery: recording + Vault promised after each session ----
-    $owed = row($pdo, "SELECT COUNT(*) AS n FROM bookings WHERE product = ? AND status = 'paid' AND addon = 1
-        AND addon_sent_at IS NULL AND session_at < ?", [$product, tg_ist($now - 3 * 3600)]);
+    $owed = row($pdo, "SELECT COUNT(*) AS n FROM bookings WHERE product IN (?, ?) AND status = 'paid' AND addon = 1
+        AND addon_sent_at IS NULL AND session_at < ?", [$product, tg_recording_product($config), tg_ist($now - 3 * 3600)]);
     if ((int) ($owed['n'] ?? 0) > 0) {
         $add('warn', 'Session', (int) $owed['n'] . ' add-on buyer' . ((int) $owed['n'] === 1 ? ' is' : 's are') . ' waiting for the recording and Vault',
             'From past sessions. Send them, then mark them sent on the session page.', 'sessions');
+    }
+
+    // ---- Recordings bought later on the Payment Page that could not be matched for sure ----
+    $looks = (int) value($pdo, "SELECT COUNT(*) FROM bookings WHERE product = ? AND status = 'paid' AND look IS NOT NULL", [tg_recording_product($config)]);
+    if ($looks > 0) {
+        $add('warn', 'Session', $looks . ' recording sale' . ($looks === 1 ? ' needs' : 's need') . ' a look',
+            'Bought on the payment page. The money is counted; check the class or a double payment on the Recordings page.', 'recordings');
     }
 
     // ---- Next session ----

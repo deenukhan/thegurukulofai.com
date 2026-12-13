@@ -2,16 +2,51 @@
 /**
  * Numbers more than one page needs, worked out the same way everywhere.
  * A paid seat is a booking with status "paid"; money is in paise.
+ *
+ * Recordings bought later on the Razorpay Payment Page (recording_sales.php) are rows of
+ * their own product: their money counts everywhere revenue does, but they are never a seat.
  */
 
-/** Sales inside the period: seats, add-ons, coupons, gross, known fees and refunds. */
+/** The two products money is counted for: the masterclass, and its recording bought later. For `product IN (?, ?)`. */
+function m_products(array $d): array
+{
+    return [$d['product'], tg_recording_product($d['config'])];
+}
+
+/** SQL: the row is a seat, not a recording bought later. */
+function m_seat_sql(string $p = ''): string
+{
+    return "({$p}product NOT LIKE '" . TG_RECORDING_PREFIX . "%')";
+}
+
+/** True for a recording bought later (the PHP twin of NOT m_seat_sql). */
+function m_is_later(array $b): bool
+{
+    return str_starts_with((string) ($b['product'] ?? ''), TG_RECORDING_PREFIX);
+}
+
+/** "2 recordings later" for a note, or '' when there are none. */
+function m_later_text(int $n): string
+{
+    return $n > 0 ? $n . ' recording' . ($n === 1 ? '' : 's') . ' later' : '';
+}
+
+
+/**
+ * Sales inside the period: seats, add-ons, coupons, gross, known fees and refunds. payments
+ * counts every payment, later the recordings bought later (with their gross), and upgraded
+ * the seats of the period that got their recording that way (they are in addons too).
+ */
 function m_sales(array $d): array
 {
     [$cond, $args] = in_range($d['range'], 'paid_at');
-    $r = row($d['pdo'], "SELECT COUNT(*) AS seats, COALESCE(SUM(addon), 0) AS addons, COALESCE(SUM(coupon), 0) AS coupons,
+    $seat = m_seat_sql();
+    $r = row($d['pdo'], "SELECT COALESCE(SUM({$seat}), 0) AS seats, COALESCE(SUM({$seat} AND addon = 1), 0) AS addons, COALESCE(SUM(coupon), 0) AS coupons,
             COALESCE(SUM(amount_paise), 0) AS gross, COALESCE(SUM(fee_paise), 0) AS fees,
-            COALESCE(SUM(fee_paise IS NOT NULL), 0) AS fee_known, COALESCE(SUM(refunded_paise), 0) AS refunded
-        FROM bookings WHERE product = ? AND status = 'paid' AND {$cond}", array_merge([$d['product']], $args));
+            COALESCE(SUM(fee_paise IS NOT NULL), 0) AS fee_known, COALESCE(SUM(refunded_paise), 0) AS refunded,
+            COUNT(*) AS payments, COALESCE(SUM(NOT {$seat}), 0) AS later, COALESCE(SUM(CASE WHEN {$seat} THEN 0 ELSE amount_paise END), 0) AS later_gross,
+            COALESCE(SUM({$seat} AND addon = 1 AND EXISTS (SELECT 1 FROM bookings l WHERE l.for_booking_id = bookings.id)), 0) AS upgraded
+        FROM bookings WHERE product IN (?, ?) AND status = 'paid' AND {$cond}", array_merge(m_products($d), $args));
     return array_map('intval', $r);
 }
 
@@ -27,9 +62,10 @@ function m_sales_before(array $d): ?array
     }
     $to = new DateTimeImmutable($d['range']['from'], ist());
     $from = $to->modify('-' . $days . ' days');
-    $r = row($d['pdo'], "SELECT COUNT(*) AS seats, COALESCE(SUM(addon), 0) AS addons, COALESCE(SUM(amount_paise), 0) AS gross
-        FROM bookings WHERE product = ? AND status = 'paid' AND paid_at >= ? AND paid_at < ?",
-        [$d['product'], $from->format('Y-m-d H:i:s'), $to->format('Y-m-d H:i:s')]);
+    $seat = m_seat_sql();
+    $r = row($d['pdo'], "SELECT COALESCE(SUM({$seat}), 0) AS seats, COALESCE(SUM({$seat} AND addon = 1), 0) AS addons, COALESCE(SUM(amount_paise), 0) AS gross
+        FROM bookings WHERE product IN (?, ?) AND status = 'paid' AND paid_at >= ? AND paid_at < ?",
+        [...m_products($d), $from->format('Y-m-d H:i:s'), $to->format('Y-m-d H:i:s')]);
     return array_map('intval', $r);
 }
 
@@ -68,19 +104,20 @@ function m_daily_revenue(array $d, string $where = '1 = 1'): array
 {
     [$start, $days] = m_chart_days($d);
     $byDay = [];
-    foreach (rows($d['pdo'], "SELECT DATE(paid_at) AS day, COUNT(*) AS seats, SUM(amount_paise) AS gross
-        FROM " . m_credited_bookings() . " b WHERE product = ? AND status = 'paid' AND paid_at >= ? AND {$where} GROUP BY DATE(paid_at)",
-        [$d['product'], $start->format('Y-m-d 00:00:00')]) as $r) {
+    foreach (rows($d['pdo'], "SELECT DATE(paid_at) AS day, SUM(" . m_seat_sql() . ") AS seats, SUM(NOT " . m_seat_sql() . ") AS later, SUM(amount_paise) AS gross
+        FROM " . m_credited_bookings() . " b WHERE product IN (?, ?) AND status = 'paid' AND paid_at >= ? AND {$where} GROUP BY DATE(paid_at)",
+        [...m_products($d), $start->format('Y-m-d 00:00:00')]) as $r) {
         $byDay[$r['day']] = $r;
     }
     $points = [];
     for ($i = 0; $i < $days; $i++) {
         $day = $start->modify('+' . $i . ' days');
-        $r = $byDay[$day->format('Y-m-d')] ?? ['seats' => 0, 'gross' => 0];
+        $r = $byDay[$day->format('Y-m-d')] ?? ['seats' => 0, 'later' => 0, 'gross' => 0];
         $points[] = [
             'label' => $day->format('j M'),
             'value' => (int) $r['gross'],
-            'tip'   => $day->format('D j M') . ': ' . money((int) $r['gross']) . ' · ' . (int) $r['seats'] . ' seat' . ((int) $r['seats'] === 1 ? '' : 's'),
+            'tip'   => $day->format('D j M') . ': ' . money((int) $r['gross']) . ' · ' . (int) $r['seats'] . ' seat' . ((int) $r['seats'] === 1 ? '' : 's')
+                . ((int) $r['later'] > 0 ? ' + ' . m_later_text((int) $r['later']) : ''),
         ];
     }
     return $points;
@@ -216,7 +253,8 @@ const M_CREDIT_DAYS = 30;
  * and no tag. A booking whose own link is an ad or one of Deenu's tagged links keeps it. One
  * with a follow-up link (WhatsApp, email) or no tag takes the tags of the same person's
  * earliest checkout in the M_CREDIT_DAYS before it that came from an ad or a tagged link;
- * if there is none it keeps its own. utm_* are the credited tags, via_* the booking's own.
+ * if there is none it keeps its own. A recording bought later has no link of its own, so it
+ * takes the tags of the person's earlier masterclass checkout the same way. utm_* are the credited tags, via_* the booking's own.
  */
 function m_credited_bookings(): string
 {
@@ -230,7 +268,7 @@ function m_credited_bookings(): string
     return "(SELECT x.id, x.contact_id, x.product, x.status, x.created_at, x.paid_at, x.amount_paise, x.fee_paise, x.refunded_paise, x.addon, "
         . implode(', ', $pick)
         . " FROM (SELECT b.*, CASE WHEN " . m_first_source_sql('b.') . " THEN NULL ELSE (SELECT e.id FROM bookings e"
-        . " WHERE e.contact_id = b.contact_id AND e.product = b.product AND e.id <> b.id AND e.created_at <= b.created_at"
+        . " WHERE e.contact_id = b.contact_id AND e.product = CASE WHEN " . m_seat_sql('b.') . " THEN b.product ELSE SUBSTRING(b.product, " . (strlen(TG_RECORDING_PREFIX) + 1) . ") END AND e.id <> b.id AND e.created_at <= b.created_at"
         . " AND e.created_at >= b.created_at - INTERVAL " . M_CREDIT_DAYS . " DAY AND " . m_first_source_sql('e.')
         . " ORDER BY e.created_at, e.id LIMIT 1) END AS src_id FROM bookings b) x LEFT JOIN bookings f ON f.id = x.src_id)";
 }
@@ -425,9 +463,10 @@ function m_by_tag(array $d, string $expr, string $where = '1 = 1'): array
     [$condV, $argsV] = in_range($d['range'], 'day');
     $out = [];
     $blank = ['forms' => 0, 'paid' => 0, 'gross' => 0, 'views' => 0, 'popups' => 0];
-    foreach (rows($pdo, "SELECT {$expr} AS name, COUNT(*) AS forms, COALESCE(SUM(status = 'paid'), 0) AS paid,
+    $seat = m_seat_sql();
+    foreach (rows($pdo, "SELECT {$expr} AS name, COALESCE(SUM({$seat}), 0) AS forms, COALESCE(SUM({$seat} AND status = 'paid'), 0) AS paid,
             COALESCE(SUM(CASE WHEN status = 'paid' THEN amount_paise ELSE 0 END), 0) AS gross
-        FROM " . m_credited_bookings() . " b WHERE product = ? AND {$cond} AND {$where} GROUP BY 1", array_merge([$d['product']], $args)) as $r) {
+        FROM " . m_credited_bookings() . " b WHERE product IN (?, ?) AND {$cond} AND {$where} GROUP BY 1", array_merge(m_products($d), $args)) as $r) {
         $out[(string) $r['name']] = ['forms' => (int) $r['forms'], 'paid' => (int) $r['paid'], 'gross' => (int) $r['gross']] + $blank;
     }
     try {
@@ -457,7 +496,7 @@ const M_ADS_SINCE = '2026-11-08';
 
 /**
  * Money in and out per IST day, from $start to $end (Y-m-d, both counted): seats, gross,
- * Razorpay fees (with how many are still unknown), refunds, WhatsApp (our estimate) and
+ * later (recordings bought later, in gross but not a seat), Razorpay fees (with how many are still unknown), refunds, WhatsApp (our estimate) and
  * ad spend from Meta. Returns days (Y-m-d => numbers, oldest first), ads ('ok', 'off'
  * when Meta isn't connected, 'error'), ads_error and ads_at. Refunds count on the day of
  * the sale they belong to; ad spend is the whole ad account, as Meta bills it, before GST.
@@ -466,7 +505,7 @@ function m_money_days(array $d, string $start, string $end): array
 {
     $from = new DateTimeImmutable($start, ist());
     $to = (new DateTimeImmutable($end, ist()))->modify('+1 day');
-    $blank = ['seats' => 0, 'gross' => 0, 'fees' => 0, 'fee_missing' => 0, 'refunded' => 0, 'wa' => 0, 'ads' => 0, 'ads_seats' => 0, 'ads_gross' => 0];
+    $blank = ['seats' => 0, 'later' => 0, 'gross' => 0, 'fees' => 0, 'fee_missing' => 0, 'refunded' => 0, 'wa' => 0, 'ads' => 0, 'ads_seats' => 0, 'ads_gross' => 0];
     $days = [];
     for ($day = $from; $day < $to; $day = $day->modify('+1 day')) {
         $days[$day->format('Y-m-d')] = $blank;
@@ -475,14 +514,15 @@ function m_money_days(array $d, string $start, string $end): array
     // A sale from an ad: Meta puts the campaign ID (all digits) in utm_campaign. Sales are credited to the person's first
     // source (m_credited_bookings), so an ad buyer won back by WhatsApp still counts. ads_seats and ads_gross feed the return on ad spend.
     $isAd = m_ad_sql();
+    $seat = m_seat_sql();
 
-    foreach (rows($d['pdo'], "SELECT DATE(paid_at) AS day, COUNT(*) AS seats, COALESCE(SUM(amount_paise), 0) AS gross,
+    foreach (rows($d['pdo'], "SELECT DATE(paid_at) AS day, COALESCE(SUM({$seat}), 0) AS seats, COALESCE(SUM(NOT {$seat}), 0) AS later, COALESCE(SUM(amount_paise), 0) AS gross,
             COALESCE(SUM(fee_paise), 0) AS fees, COALESCE(SUM(fee_paise IS NULL), 0) AS fee_missing, COALESCE(SUM(refunded_paise), 0) AS refunded,
-            COALESCE(SUM({$isAd}), 0) AS ads_seats, COALESCE(SUM(CASE WHEN {$isAd} THEN amount_paise ELSE 0 END), 0) AS ads_gross
-        FROM " . m_credited_bookings() . " b WHERE product = ? AND status = 'paid' AND paid_at >= ? AND paid_at < ? GROUP BY DATE(paid_at)",
-        array_merge([$d['product']], $window)) as $r) {
+            COALESCE(SUM({$isAd} AND {$seat}), 0) AS ads_seats, COALESCE(SUM(CASE WHEN {$isAd} THEN amount_paise ELSE 0 END), 0) AS ads_gross
+        FROM " . m_credited_bookings() . " b WHERE product IN (?, ?) AND status = 'paid' AND paid_at >= ? AND paid_at < ? GROUP BY DATE(paid_at)",
+        array_merge(m_products($d), $window)) as $r) {
         if (isset($days[$r['day']])) {
-            foreach (['seats', 'gross', 'fees', 'fee_missing', 'refunded', 'ads_seats', 'ads_gross'] as $k) {
+            foreach (['seats', 'later', 'gross', 'fees', 'fee_missing', 'refunded', 'ads_seats', 'ads_gross'] as $k) {
                 $days[$r['day']][$k] = (int) $r[$k];
             }
         }
@@ -524,7 +564,7 @@ function m_money_days(array $d, string $start, string $end): array
  */
 function m_money_sum(array $money, string $start, string $end): array
 {
-    $t = ['seats' => 0, 'gross' => 0, 'fees' => 0, 'fee_missing' => 0, 'refunded' => 0, 'wa' => 0, 'ads' => 0, 'ads_seats' => 0, 'ads_gross' => 0];
+    $t = ['seats' => 0, 'later' => 0, 'gross' => 0, 'fees' => 0, 'fee_missing' => 0, 'refunded' => 0, 'wa' => 0, 'ads' => 0, 'ads_seats' => 0, 'ads_gross' => 0];
     foreach ($money['days'] as $day => $n) {
         if ($day >= $start && $day <= $end) {
             foreach ($t as $k => $_) {
@@ -552,13 +592,13 @@ function m_money_split(array $d, array $t, string $start, string $end): array
 {
     $from = (new DateTimeImmutable($start, ist()))->format('Y-m-d H:i:s');
     $to = (new DateTimeImmutable($end, ist()))->modify('+1 day')->format('Y-m-d H:i:s');
-    $blank = ['seats' => 0, 'gross' => 0, 'fees' => 0, 'refunded' => 0];
+    $blank = ['seats' => 0, 'later' => 0, 'gross' => 0, 'fees' => 0, 'refunded' => 0];
     $out = ['ads' => $blank, 'organic' => $blank, 'none' => $blank];
     $bucket = "CASE WHEN " . m_ad_sql() . " THEN 'ads' WHEN " . m_organic_sql() . " THEN 'organic' ELSE 'none' END";
-    foreach (rows($d['pdo'], "SELECT {$bucket} AS src, COUNT(*) AS seats, COALESCE(SUM(amount_paise), 0) AS gross,
+    foreach (rows($d['pdo'], "SELECT {$bucket} AS src, COALESCE(SUM(" . m_seat_sql() . "), 0) AS seats, COALESCE(SUM(NOT " . m_seat_sql() . "), 0) AS later, COALESCE(SUM(amount_paise), 0) AS gross,
             COALESCE(SUM(fee_paise), 0) AS fees, COALESCE(SUM(refunded_paise), 0) AS refunded
-        FROM " . m_credited_bookings() . " b WHERE product = ? AND status = 'paid' AND paid_at >= ? AND paid_at < ? GROUP BY src",
-        [$d['product'], $from, $to]) as $r) {
+        FROM " . m_credited_bookings() . " b WHERE product IN (?, ?) AND status = 'paid' AND paid_at >= ? AND paid_at < ? GROUP BY src",
+        [...m_products($d), $from, $to]) as $r) {
         foreach ($blank as $k => $_) {
             $out[$r['src']][$k] = (int) $r[$k];
         }
@@ -633,7 +673,8 @@ function m_money_points(array $d, array $money, callable $pick): array
             continue;
         }
         $profit = $n['gross'] - $n['fees'] - $n['refunded'] - $n['wa'] - ($money['ads'] === 'ok' ? $n['ads'] : 0);
-        $tip = $day->format('D j M') . ': ' . money($n['gross']) . ' · ' . $n['seats'] . ' seat' . ($n['seats'] === 1 ? '' : 's');
+        $tip = $day->format('D j M') . ': ' . money($n['gross']) . ' · ' . $n['seats'] . ' seat' . ($n['seats'] === 1 ? '' : 's')
+            . ($n['later'] > 0 ? ' + ' . m_later_text($n['later']) : '');
         if ($money['ads'] === 'ok') {
             $tip .= "\nAds " . money($n['ads']) . ' · profit ' . m_signed($profit); // second line of the tip
         }
@@ -656,7 +697,7 @@ function m_money_facts(array $t, array $money): string
     };
     $feeNote = $t['fee_missing'] > 0 ? ' <small class="sub">' . h($t['fee_missing'] . ' still to come from Razorpay') . '</small>' : '';
     $pairs = [
-        ['Revenue', '<strong>' . h(money($t['gross'])) . '</strong>'],
+        ['Revenue', '<strong>' . h(money($t['gross'])) . '</strong>' . ($t['later'] > 0 ? '<small class="sub">' . h(num($t['seats']) . ' seat' . ($t['seats'] === 1 ? '' : 's') . ' + ' . m_later_text($t['later'])) . '</small>' : '')],
         ['Razorpay fees', h($less($t['fees'])) . $feeNote],
         ['Refunds', h($less($t['refunded']))],
         ['Ad spend (Meta)', $adsCell],

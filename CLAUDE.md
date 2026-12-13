@@ -370,7 +370,7 @@ switching to named users means he sets it up again under `deenu` (the old `''` r
   follows the usual switches (enabled, not paused, test list, STOP) and writes one final outbox row (`source` 'team',
   dedupe `wa:team:<payment>:<number>`), so a Razorpay retry never sends twice and a failure reaches Deenu as an "ACTION:"
   email at the next worker run. Code: `api/razorpay/team_alerts.php`. Masterclass seats only: the 1:1 offer and
-  Razorpay Payment Page sales don't go through this webhook.
+  recordings bought later on the Payment Page send no sale alert.
 - **Add-on delivered:** marks a buyer's recording + Vault as sent (`bookings.addon_sent_at`), one
   at a time or a whole past session. Unsent ones from past sessions show as a health warning.
 - **Send recording** (30 Nov 2026, Deenu presses it by hand because the recording's timing varies):
@@ -385,8 +385,33 @@ switching to named users means he sets it up again under `deenu` (the old `''` r
   only (403 for a ticket-only seat, 404 for a bad token). It opens the newest recording saved for their
   class day: straight there without a passcode, or a page with the passcode and a button. Before one is
   saved it says "not ready yet". Messages never carry the real link, so a recording can be replaced and
-  the same links follow it. Razorpay Payment Page recording buyers still need adding to their booking by hand
-  (see "Off-site recording sales" in memory) before the button includes them.
+  the same links follow it. Recordings bought later on the Payment Page join the list by themselves (next point).
+- **Recordings bought later** (13 Dec 2026, Deenu's ask; `api/razorpay/recording_sales.php`): someone who booked without the
+  recording buys it on the Razorpay Payment Page (`/recording/buy/`, ₹799). Its money is added to revenue and the buyer to
+  the class's "Send recording" list, with nothing to do by hand.
+  - **How a sale is spotted:** the page's own question "Class date you joined" (note `class_date_you_joined`) on the order or the
+    payment, with no `product` note. **Never rename that question on the page**, or sales stop being seen. The 1:1 page has no
+    such question, so it is never mixed in. Saved by the webhook (`order.paid`) at once, and by `tg_recording_sweep`, which reads
+    Razorpay's last 3 days every 15 minutes (the worker) and nightly (reconcile), so a missed webhook loses nothing.
+    Each payment is saved once (unique payment and order ids).
+  - **Its own row, never a seat:** a `bookings` row with product `recording:<masterclass product>` (`tg_recording_product`), the real
+    amount, fee, refund and payment time. Seats always mean `m_seat_sql()`; money uses both products (`m_products`). A new query on
+    `bookings` must choose one: filter on the main product for seats, both for money.
+  - **Matching:** seats under the paying email always win; seats found only by the last 10 digits of the phone come after
+    (families share phones), with a look when the names differ, and `pay_email` keeps the email they paid with. Then the class date they typed, however typed
+    (`tg_class_day`: "13-12-2026", "13dec", "Dec 13"; day before month). A seat on that day gets `addon = 1` and the sale's row
+    remembers it (`for_booking_id`). No seat that day, but the day was a real class: the sale's own row goes on that class's list
+    (`addon = 1`, its own `/recording/` link, which never opens the live class). Date not readable: their newest started class.
+    Neither: held off every list until Deenu picks the class.
+  - **Needs a look** (`look`, the reason in words): another class than their seat, no seat found, several classes to choose from, no
+    email from Razorpay (held off the list: a message could not reach them), or paying twice for one class (nothing is sent twice). Shown on the Recordings page ("Bought later": Change class, It's fine), as a health warning, and emailed to
+    Deenu. Sure matches send nothing.
+  - A full refund takes the recording back, unless the same person paid twice for that class: then the other payment stands for it. A recording takes the first source of the person's
+    masterclass booking (ads or a reel), so it counts in that revenue without adding a seat.
+  - Someone who buys **after** Deenu pressed Send shows as "1 still to send" on the class page and in health: press Send again;
+    only the new ones get it.
+  - The five buyers folded in by hand before this (old Razorpay account, Nov 2026) are not touched.
+  - Tests: `recording_sales.py` and the reviewer's `qa_recording_sales.py`, `qa_migrate.py` and `qa_round2.py` in the test kit's `dashboard/` folder.
 - **Resend confirmation:** rebuilds the buyer's email exactly as the webhook does and sends it; it
   then counts as sent, so a late Razorpay retry won't send a second copy. Asks to confirm first.
 - **Coupons page:** make one coupon with a typed code, or 2 to 200 random codes at once (a batch, such as
@@ -430,8 +455,8 @@ switching to named users means he sets it up again under `deenu` (the old `''` r
   ads profit subtracts all ad spend, WhatsApp stays in the total only, so the three rows minus WhatsApp = profit.
   Return on ad spend and spend per seat use **ad sales only** (`ads_gross` / `ads_seats` in `m_money_days`), everywhere,
   like the Ads page (Deenu, 6 Dec): all revenue ÷ ad spend flattered the ads. It runs a little low (some ad buyers lose the tag). Refunds sit on the day of the sale. Without Meta
-  (not connected or no answer) profit is shown as "before ads". Not counted: fixed costs (Zoom, tools, team) and sales
-  outside this checkout (Payment Page recordings, the 1:1 offer). "All time" starts at the first sale or `M_ADS_SINCE`.
+  (not connected or no answer) profit is shown as "before ads". Not counted: fixed costs (Zoom, tools, team)
+  and the 1:1 offer. Payment Page recordings are counted since 13 Dec 2026, as money but not as seats. "All time" starts at the first sale or `M_ADS_SINCE`.
 - **Where a sale came from: follow-ups credit the first source** (Deenu, 11 Dec 2026, after ad buyers brought back by the
   WhatsApp coupon showed as organic). A follow-up link brings back someone who already came, so it is never the source:
   `m_followup_sql` / `m_is_followup` = medium `funnel`, `broadcast`, `whatsapp` or `email`, or source `whatsapp…`, `wa`, `wa_…`
@@ -478,7 +503,7 @@ several buttons, `ui_tick` row boxes, `ui_pager`), so every page looks the same.
 
 - **Layout rule:** one row of four KPIs, then cards on a six-column grid sized `third`, `half`,
   `two-thirds` or `full`. Styles live only in `api/admin/admin.css` (bump `ADMIN_CSS_VERSION` in
-  `index.php` when it changes; 30 now). One small script only, `api/admin/admin.js` (2 Dec 2026, Deenu's call): it keeps
+  `index.php` when it changes; 31 now). One small script only, `api/admin/admin.js` (2 Dec 2026, Deenu's call): it keeps
   the sidebar menu scrolled where it was between pages (sessionStorage) and keeps the current page in view.
   The CSP allows `script-src 'self'` for it, nothing else. Everything else stays pure CSS: the chart
   tooltips, the phone menu (a `#nav-open` checkbox) and the toasts. Bump `ADMIN_JS_VERSION` when it changes.
@@ -519,13 +544,13 @@ several buttons, `ui_tick` row boxes, `ui_pager`), so every page looks the same.
   `api/razorpay/track.php`, live domain only. Only day totals are kept (`events` table).
 - **Fees and refunds:** the webhook saves Razorpay's fee; the nightly reconcile fills any missing fee
   and refreshes refunds (`fee_paise`, `tax_paise`, `refunded_paise` on `bookings`).
-- Schema version 15 (5 added `coupons` and `bookings.coupon_id`; 6 added WhatsApp message ids, delivered/read times and `wa_inbound`;
+- Schema version 16 (5 added `coupons` and `bookings.coupon_id`; 6 added WhatsApp message ids, delivered/read times and `wa_inbound`;
   7 added the inbox: `wa_contacts`, `wa_messages`, `wa_tags`, `wa_quick_replies`; 8 added `wa_templates`; 9 added
   `wa_broadcasts`, `outbox.params`/`source`/`source_id` and `wa_contacts.marketing_off_at`; 10 added `wa_rules` with the two
   ready-made rules; 11 added the cleanup indexes `wa_messages (body_gone, created_at)` and `outbox params(1)`; 12 added
   `visit_sources`; 13 added `wa_messages.extra`, the media, location or buttons a message carried; 14 added the video funnel:
   `wa_templates.header_type`/`header_url` and `wa_rules.funnel`, and seeds the 12 funnel rules once; 15 added
-  `admin_auth.user` (one two-step row per person) and widened `audit.actor` to 64). `api/admin/lib` and `api/admin/views` return 404 from the web (`.htaccess`).
+  `admin_auth.user` (one two-step row per person) and widened `audit.actor` to 64; 16 added `bookings.for_booking_id`, `typed_class`, `pay_email` and `look` for recordings bought later). `api/admin/lib` and `api/admin/views` return 404 from the web (`.htaccess`).
 
 ## AI Editor Live page (`/ai-editor-live/`)
 - A long-form page for the same masterclass: warm paper, Fraunces headlines, orange 3D buttons. Layout modelled on a webinar page Deenu liked; all copy, drawings and proof are our own. `noindex`.

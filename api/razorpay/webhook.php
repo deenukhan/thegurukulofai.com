@@ -13,6 +13,7 @@ require __DIR__ . '/lib.php';
 require __DIR__ . '/store.php';
 require __DIR__ . '/emails.php';
 require __DIR__ . '/team_alerts.php';
+require __DIR__ . '/recording_sales.php';
 
 $config = rp_config();
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
@@ -47,6 +48,19 @@ if ($type !== 'order.paid') {
 $order   = $event['payload']['order']['entity'] ?? [];
 $payment = $event['payload']['payment']['entity'] ?? [];
 $notes   = $order['notes'] ?? [];
+
+// A recording bought later on the Payment Page: its money is counted and the buyer joins
+// the people who get the recording. The buyer's receipt comes from Razorpay.
+$recording = tg_recording_notes($order, $payment);
+if ($recording !== null) {
+    $payment['order_id'] = $payment['order_id'] ?? ($order['id'] ?? '');
+    $r = tg_record_recording($config, $payment, $recording, 'webhook');
+    rp_json_early(200, ['ok' => true, 'recording' => $r['result']]);
+    if ($r['look'] !== null) {
+        tg_recording_alert($config, [$r['id']]);
+    }
+    exit;
+}
 if (!is_array($notes) || ($notes['product'] ?? '') !== $config['product']) {
     rp_json(200, ['ok' => true, 'ignored' => 'product']);
 }

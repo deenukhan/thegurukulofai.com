@@ -231,6 +231,7 @@ function tg_digest_email(array $config, array $d): array
         'SALES',
         '- New paid seats: ' . $d['paid'] . ' (' . $d['addons'] . ' with the add-on)',
         '- Money in: ' . $rs($d['revenue']),
+        ...(($d['later'] ?? 0) > 0 ? ['- Of that, recordings bought later: ' . $d['later'] . ' (' . $rs($d['later_revenue']) . ')'] : []),
         '- Checkouts not paid: ' . $d['unpaid'],
         '- Failed payment tries: ' . $d['failed'], '',
         'NEXT SESSION',

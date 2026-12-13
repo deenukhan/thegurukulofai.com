@@ -979,5 +979,5 @@ function tg_wa_bookings(PDO $pdo, array $contacts): array
         return [];
     }
     return $pdo->query('SELECT c.name, c.email, b.status, b.session_at FROM bookings b JOIN contacts c ON c.id = b.contact_id
-        WHERE b.contact_id IN (' . implode(',', $ids) . ') ORDER BY b.id DESC LIMIT 3')->fetchAll();
+        WHERE b.contact_id IN (' . implode(',', $ids) . ") AND b.product NOT LIKE '" . TG_RECORDING_PREFIX . "%' ORDER BY b.id DESC LIMIT 3")->fetchAll();
 }

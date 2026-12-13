@@ -33,8 +33,8 @@ return static function (array $d): array {
         WHEN COALESCE(utm_source, '') = '' AND COALESCE(utm_medium, '') = '' AND COALESCE(utm_campaign, '') = '' AND COALESCE(utm_content, '') = '' THEN ''
         ELSE 'Other tags (source only, no campaign or content)' END");
     [$condP, $argsP] = in_range($d['range'], 'paid_at');
-    $fromAds = row($pdo, "SELECT COUNT(*) AS seats, COALESCE(SUM(amount_paise), 0) AS gross FROM " . m_credited_bookings() . " b
-        WHERE product = ? AND status = 'paid' AND {$isAd} AND {$condP}", array_merge([$d['product']], $argsP));
+    $fromAds = row($pdo, "SELECT COALESCE(SUM(" . m_seat_sql() . "), 0) AS seats, COALESCE(SUM(amount_paise), 0) AS gross FROM " . m_credited_bookings() . " b
+        WHERE product IN (?, ?) AND status = 'paid' AND {$isAd} AND {$condP}", array_merge(m_products($d), $argsP));
 
     // ---- Spend from Meta, when connected ----
     $spend = null;

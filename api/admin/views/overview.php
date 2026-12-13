@@ -42,9 +42,10 @@ return static function (array $d): array {
     // The numbers first (the first one is the filled hero card), then anything that needs Deenu.
     $body = ui_kpis([
         ['label' => $t['profit_full'] ? 'Profit' : 'Profit before ads', 'value' => h(m_signed($t['profit'])), 'note' => $profitNote,
-         'note2' => $organic['seats'] > 0 ? m_signed($organic['profit']) . ' from organic · ' . $organic['seats'] . ' seat' . ($organic['seats'] === 1 ? '' : 's') : 'No organic sales in this period',
+         'note2' => $organic['gross'] > 0 ? m_signed($organic['profit']) . ' from organic · ' . $organic['seats'] . ' seat' . ($organic['seats'] === 1 ? '' : 's') : 'No organic sales in this period',
          'trend' => $b !== null && $b['profit_full'] ? m_trend_profit($t['profit'], $b['profit'], $vs) : null],
-        ['label' => 'Revenue', 'value' => h(money($sales['gross'])), 'note' => $d['range']['label'],
+        ['label' => 'Revenue', 'value' => h(money($sales['gross'])),
+         'note' => $sales['later'] > 0 ? money($sales['later_gross']) . ' from ' . m_later_text($sales['later']) : $d['range']['label'],
          'trend' => $before !== null ? m_trend($sales['gross'], $before['gross'], $vs) : null],
         ['label' => 'Ad spend', 'value' => $adsValue, 'note' => $adsNote,
          'trend' => $b !== null && $b['ads'] !== null && $t['ads'] !== null ? m_trend_cost($t['ads'], $b['ads'], $vs) : null],
@@ -70,12 +71,12 @@ return static function (array $d): array {
     $sessionCard = ui_card('Next session', $session,
         ['size' => 'third', 'action' => ui_button('Open', admin_url(['view' => 'sessions', 'at' => $next['at']]), 'quiet', 'arrow')]);
 
-    $latest = rows($d['pdo'], "SELECT b.contact_id, c.name, c.email, b.amount_paise, b.addon, b.paid_at, b.utm_campaign, b.utm_content, b.utm_source
-        FROM bookings b JOIN contacts c ON c.id = b.contact_id WHERE b.product = ? AND b.status = 'paid'
-        ORDER BY b.paid_at DESC LIMIT 6", [$d['product']]);
+    $latest = rows($d['pdo'], "SELECT b.contact_id, c.name, c.email, b.amount_paise, b.addon, b.product, b.paid_at, b.utm_campaign, b.utm_content, b.utm_source
+        FROM bookings b JOIN contacts c ON c.id = b.contact_id WHERE b.product IN (?, ?) AND b.status = 'paid'
+        ORDER BY b.paid_at DESC, b.id DESC LIMIT 6", m_products($d));
     $list = [];
     foreach ($latest as $b) {
-        $list[] = [m_person($b), h(when($b['paid_at'])), $b['addon'] ? ui_pill('Add-on', 'info') : '', h(money((int) $b['amount_paise']))];
+        $list[] = [m_person($b), h(when($b['paid_at'])), m_is_later($b) ? ui_pill('Recording', 'neutral') : ($b['addon'] ? ui_pill('Add-on', 'info') : ''), h(money((int) $b['amount_paise']))];
     }
     $latestCard = ui_card('Latest sales', ui_table([['Buyer', ''], ['Paid', 'muted'], ['', ''], ['Amount', 'num']], $list,
         ['empty' => 'No sales yet.']), ['size' => 'two-thirds', 'flush' => true, 'action' => ui_button('All sales', admin_url(['view' => 'sales']), 'quiet', 'arrow')]);

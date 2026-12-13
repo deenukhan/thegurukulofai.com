@@ -111,13 +111,13 @@ function admin_recording_wa_ready(array $config): ?bool
     return strtoupper((string) ($states[$name]['status'] ?? '')) === 'APPROVED';
 }
 
-/** Paid add-on buyers of one class who have not been sent the recording yet. */
+/** Everyone who paid for one class's recording (with their seat, or later without one) and has not been sent it yet. */
 function admin_recording_waiting(PDO $pdo, array $config, string $at): array
 {
     return rows($pdo, "SELECT b.id, b.session_at, b.join_token, c.name, c.email, c.phone, c.consent_version, c.wa_optout_at
         FROM bookings b JOIN contacts c ON c.id = b.contact_id
-        WHERE b.product = ? AND b.status = 'paid' AND b.addon = 1 AND b.addon_sent_at IS NULL AND b.session_at = ?
-        ORDER BY c.name", [$config['product'], $at]);
+        WHERE b.product IN (?, ?) AND b.status = 'paid' AND b.addon = 1 AND b.addon_sent_at IS NULL AND b.session_at = ?
+        ORDER BY c.name", [$config['product'], tg_recording_product($config), $at]);
 }
 
 /**
@@ -175,3 +175,62 @@ function admin_recording_send(PDO $pdo, array $config, string $at): void
         . ' and ' . $messages . ' WhatsApp message' . ($messages === 1 ? '' : 's') . '. They go out within 5 minutes. Each is marked "add-on sent".');
 }
 
+/** Recordings bought later on the Razorpay Payment Page, the ones to look at first, then newest (recording_sales.php). */
+function admin_recordings_later(PDO $pdo, array $config): array
+{
+    return rows($pdo, "SELECT b.id, b.contact_id, b.payment_id, b.paid_at, b.session_at, b.amount_paise, b.refunded_paise, b.typed_class, b.pay_email, b.look, b.for_booking_id,
+            c.name, c.email, c.phone, COALESCE(s.addon, b.addon) AS has_it, COALESCE(s.addon_sent_at, b.addon_sent_at) AS sent_at
+        FROM bookings b JOIN contacts c ON c.id = b.contact_id LEFT JOIN bookings s ON s.id = b.for_booking_id
+        WHERE b.product = ? AND b.status = 'paid' ORDER BY (b.look IS NOT NULL) DESC, b.paid_at DESC, b.id DESC LIMIT 300", [tg_recording_product($config)]);
+}
+
+/** Every class someone has a paid seat for, newest first, for picking the class of a recording sale. */
+function admin_recording_classes(PDO $pdo, array $config): array
+{
+    $out = [];
+    foreach (rows($pdo, "SELECT DISTINCT session_at FROM bookings WHERE product = ? AND status = 'paid' AND session_at IS NOT NULL
+        ORDER BY session_at DESC LIMIT 60", [$config['product']]) as $r) {
+        $out[$r['session_at']] = session_label($r['session_at']);
+    }
+    return $out;
+}
+
+/** The two things Deenu can do with a recording sale: change its class, or say it is fine as it is. */
+function admin_recording_later_action(PDO $pdo, array $config, string $action): void
+{
+    $id = (int) ($_POST['id'] ?? 0);
+    $_POST['back'] = admin_url(['view' => 'recordings']) . '#later';
+    $sale = $id > 0 ? row($pdo, "SELECT b.id, b.session_at, b.look, b.addon, b.for_booking_id, b.addon_sent_at, s.addon_sent_at AS seat_sent
+        FROM bookings b LEFT JOIN bookings s ON s.id = b.for_booking_id WHERE b.id = ? AND b.product = ? AND b.status = 'paid'", [$id, tg_recording_product($config)]) : [];
+    if (!$sale) {
+        admin_flash('bad', 'That recording sale could not be found. Nothing changed.');
+        return;
+    }
+    if ($action === 'recording_later_ok') {
+        if ($sale['session_at'] === null) {
+            admin_flash('bad', 'Pick their class first, so they get the right recording.');
+            return;
+        }
+        $pdo->prepare('UPDATE bookings SET look = NULL WHERE id = ?')->execute([$id]);
+        tg_audit($config, admin_actor(), 'recording_sale_ok', 'recording sale ' . $id);
+        admin_flash('good', 'Marked as checked.');
+        return;
+    }
+    $class = (string) ($_POST['class'] ?? '');
+    if (!isset(admin_recording_classes($pdo, $config)[$class])) {
+        admin_flash('bad', 'Pick one of the classes in the list. Nothing changed.');
+        return;
+    }
+    if ($class === (string) $sale['session_at'] && ($sale['for_booking_id'] !== null || (int) $sale['addon'] === 1)) {
+        admin_flash('good', 'It is already set to ' . session_label($class) . '.');
+        return;
+    }
+    if (!tg_recording_move($pdo, $config, $id, $class)) {
+        admin_flash('bad', 'That sale was refunded or the class is gone. Nothing changed.');
+        return;
+    }
+    tg_audit($config, admin_actor(), 'recording_sale_class', 'recording sale ' . $id . ' to ' . $class);
+    $look = value($pdo, 'SELECT look FROM bookings WHERE id = ?', [$id]);
+    admin_flash($look ? 'bad' : 'good', $look ? 'Moved to ' . session_label($class) . '. ' . $look
+        : 'Moved to ' . session_label($class) . '. They are on the list to get that recording.' . (($sale['seat_sent'] ?? $sale['addon_sent_at']) !== null ? ' They were already sent the other one.' : ''));
+}

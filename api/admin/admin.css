@@ -749,6 +749,12 @@ th.tick-col, td.tick-col { width: 48px; padding-right: 0; }
 .sales-of li b { font-weight: 600; }
 .sales-of li small { color: var(--muted); font-weight: 400; }
 
+/* ---------- Recordings page: recordings bought later (views/recordings.php) ---------- */
+.rec-later td:nth-child(2) { min-width: 190px; }
+.rec-later details { margin-top: 4px; }
+.rec-later details form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin: 8px 0 4px; }
+.rec-later details form .field { flex: 1 1 180px; max-width: 260px; margin: 0; }
+
 /* ---------- Motion: cards rise in with a short stagger, bars grow ---------- */
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 @keyframes grow { from { transform: scaleY(0); } }

@@ -34,6 +34,8 @@ if (PHP_SAPI !== 'cli') {
 }
 require dirname(__DIR__) . '/lib.php';
 require dirname(__DIR__) . '/store.php';
+require_once dirname(__DIR__) . '/emails.php';
+require_once dirname(__DIR__) . '/recording_sales.php';
 require_once dirname(__DIR__) . '/wa_store.php';
 
 $config = rp_config();
@@ -91,6 +93,9 @@ for ($skip = 0, $page = 0; $page < 200; $page++, $skip += 100) {
     foreach ($items as $order) {
         $seen++;
         $product = (string) ($order['notes']['product'] ?? '');
+        if ($product === '' && isset($order['notes'][TG_RECORDING_NOTE])) {
+            continue; // a recording from the Payment Page, checked below
+        }
         if ($product !== $config['product']) {
             $others[$product === '' ? '(no product note)' : $product] = ($others[$product === '' ? '(no product note)' : $product] ?? 0) + 1;
             continue;
@@ -143,15 +148,22 @@ for ($skip = 0, $page = 0; $page < 200; $page++, $skip += 100) {
     }
 }
 
+// Recordings bought later on the Payment Page that neither the webhook nor the worker saved.
+$later = ['added' => 0, 'known' => 0, 'error' => 0];
+if (!$dry && $pdo !== null) {
+    $later = tg_recording_sweep($config, time(), $from, 300);
+    $counts['error'] += $later['error'];
+}
+
 // Fees and refunds for the dashboard. A paid booking with no fee yet gets one.
 // A refund on any of our payments in this window refreshes that payment's total.
 $money = 0;
 if (!$dry && $pdo !== null) {
     $check = [];
     try {
-        $missing = $pdo->prepare("SELECT payment_id FROM bookings WHERE product = ? AND status = 'paid'
+        $missing = $pdo->prepare("SELECT payment_id FROM bookings WHERE product IN (?, ?) AND status = 'paid'
             AND payment_id IS NOT NULL AND fee_paise IS NULL ORDER BY id DESC LIMIT 300");
-        $missing->execute([$config['product']]);
+        $missing->execute([$config['product'], tg_recording_product($config)]);
         $check = $missing->fetchAll(PDO::FETCH_COLUMN);
     } catch (Throwable $e) {
         error_log('reconcile: fee lookup failed: ' . $e->getMessage());
@@ -167,9 +179,9 @@ if (!$dry && $pdo !== null) {
             break;
         }
     }
-    $known = $pdo->prepare('SELECT 1 FROM bookings WHERE payment_id = ? AND product = ?');
+    $known = $pdo->prepare('SELECT 1 FROM bookings WHERE payment_id = ? AND product IN (?, ?)');
     foreach (array_unique(array_filter($check)) as $paymentId) {
-        $known->execute([$paymentId, $config['product']]);
+        $known->execute([$paymentId, $config['product'], tg_recording_product($config)]);
         if (!$known->fetchColumn()) {
             continue; // another product's refund on the shared account
         }
@@ -182,6 +194,7 @@ if (!$dry && $pdo !== null) {
             is_numeric($payment['fee'] ?? null) ? (int) $payment['fee'] : null,
             is_numeric($payment['tax'] ?? null) ? (int) $payment['tax'] : null,
             (int) ($payment['amount_refunded'] ?? 0));
+        tg_recording_refunded($pdo, $config, $paymentId);
         $money++;
     }
 }
@@ -224,6 +237,9 @@ $lines = [
 ];
 if (!$dry) {
     $lines[] = "Store: {$counts['added']} added, {$counts['updated']} updated, {$counts['unchanged']} already right, {$counts['error']} errors.";
+}
+if ($later['added'] + $later['known'] > 0) {
+    $lines[] = "Recordings bought later: {$later['added']} added, {$later['known']} already there.";
 }
 if ($money > 0) {
     $lines[] = "Fees or refunds refreshed for {$money} payments.";

@@ -22,6 +22,7 @@ require dirname(__DIR__) . '/razorpay/lib.php';
 require dirname(__DIR__) . '/razorpay/store.php';
 require dirname(__DIR__) . '/razorpay/emails.php';
 require dirname(__DIR__) . '/razorpay/whatsapp.php';
+require dirname(__DIR__) . '/razorpay/recording_sales.php';
 require __DIR__ . '/lib/helpers.php';
 require __DIR__ . '/lib/users.php';
 require __DIR__ . '/lib/ui.php';
@@ -34,7 +35,7 @@ require __DIR__ . '/lib/actions.php';
 $config = rp_config();
 date_default_timezone_set('Asia/Kolkata'); // the store keeps IST times
 
-const ADMIN_CSS_VERSION = 30;
+const ADMIN_CSS_VERSION = 31;
 const ADMIN_JS_VERSION = 1; // admin.js, the sidebar's scroll keeper: bump when it changes
 
 header('Cache-Control: no-store');

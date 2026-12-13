@@ -13,9 +13,11 @@ return static function (array $d): array {
     // Every organic sale in the period, newest first: for the list, each reel's sales and "last sale".
     [$condP, $argsP] = in_range($d['range'], 'b.paid_at');
     $sales = rows($pdo, "SELECT " . m_reel_key_sql('b.') . " AS name, b.contact_id, c.name AS buyer, c.email,
-            b.paid_at, b.amount_paise, b.addon, b.utm_medium, b.utm_campaign, b.utm_content
+            b.paid_at, b.amount_paise, b.addon, b.product, b.utm_medium, b.utm_campaign, b.utm_content
         FROM " . m_credited_bookings() . " b JOIN contacts c ON c.id = b.contact_id
-        WHERE b.product = ? AND b.status = 'paid' AND " . m_organic_sql('b.') . " AND {$condP} ORDER BY b.paid_at DESC", array_merge([$d['product']], $argsP));
+        WHERE b.product IN (?, ?) AND b.status = 'paid' AND " . m_organic_sql('b.') . " AND {$condP} ORDER BY b.paid_at DESC", array_merge(m_products($d), $argsP));
+    // Recordings bought later are in the lists and the revenue, but a "sale" here is a seat, so the visit-to-sale rate stays true.
+    $seatCount = count(array_filter($sales, static fn($s) => !m_is_later($s)));
     $byReel = [];
     foreach ($sales as $s) {
         $byReel[$s['name']][] = $s;
@@ -36,9 +38,9 @@ return static function (array $d): array {
         }
     }
     $body = ui_kpis([
-        ['label' => 'Sales from your links', 'value' => h(num(count($sales))), 'note' => $sales ? 'Last sale ' . ago($unix($sales[0]['paid_at']), $d['now']) : $d['range']['label']],
-        ['label' => 'Revenue', 'value' => h(money($revenue)), 'note' => $d['range']['label']],
-        ['label' => 'Visits from your links', 'value' => h(num($visits)), 'note' => $visits > 0 ? pct(count($sales), $visits) . ' of visits bought' : 'Counted from 29 Nov 2026'],
+        ['label' => 'Sales from your links', 'value' => h(num($seatCount)), 'note' => $sales ? 'Last sale ' . ago($unix($sales[0]['paid_at']), $d['now']) : $d['range']['label']],
+        ['label' => 'Revenue', 'value' => h(money($revenue)), 'note' => count($sales) > $seatCount ? 'With ' . m_later_text(count($sales) - $seatCount) : $d['range']['label']],
+        ['label' => 'Visits from your links', 'value' => h(num($visits)), 'note' => $visits > 0 ? pct($seatCount, $visits) . ' of visits bought' : 'Counted from 29 Nov 2026'],
         ['label' => 'Best reel', 'value' => $best ? h($title($best['name'])[0]) : '<span class="muted">—</span>',
          'note' => $best ? num($best['paid']) . ' sale' . ($best['paid'] === 1 ? '' : 's') . ' · ' . money($best['gross']) : 'No sales yet'],
     ]);
@@ -52,7 +54,7 @@ return static function (array $d): array {
         foreach ($mine as $s) {
             $list .= '<li><span>' . h(when($s['paid_at'], 'D j M, g:i A')) . '</span>'
                 . m_person(['contact_id' => $s['contact_id'], 'name' => $s['buyer'], 'email' => $s['email']])
-                . '<b>' . h(money((int) $s['amount_paise'])) . '</b></li>';
+                . '<b>' . (m_is_later($s) ? 'Recording ' : '') . h(money((int) $s['amount_paise'])) . '</b></li>';
         }
         $rate = $r['views'] > 0 && $r['paid'] <= $r['views'] ? pct($r['paid'], $r['views']) . ' of visits' : '';
         $rows[] = [
@@ -80,7 +82,7 @@ return static function (array $d): array {
         $list[] = [
             h(when($s['paid_at'], 'D j M, g:i A')) . '<small class="sub">' . h(ago($unix($s['paid_at']), $d['now'])) . '</small>',
             m_person(['contact_id' => $s['contact_id'], 'name' => $s['buyer'], 'email' => $s['email']])
-                . '<small class="sub">' . h($s['addon'] ? 'Ticket + add-on' : 'Ticket') . '</small>',
+                . '<small class="sub">' . h(m_is_later($s) ? 'Recording, bought later' : ($s['addon'] ? 'Ticket + add-on' : 'Ticket')) . '</small>',
             h($name) . '<small class="sub">' . h($place) . '</small>',
             h(money((int) $s['amount_paise'])),
         ];

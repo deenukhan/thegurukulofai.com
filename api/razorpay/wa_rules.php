@@ -524,7 +524,7 @@ function tg_rule_subjects(PDO $pdo, array $config, array $r, int $lower, int $no
             $in = "'" . implode("', '", TG_RULE_UNPAID) . "'";
             $q = $pdo->prepare("SELECT b.id, b.contact_id, b.created_at, b.session_at, c.phone FROM bookings b JOIN contacts c ON c.id = b.contact_id
                 WHERE b.product = ? AND b.status IN ({$in}) AND b.created_at > ? AND b.created_at <= ?
-                  AND NOT EXISTS (SELECT 1 FROM bookings n WHERE n.contact_id = b.contact_id AND n.id > b.id) ORDER BY b.id");
+                  AND NOT EXISTS (SELECT 1 FROM bookings n WHERE n.contact_id = b.contact_id AND n.product = b.product AND n.id > b.id) ORDER BY b.id");
             $q->execute([$product, tg_ist($lower - $wait), tg_ist($now - $wait)]);
             foreach ($q->fetchAll() as $b) {
                 if (tg_nudge_paid_since($pdo, (int) $b['id'], $now)) {
@@ -552,7 +552,7 @@ function tg_rule_subjects(PDO $pdo, array $config, array $r, int $lower, int $no
             $in = "'" . implode("', '", TG_RULE_UNPAID) . "'";
             $q = $pdo->prepare("SELECT b.id, b.contact_id, c.phone FROM bookings b JOIN contacts c ON c.id = b.contact_id
                 WHERE b.product = ? AND b.status IN ({$in}) AND b.created_at > ? AND b.created_at <= ?
-                  AND NOT EXISTS (SELECT 1 FROM bookings n WHERE n.contact_id = b.contact_id AND n.id > b.id) ORDER BY b.id");
+                  AND NOT EXISTS (SELECT 1 FROM bookings n WHERE n.contact_id = b.contact_id AND n.product = b.product AND n.id > b.id) ORDER BY b.id");
             $q->execute([$product, tg_ist($moment - TG_RULE_LEAD_SECONDS), tg_ist($moment)]);
             foreach ($q->fetchAll() as $b) {
                 if (tg_nudge_paid_since($pdo, (int) $b['id'], $now)) {

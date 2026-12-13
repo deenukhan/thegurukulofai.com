@@ -14,6 +14,8 @@ return static function (array $d): array {
         $bookings = rows($pdo, 'SELECT b.*, cp.code AS coupon_code, cp.discount_type, cp.discount_value FROM bookings b
             LEFT JOIN coupons cp ON cp.id = b.coupon_id WHERE b.contact_id = ? ORDER BY b.created_at DESC, b.id DESC', [$id]);
         $paid = array_filter($bookings, static fn($b) => $b['status'] === 'paid');
+        $later = array_filter($paid, static fn($b) => m_is_later($b)); // recordings bought later: paid, but no seat and no form
+        $seats = count($paid) - count($later);
         $spent = array_sum(array_map(static fn($b) => (int) $b['amount_paise'] - (int) $b['refunded_paise'], $paid));
         $cfgCode = strtoupper(trim((string) ($d['config']['coupon']['code'] ?? '')));
         $cfgCode = $cfgCode === '' || str_starts_with($cfgCode, 'PASTE') ? '' : $cfgCode;
@@ -63,6 +65,15 @@ return static function (array $d): array {
         $firstForm = [];
         $since = []; // per product: the first try since their last payment
         foreach ($oldest as $b) {
+            if (m_is_later($b)) {
+                $events[] = [$ts($b['paid_at']), 3, $b['paid_at'], 'Bought the recording later, ' . money((int) $b['amount_paise']),
+                    implode(' · ', array_filter(['On the payment page', $b['session_at'] ? session_label($b['session_at']) : 'class not known',
+                        (int) $b['refunded_paise'] > 0 ? money((int) $b['refunded_paise']) . ' refunded since' : ''])), ''];
+                if ($b['addon_sent_at']) {
+                    $events[] = [$ts($b['addon_sent_at']), 5, $b['addon_sent_at'], 'Recording sent', 'The recording they bought', ''];
+                }
+                continue;
+            }
             $prod = (string) $b['product'];
             $first = !isset($firstForm[$prod]);
             $firstForm[$prod] ??= $b['created_at'];
@@ -115,8 +126,8 @@ return static function (array $d): array {
             ['Email', h($p['email'])],
             ['WhatsApp', m_whatsapp((string) $p['phone'])],
             ['First seen', h(when($p['created_at'], 'j M Y, g:i A'))],
-            ['Paid in all', count($paid) > 0 ? h(money($spent)) . ' <span class="muted">(' . count($paid) . ' seat' . (count($paid) === 1 ? '' : 's') . ')</span>' : '<span class="muted">Nothing yet</span>'],
-            ['Filled the form', h((string) count($bookings)) . ' time' . (count($bookings) === 1 ? '' : 's')],
+            ['Paid in all', count($paid) > 0 ? h(money($spent)) . ' <span class="muted">(' . $seats . ' seat' . ($seats === 1 ? '' : 's') . ($later ? ' + ' . m_later_text(count($later)) : '') . ')</span>' : '<span class="muted">Nothing yet</span>'],
+            ['Filled the form', h((string) (count($bookings) - count($later))) . ' time' . (count($bookings) - count($later) === 1 ? '' : 's')],
             ['Booking updates', $p['consent_at'] ? 'Agreed ' . h(when($p['consent_at'], 'j M Y')) . ' <span class="muted">(wording ' . h($p['consent_version']) . ')</span>' : '<span class="muted">Before consent wording existed</span>'],
             ['Offers', $p['email_unsub_at'] ? ui_pill('Unsubscribed', 'warn') : ($p['marketing_optin'] ? ui_pill('Said yes', 'good') : '<span class="muted">No</span>')],
             ['WhatsApp messages', $p['wa_optout_at'] ? ui_pill('Opted out', 'warn') : '<span class="muted">Allowed</span>'],
@@ -128,7 +139,7 @@ return static function (array $d): array {
         $resendId = (int) ($_GET['resend'] ?? 0);
         $confirm = '';
         foreach ($bookings as $b) {
-            if ((int) $b['id'] === $resendId && $b['status'] === 'paid') {
+            if ((int) $b['id'] === $resendId && $b['status'] === 'paid' && !m_is_later($b)) {
                 $confirm = ui_card('Send the confirmation email again?', '<p>To <strong>' . h($p['email']) . '</strong>, the same email as before, with '
                     . 'the session, personal join link, community link and calendar invite.</p>'
                     . '<div class="confirm-actions">' . ui_post('resend_confirm', ['booking_id' => $b['id']], '', 'Send it again', 'primary')
@@ -137,16 +148,17 @@ return static function (array $d): array {
         }
         $list = [];
         foreach ($bookings as $b) {
-            $conf = $b['status'] === 'paid' ? admin_confirmation($d['config'], $b['payment_id']) : null;
+            $isLater = m_is_later($b);
+            $conf = $b['status'] === 'paid' && !$isLater ? admin_confirmation($d['config'], $b['payment_id']) : null;
             $list[] = [
                 h(when($b['created_at'])),
                 m_status_pill($b, $d['now']) . ($b['fail_reason'] ? '<small class="sub">' . h($b['fail_reason']) . '</small>' : ''),
                 $b['session_at'] ? '<a href="' . h(admin_url(['view' => 'sessions', 'at' => $b['session_at']])) . '">' . h(session_label($b['session_at'])) . '</a>' : '—',
-                h(money((int) $b['amount_paise'])) . ($b['addon'] ? '<small class="sub">with add-on' . ($b['status'] === 'paid' ? ($b['addon_sent_at'] ? ', sent' : ', not sent yet') : '') . '</small>' : '') . ($b['coupon'] ? '<small class="sub">coupon ' . h($couponText($b)) . '</small>' : '')
+                h(money((int) $b['amount_paise'])) . ($isLater ? '<small class="sub">recording, bought later</small>' : '') . ($b['addon'] ? '<small class="sub">with add-on' . ($b['status'] === 'paid' ? ($b['addon_sent_at'] ? ', sent' : ', not sent yet') : '') . '</small>' : '') . ($b['coupon'] ? '<small class="sub">coupon ' . h($couponText($b)) . '</small>' : '')
                     . ((int) $b['refunded_paise'] > 0 ? '<small class="sub tone-warn">' . h(money((int) $b['refunded_paise'])) . ' refunded</small>' : ''),
                 $conf ? admin_confirmation_pill($conf) . ui_owner('<a class="row-link" href="' . h(admin_url(['view' => 'people', 'id' => $id, 'resend' => $b['id']])) . '">Resend</a>') : '<span class="muted">—</span>',
-                $b['status'] === 'paid' ? ((int) $b['join_clicks'] > 0 ? ui_pill('Opened ' . (int) $b['join_clicks'] . '×', 'good') : '<span class="muted">Not yet</span>') : '<span class="muted">—</span>',
-                '<span class="clip">' . h(m_source($b)) . '</span>',
+                $b['status'] === 'paid' && !$isLater ? ((int) $b['join_clicks'] > 0 ? ui_pill('Opened ' . (int) $b['join_clicks'] . '×', 'good') : '<span class="muted">Not yet</span>') : '<span class="muted">—</span>',
+                $isLater ? '<span class="muted">Payment page</span>' : '<span class="clip">' . h(m_source($b)) . '</span>',
             ];
         }
         $history = ui_card('Bookings', ui_table(
@@ -178,12 +190,12 @@ return static function (array $d): array {
     $show = in_array($_GET['show'] ?? '', ['buyers', 'leads', 'offers', 'unsub'], true) ? (string) $_GET['show'] : '';
     $q = rp_clean($_GET['q'] ?? '', 80);
     $where = ['1 = 1'];
-    $args = [$d['product']];
+    $args = [$d['product'], $d['product'], $d['product'], ...m_products($d)];
     $having = '';
     if ($show === 'buyers') {
-        $having = 'HAVING paid > 0';
+        $having = 'HAVING paid > 0 OR later > 0';
     } elseif ($show === 'leads') {
-        $having = 'HAVING paid = 0';
+        $having = 'HAVING paid = 0 AND later = 0';
     } elseif ($show === 'offers') {
         $where[] = 'c.marketing_optin = 1 AND c.email_unsub_at IS NULL';
     } elseif ($show === 'unsub') {
@@ -195,10 +207,11 @@ return static function (array $d): array {
         $args = array_merge($args, $findArgs);
     }
     $sql = 'SELECT c.id AS contact_id, c.name, c.email, c.phone, c.created_at, c.marketing_optin, c.email_unsub_at,
-            COUNT(b.id) AS bookings, COALESCE(SUM(b.status = \'paid\'), 0) AS paid,
+            COALESCE(SUM(b.product = ?), 0) AS bookings, COALESCE(SUM(b.product = ? AND b.status = \'paid\'), 0) AS paid,
+            COALESCE(SUM(b.product <> ? AND b.status = \'paid\'), 0) AS later,
             COALESCE(SUM(CASE WHEN b.status = \'paid\' THEN b.amount_paise - b.refunded_paise ELSE 0 END), 0) AS spent,
             MAX(b.created_at) AS last_at
-        FROM contacts c LEFT JOIN bookings b ON b.contact_id = c.id AND b.product = ?
+        FROM contacts c LEFT JOIN bookings b ON b.contact_id = c.id AND b.product IN (?, ?)
         WHERE ' . implode(' AND ', $where) . ' GROUP BY c.id ' . $having . ' ORDER BY last_at DESC, c.id DESC';
 
     if (($_GET['export'] ?? '') === 'csv') {
@@ -206,7 +219,7 @@ return static function (array $d): array {
         tg_audit($d['config'], admin_actor(), 'export_csv', 'people: ' . count($all) . ' rows' . ($show !== '' ? ', ' . $show : ''));
         $lines = [];
         foreach ($all as $p) {
-            $lines[] = [$p['name'], $p['email'], $p['phone'] !== '' ? '+91' . $p['phone'] : '', (int) $p['paid'] > 0 ? 'buyer' : 'lead',
+            $lines[] = [$p['name'], $p['email'], $p['phone'] !== '' ? '+91' . $p['phone'] : '', (int) $p['paid'] > 0 ? 'buyer' : ((int) $p['later'] > 0 ? 'recording only' : 'lead'),
                 (int) $p['bookings'], number_format($p['spent'] / 100, 2, '.', ''), $p['marketing_optin'] && !$p['email_unsub_at'] ? 'yes' : 'no',
                 $p['created_at']];
         }
@@ -215,13 +228,15 @@ return static function (array $d): array {
 
     $totals = row($pdo, "SELECT COUNT(*) AS people,
             COALESCE(SUM(EXISTS (SELECT 1 FROM bookings b WHERE b.contact_id = c.id AND b.product = ? AND b.status = 'paid')), 0) AS buyers,
+            COALESCE(SUM(NOT EXISTS (SELECT 1 FROM bookings b WHERE b.contact_id = c.id AND b.product IN (?, ?) AND b.status = 'paid')), 0) AS leads,
             COALESCE(SUM(c.marketing_optin = 1 AND c.email_unsub_at IS NULL), 0) AS offers,
             COALESCE(SUM((SELECT COUNT(*) FROM bookings b WHERE b.contact_id = c.id AND b.product = ? AND b.status = 'paid') > 1), 0) AS repeat_buyers
-        FROM contacts c", [$d['product'], $d['product']]);
+        FROM contacts c", [$d['product'], ...m_products($d), $d['product']]);
+    $onlyLater = (int) $totals['people'] - (int) $totals['buyers'] - (int) $totals['leads']; // bought a recording, never a seat
     $body = ui_kpis([
-        ['label' => 'People', 'value' => h(num((int) $totals['people'])), 'note' => 'Filled the booking form'],
-        ['label' => 'Buyers', 'value' => h(num((int) $totals['buyers'])), 'note' => (int) $totals['repeat_buyers'] . ' bought more than once'],
-        ['label' => 'Leads', 'value' => h(num((int) $totals['people'] - (int) $totals['buyers'])), 'note' => 'Have not paid yet'],
+        ['label' => 'People', 'value' => h(num((int) $totals['people'])), 'note' => 'Booked, or filled the booking form'],
+        ['label' => 'Buyers', 'value' => h(num((int) $totals['buyers'])), 'note' => (int) $totals['repeat_buyers'] . ' bought more than once' . ($onlyLater > 0 ? ' · ' . $onlyLater . ' more bought only a recording' : '')],
+        ['label' => 'Leads', 'value' => h(num((int) $totals['leads'])), 'note' => 'Have not paid yet'],
         ['label' => 'Said yes to offers', 'value' => h(num((int) $totals['offers'])), 'note' => pct((int) $totals['offers'], (int) $totals['people']) . ' of people'],
     ]);
 
@@ -231,8 +246,8 @@ return static function (array $d): array {
         $table[] = [
             m_person($p) . '<small class="sub">' . h($p['email']) . '</small>',
             m_whatsapp((string) $p['phone']),
-            (int) $p['paid'] > 0 ? ui_pill((int) $p['paid'] > 1 ? 'Buyer ×' . (int) $p['paid'] : 'Buyer', 'good') : ui_pill('Lead', 'neutral'),
-            (int) $p['paid'] > 0 ? h(money((int) $p['spent'])) : '<span class="muted">—</span>',
+            (int) $p['paid'] > 0 ? ui_pill((int) $p['paid'] > 1 ? 'Buyer ×' . (int) $p['paid'] : 'Buyer', 'good') : ((int) $p['later'] > 0 ? ui_pill('Recording only', 'good') : ui_pill('Lead', 'neutral')),
+            (int) $p['paid'] + (int) $p['later'] > 0 ? h(money((int) $p['spent'])) : '<span class="muted">—</span>',
             $p['email_unsub_at'] ? ui_pill('Unsubscribed', 'warn') : ($p['marketing_optin'] ? ui_pill('Yes', 'good') : '<span class="muted">No</span>'),
             h(when($p['last_at'] ?? $p['created_at'])),
         ];

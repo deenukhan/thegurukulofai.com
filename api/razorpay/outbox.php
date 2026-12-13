@@ -133,7 +133,7 @@ function tg_outbox_run(array $config, int $now): array
         $unpaid = $pdo->prepare("SELECT b.id, b.contact_id, b.created_at, b.session_at, c.email, c.phone, c.consent_version, c.wa_optout_at
             FROM bookings b JOIN contacts c ON c.id = b.contact_id
             WHERE b.product = ? AND b.status IN ('started', 'failed') AND b.created_at <= ? AND b.created_at > ?
-              AND NOT EXISTS (SELECT 1 FROM bookings n WHERE n.contact_id = b.contact_id AND n.id > b.id)");
+              AND NOT EXISTS (SELECT 1 FROM bookings n WHERE n.contact_id = b.contact_id AND n.product = b.product AND n.id > b.id)");
         $unpaid->execute([$config['product'], tg_ist($now - TG_NUDGE_AFTER), tg_ist($now - TG_NUDGE_LOOKBACK)]);
         foreach ($unpaid->fetchAll() as $b) {
             if (tg_nudge_paid_since($pdo, (int) $b['id'], $now)) {
@@ -929,6 +929,10 @@ function tg_digest_data(PDO $pdo, array $config, int $now): array
     $tries = $one("SELECT COALESCE(SUM(status IN ('started', 'order_failed')), 0) AS unpaid, COALESCE(SUM(status = 'failed'), 0) AS failed
         FROM bookings WHERE product = ? AND created_at >= ? AND created_at <= ?", [$product, $since, $at]);
 
+    // Recordings bought later on the Payment Page: money in, but not seats.
+    $later = $one("SELECT COUNT(*) AS n, COALESCE(SUM(amount_paise), 0) AS revenue
+        FROM bookings WHERE product = ? AND status = 'paid' AND paid_at >= ? AND paid_at <= ?", [tg_recording_product($config), $since, $at]);
+
     $next = rp_next_session($now);
     $nextRow = $one("SELECT COUNT(*) AS paid, COALESCE(SUM(addon), 0) AS addons FROM bookings
         WHERE product = ? AND status = 'paid' AND session_at = ?", [$product, $next->format('Y-m-d H:i:s')]);
@@ -958,7 +962,9 @@ function tg_digest_data(PDO $pdo, array $config, int $now): array
     return [
         'paid'               => (int) ($sales['paid'] ?? 0),
         'addons'             => (int) ($sales['addons'] ?? 0),
-        'revenue'            => (int) ($sales['revenue'] ?? 0),
+        'revenue'            => (int) ($sales['revenue'] ?? 0) + (int) ($later['revenue'] ?? 0),
+        'later'              => (int) ($later['n'] ?? 0),
+        'later_revenue'      => (int) ($later['revenue'] ?? 0),
         'unpaid'             => (int) ($tries['unpaid'] ?? 0),
         'failed'             => (int) ($tries['failed'] ?? 0),
         'next_label'         => $next->format('l j M, g A'),

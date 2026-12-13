@@ -291,7 +291,7 @@ function tg_wa_audience(PDO $pdo, array $config, array $audience, string $catego
             // Each person's latest checkout, unpaid, in the period, and no seat since.
             $q = $pdo->prepare("SELECT b.id, b.contact_id FROM bookings b
                 WHERE b.product = ? AND b.status IN ('started', 'failed', 'order_failed') AND b.created_at >= ?
-                  AND NOT EXISTS (SELECT 1 FROM bookings n WHERE n.contact_id = b.contact_id AND n.id > b.id)
+                  AND NOT EXISTS (SELECT 1 FROM bookings n WHERE n.contact_id = b.contact_id AND n.product = b.product AND n.id > b.id)
                 ORDER BY b.contact_id DESC");
             $q->execute([$product, tg_ist($now - $a['days'] * 86400)]);
             $ids = [];

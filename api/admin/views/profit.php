@@ -2,8 +2,8 @@
 /**
  * Profit: what the masterclass made after Razorpay's fees, refunds, Meta ad spend and
  * WhatsApp, for the period and day by day. Ad spend is Meta's figure before GST (Deenu
- * claims the GST back). WhatsApp is our estimate. Fixed costs (Zoom, tools, team) and
- * sales outside this checkout (Payment Page recordings, the 1:1 offer) are not in it.
+ * claims the GST back). WhatsApp is our estimate. Recordings bought later on the Payment Page
+ * are in it, but are not seats. Fixed costs (Zoom, tools, team) and the 1:1 offer are not.
  */
 return static function (array $d): array {
     [$start, $end] = m_money_period($d);
@@ -31,10 +31,10 @@ return static function (array $d): array {
         $lines = [];
         foreach ($list as $r) {
             $lines[] = [$r['day'], $r['seats'], $rs($r['gross']), $rs($r['fees']), $r['fee_missing'], $rs($r['refunded']),
-                $adsOk ? $rs($r['ads']) : '', $rs($r['wa']), $rs($r['profit'])];
+                $adsOk ? $rs($r['ads']) : '', $rs($r['wa']), $rs($r['profit']), $r['later']];
         }
         send_csv('masterclass-profit-' . date('Y-m-d') . '.csv', ['day', 'seats', 'revenue_rs', 'razorpay_fee_rs', 'fees_not_known_yet',
-            'refunded_rs', 'meta_ad_spend_rs', 'whatsapp_estimate_rs', $adsOk ? 'profit_rs' : 'profit_before_ads_rs'], $lines);
+            'refunded_rs', 'meta_ad_spend_rs', 'whatsapp_estimate_rs', $adsOk ? 'profit_rs' : 'profit_before_ads_rs', 'recordings_later'], $lines);
     }
 
     $split = m_money_split($d, $t, $start, $end);
@@ -42,10 +42,10 @@ return static function (array $d): array {
     $margin = $t['gross'] > 0 ? (int) round($t['profit'] / $t['gross'] * 100) : null;
     $body = ui_kpis([
         ['label' => $adsOk ? 'Profit' : 'Profit before ads', 'value' => h(m_signed($t['profit'])),
-         'note2' => $organic['seats'] > 0 ? m_signed($organic['profit']) . ' from organic · ' . $organic['seats'] . ' seat' . ($organic['seats'] === 1 ? '' : 's') : 'No organic sales in this period',
+         'note2' => $organic['gross'] > 0 ? m_signed($organic['profit']) . ' from organic · ' . $organic['seats'] . ' seat' . ($organic['seats'] === 1 ? '' : 's') : 'No organic sales in this period',
          'note' => $adsOk ? 'After fees, refunds, ads and WhatsApp' : ($money['ads'] === 'error' ? 'Meta did not answer, so ads are left out' : 'Meta not connected, so ads are left out'),
          'trend' => $b !== null && $b['profit_full'] ? m_trend_profit($t['profit'], $b['profit'], $vs) : null],
-        ['label' => 'Revenue', 'value' => h(money($t['gross'])), 'note' => num($t['seats']) . ' seat' . ($t['seats'] === 1 ? '' : 's') . ' · ' . $d['range']['label'],
+        ['label' => 'Revenue', 'value' => h(money($t['gross'])), 'note' => num($t['seats']) . ' seat' . ($t['seats'] === 1 ? '' : 's') . ($t['later'] > 0 ? ' + ' . m_later_text($t['later']) : '') . ' · ' . $d['range']['label'],
          'trend' => $b !== null ? m_trend($t['gross'], $b['gross'], $vs) : null],
         ['label' => 'Costs', 'value' => h(money($t['costs'])), 'note' => $adsOk ? 'Fees, refunds, ads and WhatsApp' : 'Fees, refunds and WhatsApp',
          'trend' => $b !== null && $b['profit_full'] ? m_trend_cost($t['costs'], $b['costs'], $vs) : null],
@@ -53,7 +53,7 @@ return static function (array $d): array {
          'note' => 'Profit ÷ revenue', 'tone' => $margin !== null && $margin < 0 ? 'bad' : null],
     ]);
 
-    $note = 'Ad spend is the whole Meta ad account, before GST. WhatsApp is our estimate. Not counted: Zoom, tools, team pay, and sales outside this checkout (Payment Page recordings, 1:1).';
+    $note = 'Ad spend is the whole Meta ad account, before GST. WhatsApp is our estimate. Not counted: Zoom, tools, team pay, and the 1:1 offer.';
     $moneyCard = ui_card('Where the money went', m_money_facts($t, $money) . '<p class="table-note">' . h($note) . '</p>',
         ['size' => 'third', 'sub' => $d['range']['label']]);
 
@@ -79,7 +79,7 @@ return static function (array $d): array {
             : '<strong class="' . ($n['profit'] < 0 ? 'tone-bad' : 'tone-good') . '">' . h(m_signed($n['profit'])) . '</strong>';
         $srcRows[] = [
             '<strong>' . h($label) . '</strong><small class="sub">' . h($what) . '</small>',
-            h(num($n['seats'])),
+            h(num($n['seats'])) . ($n['later'] > 0 ? '<small class="sub">' . h('+ ' . m_later_text($n['later'])) . '</small>' : ''),
             h(money($n['gross'])),
             ($n['fees'] + $n['refunded']) > 0 ? '−' . h(money($n['fees'] + $n['refunded'])) : '<span class="muted">' . money(0) . '</span>',
             $isAds ? ($adsOk ? ($t['ads'] > 0 ? '−' . h(money((int) $t['ads'])) : '<span class="muted">' . money(0) . '</span>') : '<span class="muted">—</span>') : '<span class="muted">—</span>',
@@ -96,7 +96,7 @@ return static function (array $d): array {
     foreach ($list as $r) {
         $cells[] = [
             '<span class="nowrap">' . h((new DateTimeImmutable($r['day'], ist()))->format('D j M')) . '</span>',
-            h(num($r['seats'])),
+            h(num($r['seats'])) . ($r['later'] > 0 ? '<small class="sub">' . h('+ ' . m_later_text($r['later'])) . '</small>' : ''),
             h(money($r['gross'])),
             $less($r['fees']) . ($r['fee_missing'] > 0 ? '<small class="sub">' . h($r['fee_missing'] . ' to come') . '</small>' : ''),
             $less($r['refunded']),

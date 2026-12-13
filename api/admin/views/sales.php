@@ -3,7 +3,7 @@
 return static function (array $d): array {
     $pdo = $d['pdo'];
     $q = rp_clean($_GET['q'] ?? '', 80);
-    $type = in_array($_GET['type'] ?? '', ['addon', 'ticket', 'coupon'], true) ? (string) $_GET['type'] : '';
+    $type = in_array($_GET['type'] ?? '', ['addon', 'ticket', 'coupon', 'recording'], true) ? (string) $_GET['type'] : '';
 
     // ---- More filters (12 Dec 2026, Deenu's ask): amount, coupon code, where they came from, session, refunds ----
     $amin = preg_match('/^\d{1,7}$/', (string) ($_GET['amin'] ?? '')) ? (int) $_GET['amin'] : null;
@@ -30,17 +30,19 @@ return static function (array $d): array {
     $filtered = $amin !== null || $amax !== null || $code !== '' || $src !== '' || $ref !== '' || $sess !== '';
 
     // A search looks through every sale ever, so an older buyer is never missed because of the period picked.
-    $where = ["b.product = ?", "b.status = 'paid'"];
-    $params = [$d['product']];
+    $where = ["b.product IN (?, ?)", "b.status = 'paid'"];
+    $params = m_products($d);
     if ($q === '') {
         [$cond, $args] = in_range($d['range'], 'b.paid_at');
         $where[] = $cond;
         $params = array_merge($params, $args);
     }
     if ($type === 'addon') {
-        $where[] = 'b.addon = 1';
+        $where[] = 'b.addon = 1 AND ' . m_seat_sql('b.');
     } elseif ($type === 'ticket') {
-        $where[] = 'b.addon = 0';
+        $where[] = 'b.addon = 0 AND ' . m_seat_sql('b.');
+    } elseif ($type === 'recording') {
+        $where[] = 'NOT ' . m_seat_sql('b.');
     } elseif ($type === 'coupon') {
         $where[] = 'b.coupon = 1';
     }
@@ -83,7 +85,7 @@ return static function (array $d): array {
         $where[] = 'b.refunded_paise = 0';
     }
     $sql = 'SELECT b.id AS booking_id, b.contact_id, c.name, c.email, c.phone, b.paid_at, b.session_at, b.amount_paise, b.fee_paise, b.refunded_paise,
-            b.addon, b.coupon, b.coupon_id, b.payment_id, b.order_id, cr.utm_source, cr.utm_medium, cr.utm_campaign, cr.utm_content,
+            b.addon, b.product, b.look, b.coupon, b.coupon_id, b.payment_id, b.order_id, cr.utm_source, cr.utm_medium, cr.utm_campaign, cr.utm_content,
             cr.via_source, cr.via_medium, cr.via_campaign, cr.via_content, b.source, cp.code AS coupon_code
         FROM bookings b JOIN contacts c ON c.id = b.contact_id JOIN ' . m_credited_bookings() . ' cr ON cr.id = b.id
         LEFT JOIN coupons cp ON cp.id = b.coupon_id WHERE ' . implode(' AND ', $where) . ' ORDER BY b.paid_at DESC, b.id DESC';
@@ -98,24 +100,24 @@ return static function (array $d): array {
                 $b['addon'] ? 'yes' : 'no', $b['coupon'] ? 'yes' : 'no', number_format($b['amount_paise'] / 100, 2, '.', ''),
                 $b['fee_paise'] === null ? '' : number_format($b['fee_paise'] / 100, 2, '.', ''),
                 number_format($b['refunded_paise'] / 100, 2, '.', ''), $b['via_source'], $b['via_campaign'], $b['via_content'],
-                $b['payment_id'], $b['order_id'], admin_confirmation($d['config'], $b['payment_id'])['state'], m_source($b), $b['via_medium'],
-                (string) (($b['coupon_code'] ?? '') !== '' ? $b['coupon_code'] : ($b['coupon'] && $b['coupon_id'] === null ? $cfgCode : ''))];
+                $b['payment_id'], $b['order_id'], m_is_later($b) ? 'not needed' : admin_confirmation($d['config'], $b['payment_id'])['state'], m_source($b), $b['via_medium'],
+                (string) (($b['coupon_code'] ?? '') !== '' ? $b['coupon_code'] : ($b['coupon'] && $b['coupon_id'] === null ? $cfgCode : '')), m_is_later($b) ? 'recording later' : 'seat'];
         }
         send_csv('masterclass-sales-' . date('Y-m-d') . '.csv', ['paid_at', 'name', 'email', 'whatsapp', 'session', 'addon', 'coupon',
             'amount_rs', 'razorpay_fee_rs', 'refunded_rs', 'utm_source', 'utm_campaign', 'utm_content', 'payment_id', 'order_id', 'confirmation_email',
-            'came_from', 'utm_medium', 'coupon_code'], $lines);
+            'came_from', 'utm_medium', 'coupon_code', 'bought'], $lines);
     }
 
     $s = m_sales($d);
     $net = $s['gross'] - $s['fees'] - $s['refunded'];
-    $feeNote = $s['seats'] === 0 ? '' : ($s['fee_known'] < $s['seats']
-        ? 'Fee known for ' . $s['fee_known'] . ' of ' . $s['seats'] . ' payments'
+    $feeNote = $s['payments'] === 0 ? '' : ($s['fee_known'] < $s['payments']
+        ? 'Fee known for ' . $s['fee_known'] . ' of ' . $s['payments'] . ' payments'
         : 'Razorpay fee incl. GST');
     $body = ui_kpis([
-        ['label' => 'Revenue', 'value' => h(money($s['gross'])), 'note' => num($s['seats']) . ' seat' . ($s['seats'] === 1 ? '' : 's')],
+        ['label' => 'Revenue', 'value' => h(money($s['gross'])), 'note' => num($s['seats']) . ' seat' . ($s['seats'] === 1 ? '' : 's') . ($s['later'] > 0 ? ' + ' . m_later_text($s['later']) : '')],
         ['label' => 'Razorpay fees', 'value' => h(money($s['fees'])), 'note' => $feeNote],
         ['label' => 'Refunds', 'value' => h(money($s['refunded'])), 'note' => $s['refunded'] > 0 ? 'Paid back to buyers' : 'None', 'tone' => $s['refunded'] > 0 ? 'warn' : null],
-        ['label' => 'You keep', 'value' => h(money($net)), 'note' => 'After fees and refunds' . ($s['fee_known'] < $s['seats'] ? ', so far' : '')],
+        ['label' => 'You keep', 'value' => h(money($net)), 'note' => 'After fees and refunds' . ($s['fee_known'] < $s['payments'] ? ', so far' : '')],
     ]);
 
     $chart = ui_card('Revenue by day', ui_columns(m_daily_revenue($d), 'm_axis_money'), ['size' => 'two-thirds', 'sub' => 'Hover a day for seats and amount']);
@@ -123,7 +125,8 @@ return static function (array $d): array {
     $ticket = $s['seats'] - $s['addons'];
     $mix = ui_bars([
         ['label' => 'Ticket only', 'value' => $ticket, 'display' => num($ticket) . ' · ' . pct($ticket, $s['seats'])],
-        ['label' => 'Ticket + add-on', 'value' => $s['addons'], 'display' => num($s['addons']) . ' · ' . pct($s['addons'], $s['seats'])],
+        ['label' => 'Ticket + add-on', 'value' => $s['addons'] - $s['upgraded'], 'display' => num($s['addons'] - $s['upgraded']) . ' · ' . pct($s['addons'] - $s['upgraded'], $s['seats'])],
+        ...($s['upgraded'] > 0 ? [['label' => 'Ticket, then the recording', 'value' => $s['upgraded'], 'display' => num($s['upgraded']) . ' · ' . pct($s['upgraded'], $s['seats'])]] : []),
         ['label' => 'Used the coupon', 'value' => $s['coupons'], 'display' => num($s['coupons']) . ' · ' . pct($s['coupons'], $s['seats'])],
     ], (float) max($s['seats'], 1));
     $coupon = admin_coupon($d['config']);
@@ -136,7 +139,8 @@ return static function (array $d): array {
     $list = rows($pdo, $sql . ' LIMIT 500', $params);
     $table = [];
     foreach ($list as $b) {
-        $conf = admin_confirmation($d['config'], $b['payment_id']);
+        $later = m_is_later($b);
+        $conf = $later ? null : admin_confirmation($d['config'], $b['payment_id']);
         $amount = h(money((int) $b['amount_paise']));
         if ((int) $b['refunded_paise'] > 0) {
             $amount .= '<small class="sub tone-warn">' . h(money((int) $b['refunded_paise'])) . ' refunded</small>';
@@ -144,10 +148,11 @@ return static function (array $d): array {
         $table[] = [
             h(when($b['paid_at'])) . '<small class="sub"><code>' . h((string) $b['payment_id']) . '</code></small>',
             m_person($b) . '<small class="sub">' . h($b['email']) . '</small>',
-            ($b['addon'] ? ui_pill('Add-on', 'info') . ' ' : '') . ($b['coupon'] ? ui_pill(($b['coupon_code'] ?? '') !== '' ? (string) $b['coupon_code'] : ($b['coupon_id'] === null && $cfgCode !== '' ? $cfgCode : 'Coupon'), 'neutral') : ($b['addon'] ? '' : '<span class="muted">Ticket</span>')),
+            $later ? ui_pill('Recording', 'neutral') . ($b['look'] !== null ? '<small class="sub"><a class="row-link" href="' . h(admin_url(['view' => 'recordings'])) . '#later">Needs a look</a></small>' : '')
+                : ($b['addon'] ? ui_pill('Add-on', 'info') . ' ' : '') . ($b['coupon'] ? ui_pill(($b['coupon_code'] ?? '') !== '' ? (string) $b['coupon_code'] : ($b['coupon_id'] === null && $cfgCode !== '' ? $cfgCode : 'Coupon'), 'neutral') : ($b['addon'] ? '' : '<span class="muted">Ticket</span>')),
             h(session_label($b['session_at'])),
             '<span class="clip">' . h(m_source($b)) . '</span>',
-            admin_confirmation_pill($conf)
+            $conf === null ? '<span class="muted">Razorpay receipt</span>' : admin_confirmation_pill($conf)
                 . (in_array($conf['state'], ['missing', 'retrying'], true) ? ui_owner('<a class="row-link" href="' . h(admin_url(['view' => 'people', 'id' => $b['contact_id'], 'resend' => $b['booking_id']])) . '">Send by hand</a>') : '')
                 . ($conf['tries'] > 0 && $conf['state'] === 'sent' ? '<small class="sub">after ' . $conf['tries'] . ' failed tr' . ($conf['tries'] === 1 ? 'y' : 'ies') . '</small>' : ''),
             $amount,
@@ -155,7 +160,7 @@ return static function (array $d): array {
     }
     $more = ['amin' => $amin === null ? '' : (string) $amin, 'amax' => $amax === null ? '' : (string) $amax, 'code' => $code, 'src' => $src, 'sess' => $sess, 'ref' => $ref];
     $base = ['view' => 'sales', 'range' => $d['range']['key'] === '30d' ? '' : $d['range']['key'], 'type' => $type, 'q' => $q] + $more;
-    $filters = '<div class="toolbar">' . ui_chips(['' => 'All', 'ticket' => 'Ticket only', 'addon' => 'With add-on', 'coupon' => 'Coupon'], $type, 'type',
+    $filters = '<div class="toolbar">' . ui_chips(['' => 'All', 'ticket' => 'Ticket only', 'addon' => 'With add-on', 'recording' => 'Recording later', 'coupon' => 'Coupon'], $type, 'type',
         array_diff_key($base, ['type' => 1])) . ui_search($q, array_diff_key($base, ['q' => 1]), 'Search name, email, phone or coupon') . '</div>';
 
     // The filter row: a plain GET form that keeps the period, chip and search.
@@ -203,20 +208,22 @@ return static function (array $d): array {
         $people = rows($pdo, "SELECT c.id AS contact_id, c.name, c.email, c.phone, c.bought_1on1,
                 COUNT(b.id) AS tries, COALESCE(SUM(b.status = 'paid'), 0) AS paid,
                 COALESCE(SUM(CASE WHEN b.status = 'paid' THEN b.amount_paise - b.refunded_paise ELSE 0 END), 0) AS spent,
-                MAX(CASE WHEN b.status = 'paid' THEN b.paid_at END) AS last_paid, MAX(b.created_at) AS last_try
+                MAX(CASE WHEN b.status = 'paid' THEN b.paid_at END) AS last_paid,
+                (SELECT COALESCE(SUM(l.amount_paise - l.refunded_paise), 0) FROM bookings l WHERE l.contact_id = c.id AND l.product = ? AND l.status = 'paid') AS later, MAX(b.created_at) AS last_try
             FROM contacts c LEFT JOIN bookings b ON b.contact_id = c.id AND b.product = ?
-            WHERE {$find} GROUP BY c.id ORDER BY paid DESC, last_try DESC, c.id DESC LIMIT 21", array_merge([$d['product']], $findArgs));
+            WHERE {$find} GROUP BY c.id ORDER BY paid DESC, last_try DESC, c.id DESC LIMIT 21", array_merge([tg_recording_product($d['config']), $d['product']], $findArgs));
         $more21 = count($people) > 20;
         $people = array_slice($people, 0, 20);
         $whoRows = [];
         foreach ($people as $p) {
             $verdict = (int) $p['paid'] > 0
                 ? ((int) $p['spent'] > 0
-                    ? ui_pill((int) $p['paid'] > 1 ? 'Buyer ×' . (int) $p['paid'] : 'Buyer', 'good') . '<small class="sub">' . h(money((int) $p['spent'])) . ' · last paid ' . h(when($p['last_paid'], 'j M Y')) . '</small>'
+                    ? ui_pill((int) $p['paid'] > 1 ? 'Buyer ×' . (int) $p['paid'] : 'Buyer', 'good') . '<small class="sub">' . h(money((int) $p['spent'] + (int) $p['later'])) . ((int) $p['later'] > 0 ? ' with the recording' : '') . ' · last paid ' . h(when($p['last_paid'], 'j M Y')) . '</small>'
                     : ui_pill('Refunded', 'warn') . '<small class="sub">Paid ' . h(when($p['last_paid'], 'j M Y')) . ', all paid back</small>')
-                : ((int) $p['tries'] > 0
+                : ((int) $p['later'] > 0 ? ui_pill('Recording only', 'good') . '<small class="sub">' . h(money((int) $p['later'])) . ', no seat booked</small>'
+                    : ((int) $p['tries'] > 0
                     ? ui_pill('Not a buyer', 'neutral') . '<small class="sub">Filled the form ' . (int) $p['tries'] . '×, never paid</small>'
-                    : ui_pill('Not a buyer', 'neutral') . '<small class="sub">' . ($p['bought_1on1'] ? 'Bought the 1:1 setup only' : 'No masterclass booking') . '</small>');
+                    : ui_pill('Not a buyer', 'neutral') . '<small class="sub">' . ($p['bought_1on1'] ? 'Bought the 1:1 setup only' : 'No masterclass booking') . '</small>'));
             $whoRows[] = [m_person($p) . '<small class="sub">' . h($p['email']) . '</small>', m_whatsapp((string) $p['phone']), $verdict];
         }
         $who = ui_card('Who is “' . $q . '”?', $whoRows

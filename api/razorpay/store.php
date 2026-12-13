@@ -108,9 +108,13 @@ function tg_db_enabled(array $config): bool
  * Version 15 (named dashboard users) gives each dashboard user their own two-step row
  * (admin_auth.user, '' for the old single password) and widens audit.actor to fit
  * 'admin:<username>'.
+ * Version 16 (recordings bought later) adds to bookings the seat a Payment Page recording
+ * was given to, the class date its buyer typed, and why it needs a look (recording_sales.php).
  */
 /** The table layout version. Raise it with every change below. */
-const TG_DB_VERSION = 15;
+const TG_DB_VERSION = 16;
+/** Goes before the product's name on a recording bought later. */
+const TG_RECORDING_PREFIX = 'recording:';
 
 function tg_db_migrate(PDO $pdo, array $config): void
 {
@@ -584,7 +588,29 @@ function tg_db_migrate(PDO $pdo, array $config): void
         $pdo->exec("ALTER TABLE audit MODIFY actor VARCHAR(64) NOT NULL COMMENT 'admin or admin:<user> (dashboard), reconcile or system'");
     }
 
+    // ---- Version 16: recordings bought later on the Razorpay Payment Page ----
+    foreach ([
+        'for_booking_id' => "INT UNSIGNED NULL COMMENT 'Recording sale: the seat it gave the recording to'",
+        'typed_class'    => "VARCHAR(60) NULL COMMENT 'Recording sale: the class date the buyer typed'",
+        'pay_email'      => "VARCHAR(190) NULL COMMENT 'Recording sale: the email they paid with, when the seat is under another'",
+        'look'           => "VARCHAR(255) NULL COMMENT 'Recording sale: why it needs a look; NULL = fine'",
+    ] as $name => $definition) {
+        $has->execute(['bookings', $name]);
+        if ((int) $has->fetchColumn() === 0) {
+            tg_db_alter($pdo, "ALTER TABLE bookings ADD COLUMN {$name} {$definition}" . ($name === 'for_booking_id' ? ', ADD KEY idx_for_booking (for_booking_id)' : ''));
+        }
+    }
+
     @file_put_contents($marker, (string) time());
+}
+
+/**
+ * The product a recording bought later is saved under: never the masterclass product, so
+ * it is never counted as a seat. See recording_sales.php.
+ */
+function tg_recording_product(array $config): string
+{
+    return TG_RECORDING_PREFIX . substr((string) $config['product'], 0, 60 - strlen(TG_RECORDING_PREFIX));
 }
 
 /**
@@ -1010,8 +1036,9 @@ function tg_booking_by_token(array $config, string $token)
     }
     try {
         $find = $pdo->prepare("SELECT b.id, b.session_at, b.reminders_off_at, c.name FROM bookings b
-            JOIN contacts c ON c.id = b.contact_id WHERE b.join_token = ? AND b.status = 'paid'");
-        $find->execute([$token]);
+            JOIN contacts c ON c.id = b.contact_id WHERE b.join_token = ? AND b.status = 'paid'
+              AND b.product <> ?"); // a recording bought on its own opens no class
+        $find->execute([$token, tg_recording_product($config)]);
         return $find->fetch() ?: false;
     } catch (Throwable $e) {
         error_log('contact store: token lookup failed: ' . $e->getMessage());

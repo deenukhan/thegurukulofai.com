@@ -161,8 +161,9 @@ function admin_handle_post(PDO $pdo, array $config): void
             $id = (int) ($_POST['booking_id'] ?? 0);
             $sent = ($_POST['sent'] ?? '') === '1';
             $q = $pdo->prepare("UPDATE bookings SET addon_sent_at = " . ($sent ? 'COALESCE(addon_sent_at, ?)' : 'NULL') . "
-                WHERE id = ? AND addon = 1 AND status = 'paid' AND product = ?");
-            $q->execute($sent ? [tg_ist(time()), $id, $config['product']] : [$id, $config['product']]);
+                WHERE id = ? AND addon = 1 AND status = 'paid' AND product IN (?, ?)");
+            $products = [$config['product'], tg_recording_product($config)]; // a seat, or a recording bought without one
+            $q->execute($sent ? [tg_ist(time()), $id, ...$products] : [$id, ...$products]);
             if ($q->rowCount() > 0) {
                 tg_audit($config, admin_actor(), $sent ? 'addon_sent' : 'addon_unsent', 'booking ' . $id);
                 admin_flash('good', $sent ? 'Marked as sent.' : 'Marked as not sent yet.');
@@ -175,8 +176,8 @@ function admin_handle_post(PDO $pdo, array $config): void
                 break;
             }
             $q = $pdo->prepare("UPDATE bookings SET addon_sent_at = ? WHERE session_at = ? AND addon = 1 AND status = 'paid'
-                AND product = ? AND addon_sent_at IS NULL");
-            $q->execute([tg_ist(time()), $at, $config['product']]);
+                AND product IN (?, ?) AND addon_sent_at IS NULL");
+            $q->execute([tg_ist(time()), $at, $config['product'], tg_recording_product($config)]);
             tg_audit($config, admin_actor(), 'addon_sent', $q->rowCount() . ' buyers, session ' . $at);
             admin_flash('good', $q->rowCount() . ' add-on buyer' . ($q->rowCount() === 1 ? '' : 's') . ' marked as sent.');
             break;
@@ -201,6 +202,10 @@ function admin_handle_post(PDO $pdo, array $config): void
             break;
         case 'recording_send':
             admin_recording_send($pdo, $config, (string) ($_POST['session_at'] ?? ''));
+            break;
+        case 'recording_later_class':
+        case 'recording_later_ok':
+            admin_recording_later_action($pdo, $config, $action);
             break;
 
         // ---------- WhatsApp ----------
