@@ -58,6 +58,18 @@ return [
         'password' => 'PASTE_MAILBOX_PASSWORD_HERE',
     ],
 
+    // Optional. A sending service (such as Resend) for the scheduled buyer emails: reminders, the
+    // recording and the checkout coupon. A mailbox slows down after about 25 emails in a row, a
+    // service does not. Its domain must be verified there for mail_from's domain. The mailbox
+    // above stays the backup, and still sends confirmations and notes. Leave it out, or leave
+    // a PASTE value, and everything goes through the mailbox.
+    'smtp_bulk' => [
+        'host'     => 'ssl://smtp.resend.com',
+        'port'     => 465,
+        'username' => 'resend',
+        'password' => 'PASTE_API_KEY_HERE',
+    ],
+
     // Optional. Meta Conversions API: the server's copy of each Purchase.
     // pixel_id must match PIXEL_ID in js/meta-pixel.js. Leave this block out to switch it off.
     // test_event_code: from Events Manager > Test events, only while testing. Remove it after.
@@ -117,12 +129,14 @@ return [
     'support_whatsapp' => '+91 83838 40943',
     // Most emails sent per 5-minute run, and a short pause between them.
     'outbox' => [
-        'max_per_run'     => 60,
+        'max_per_run'     => 60, // emails, and as many WhatsApp messages
         'pause_ms'        => 200,
         // WhatsApp broadcast rows sent per 5-minute run, after the booking messages.
         'wa_bulk_per_run' => 200,
         // Seconds a run may spend sending; the rest wait for the next run.
         'run_seconds'     => 150,
+        // How long a run waits when the mail server starts refusing, before it asks again.
+        'wait_seconds'    => 20,
     ],
 
     // WhatsApp messages through Meta's WhatsApp Cloud API: the seat confirmation and the

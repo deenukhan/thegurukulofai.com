@@ -8,9 +8,12 @@
  *   2. plans the four reminders for each paid booking, from its own session time,
  *   3. plans the 9 AM summary for Deenu,
  *   4. cancels reminders a buyer stopped, and drops any whose time has passed,
- *   5. sends what is due, a limited number per run, for up to 150 seconds,
- *   6. retries failures every 5 minutes until the message's window closes,
+ *   5. sends what is due for up to 150 seconds: WhatsApp first, then email,
+ *   6. retries failures until the message's window closes,
  *   7. emails Deenu once about anything that finally failed.
+ * Email (13 Dec 2026, when 59 of 60 class-start emails were refused): one sign-in carries the whole
+ * batch, through the sending service in 'smtp_bulk' when there is one, else the mailbox. When the
+ * mail server starts refusing, the run waits and carries on (outbox.wait_seconds) instead of giving up.
  * Old inbox text is removed before the sends (tg_wa_retention), so a run that stops
  * early never skips it. A pause set in Settings during a run stops its WhatsApp sends.
  *
@@ -45,6 +48,12 @@ require_once __DIR__ . '/whatsapp.php';
 
 const TG_RETRY_SECONDS = 300;
 const TG_MAX_TRIES = 4;
+/** A busy mail server's rows are due again a minute before the next cron run, so one that starts a second early still takes them. */
+const TG_RETRY_BUSY = 240;
+/** Tries for an email the mail server was only too busy for: its window closes long before, except for recordings. */
+const TG_MAX_TRIES_BUSY = 40;
+/** Seconds the worker gives the mail server for each answer. */
+const TG_SMTP_TIMEOUT = 15;
 /** How long after payment the WhatsApp confirmation may still go (never after the session starts). */
 const TG_WA_CONFIRM_WINDOW = 6 * 3600;
 
@@ -231,25 +240,55 @@ function tg_outbox_run(array $config, int $now): array
         }
     }
 
-    // 5. Send what is due: booking messages first. A limited number per run keeps the
-    // mailbox under its sending limits. Broadcast rows (source set) go after, in 5b.
+    // 5. Send what is due, a limited number per channel and run. WhatsApp goes first, because it
+    // is quick: a slow mail server never holds it up. Broadcast rows (source set) go in 5b, and
+    // emails the mail server was too busy for wait for it in 5c.
     $max = max(1, (int) ($config['outbox']['max_per_run'] ?? 60));
     $pauseMs = max(0, (int) ($config['outbox']['pause_ms'] ?? 200));
-    $channels = $wa ? "'email', 'whatsapp'" : "'email'";
     $due = $pdo->prepare("SELECT o.*, b.session_at, b.join_token, c.name
         FROM outbox o LEFT JOIN bookings b ON b.id = o.booking_id LEFT JOIN contacts c ON c.id = b.contact_id
-        WHERE o.status = 'queued' AND o.channel IN ({$channels}) AND o.source IS NULL AND o.due_at <= ? AND (o.next_try_at IS NULL OR o.next_try_at <= ?)
+        WHERE o.status = 'queued' AND o.channel = ? AND o.source IS NULL AND o.due_at <= ? AND (o.next_try_at IS NULL OR o.next_try_at <= ?)
         ORDER BY o.due_at, o.id LIMIT {$max}");
-    $due->execute([$at, $at]);
+    $rows = [];
+    foreach ($wa ? ['whatsapp', 'email'] : ['email'] as $channel) {
+        $due->execute([$channel, $at, $at]);
+        array_push($rows, ...$due->fetchAll());
+    }
     $claim = $pdo->prepare("UPDATE outbox SET status = 'sending', next_try_at = ? WHERE id = ? AND status = 'queued'");
     $done = $pdo->prepare("UPDATE outbox SET status = 'sent', sent_at = ?, tries = tries + 1, last_error = NULL,
         provider_id = COALESCE(?, provider_id) WHERE id = ?");
-    $retry = $pdo->prepare('UPDATE outbox SET status = ?, tries = tries + 1, next_try_at = ?, last_error = ? WHERE id = ?');
+    $retry = $pdo->prepare('UPDATE outbox SET status = ?, tries = ?, next_try_at = ?, last_error = ? WHERE id = ?');
     $drop = $pdo->prepare("UPDATE outbox SET status = 'cancelled', last_error = ? WHERE id = ? AND status = 'queued'");
 
-    // Failures in a row, per channel. Three means that channel is down: its rest wait for the next run.
+    // One sign-in for the whole batch. Buyer emails go through the sending service when the
+    // config has one, with the mailbox as its backup; Deenu's summary always uses the mailbox.
+    $mailbox = !empty($config['smtp']['password']) ? [new RpMailer($config['smtp'], $config['mail_from'], TG_SMTP_TIMEOUT, 4 * TG_SMTP_TIMEOUT)] : [];
+    $bulk = rp_bulk_smtp($config);
+    $mailers = $bulk !== null ? [new RpMailer($bulk, $config['mail_from'], TG_SMTP_TIMEOUT, 4 * TG_SMTP_TIMEOUT), ...$mailbox] : $mailbox;
+
+    // Failures in a row, per channel. Three means that channel is down: its rest wait.
     $streak = ['email' => 0, 'whatsapp' => 0];
-    foreach ($due->fetchAll() as $row) {
+    $bulkDone = false;
+    while ($rows || !$bulkDone) {
+        if (!$rows || ($streak['email'] >= 3 && $rows[0]['channel'] === 'email')) {
+            if (!$bulkDone) {
+                // 5b. Broadcast rows, after the booking messages, while WhatsApp is not failing.
+                $bulkDone = true;
+                if ($wa && $streak['whatsapp'] < 3) {
+                    tg_outbox_bulk($pdo, $config, $now, $sum, $streak, $deadline);
+                }
+                continue;
+            }
+            // 5c. The mail server is refusing: give it a moment, then go on with the rest.
+            if (!tg_outbox_wait($config, $deadline)) {
+                break;
+            }
+            $streak['email'] = 2; // one more refusal and it waits again
+            foreach ($mailers as $mailer) {
+                $mailer->failures = 0; // the sending service gets another go too
+            }
+        }
+        $row = array_shift($rows);
         if (microtime(true) >= $deadline) {
             $sum['out_of_time'] = true;
             break; // out of time: the rest wait for the next run
@@ -285,6 +324,12 @@ function tg_outbox_run(array $config, int $now): array
             $sum['cancelled'] += $drop->rowCount();
             continue;
         }
+        // The email may have waited in this run for the mail server: paid meanwhile, no coupon.
+        if (!empty($row['again']) && $nudge !== '' && tg_nudge_paid_since($pdo, (int) $row['booking_id'], $now)) {
+            $drop->execute(['Paid in the meantime', $row['id']]);
+            $sum['cancelled'] += $drop->rowCount();
+            continue;
+        }
         $claim->execute([$at, $row['id']]);
         if ($claim->rowCount() !== 1) {
             continue;
@@ -294,6 +339,8 @@ function tg_outbox_run(array $config, int $now): array
         $permanent = false;
         $final = false;
         $values = null;
+        $busy = false;
+        $used = $row['template'] === 'digest' ? $mailbox : $mailers;
         try {
             if ($row['template'] === 'nudge') {
                 // Made at the last moment, so a 2-hour one starts when the first message goes.
@@ -349,15 +396,20 @@ function tg_outbox_run(array $config, int $now): array
                 $permanent = !$ok && !$sent['retry'];
             } elseif ($row['template'] === 'digest') {
                 $mail = tg_digest_email($config, tg_digest_data($pdo, $config, $now));
-                $ok = rp_mail($config, $row['to_addr'], $mail['subject'], $mail['body'], $route, true);
+                $ok = rp_mail($config, $row['to_addr'], $mail['subject'], $mail['body'], $route, true, $used ? ['mailers' => $used] : []);
             } elseif ($row['template'] === 'nudge') {
                 $mail = tg_nudge_email($config, $row);
-                $ok = rp_mail($config, $row['to_addr'], $mail['subject'], $mail['body'], $route, false);
+                $ok = rp_mail($config, $row['to_addr'], $mail['subject'], $mail['body'], $route, false, $used ? ['mailers' => $used] : []);
             } else {
                 $mail = tg_reminder_email($config, $row['template'], $row);
                 // No mail() backup for buyers: it can claim success while the email is binned.
-                $ok = rp_mail($config, $row['to_addr'], $mail['subject'], $mail['body'], $route, false, ['headers' => $mail['headers']]);
+                $ok = rp_mail($config, $row['to_addr'], $mail['subject'], $mail['body'], $route, false,
+                    ['headers' => $mail['headers']] + ($used ? ['mailers' => $used] : []));
             }
+            // Too busy, or not there: worth trying again soon. Not when the email may have gone
+            // anyway, or when it is this address that was refused.
+            $busy = $channel === 'email' && !$ok && array_filter($used, static fn($m) => $m->temporary)
+                && !array_filter($used, static fn($m) => $m->unsure || $m->person);
         } catch (Throwable $e) {
             $ok = false;
             $route = ($channel === 'whatsapp' ? 'could not build the WhatsApp message: ' : 'could not build the email: ') . $e->getMessage();
@@ -368,11 +420,23 @@ function tg_outbox_run(array $config, int $now): array
             $sum['sent']++;
             $streak[$channel] = 0;
         } else {
-            $tries = (int) $row['tries'] + 1;
-            $final = $permanent || $tries >= TG_MAX_TRIES || $now + TG_RETRY_SECONDS >= tg_unix($row['expires_at']);
-            $retry->execute([$final ? 'failed' : 'queued', tg_ist($now + TG_RETRY_SECONDS), mb_substr($route, 0, 255), $row['id']]);
-            $sum[$final ? 'failed' : 'retrying']++;
-            if (++$streak[$channel] >= 3) {
+            // A busy mail server costs one try a run, however often this run asks again, and the
+            // email stays in line until its time passes.
+            $again = !empty($row['again']);
+            $tries = (int) $row['tries'] + ($again ? 0 : 1);
+            $final = $busy ? $tries >= TG_MAX_TRIES_BUSY
+                : $permanent || $tries >= TG_MAX_TRIES || $now + TG_RETRY_SECONDS >= tg_unix($row['expires_at']);
+            $retry->execute([$final ? 'failed' : 'queued', $tries, tg_ist($now + ($busy ? TG_RETRY_BUSY : TG_RETRY_SECONDS)), mb_substr($route, 0, 255), $row['id']]);
+            if ($final || !$again) {
+                $sum[$final ? 'failed' : 'retrying']++;
+            }
+            // One address the server keeps putting off (450, a mistyped domain) is asked twice a run, not until time runs out.
+            $putOff = $again && array_filter($used, static fn($m) => $m->address);
+            if ($busy && !$final && !$putOff) {
+                $rows[] = ['tries' => $tries, 'again' => true] + $row;
+            }
+            $person = $channel === 'email' && array_filter($used, static fn($m) => $m->person);
+            if (!$person && ++$streak[$channel] >= 3) {
                 $sum[$channel === 'whatsapp' ? 'wa_paused' : 'paused'] = true;
             }
         }
@@ -385,9 +449,11 @@ function tg_outbox_run(array $config, int $now): array
         }
     }
 
-    // 5b. Broadcast rows, after the booking messages, while WhatsApp is not failing.
-    if ($wa && $streak['whatsapp'] < 3) {
-        tg_outbox_bulk($pdo, $config, $now, $sum, $streak, $deadline);
+    foreach ([...$mailers, ...$mailbox] as $mailer) {
+        $mailer->close();
+    }
+    if ($wa && !$bulkDone && $streak['whatsapp'] < 3) {
+        tg_outbox_bulk($pdo, $config, $now, $sum, $streak, $deadline); // the loop stopped before 5b
     }
     tg_bc_finish($pdo, $now);
 
@@ -404,6 +470,17 @@ function tg_outbox_run(array $config, int $now): array
 function tg_outbox_budget(array $config): int
 {
     return max(1, (int) ($config['outbox']['run_seconds'] ?? 150));
+}
+
+/** Waits for a busy mail server (outbox.wait_seconds, default 20). False when this run has no time for it. */
+function tg_outbox_wait(array $config, float $deadline): bool
+{
+    $wait = max(0, (int) ($config['outbox']['wait_seconds'] ?? 20));
+    if ($wait === 0 || microtime(true) + $wait >= $deadline) {
+        return false;
+    }
+    sleep($wait);
+    return true;
 }
 
 /**

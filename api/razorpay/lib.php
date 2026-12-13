@@ -333,7 +333,8 @@ function rp_api_get(array $config, string $path, array $query = []): ?array
  * false: mail() claims success even when the email ends up binned.
  *
  * $extra may add 'headers' (lines such as List-Unsubscribe) and 'attachments'
- * (each ['name' => ..., 'type' => ..., 'content' => ...]).
+ * (each ['name' => ..., 'type' => ..., 'content' => ...]), and 'mailers': open RpMailer
+ * connections to try in order, instead of a fresh sign-in to the mailbox.
  */
 function rp_mail(array $config, string $to, string $subject, string $body, ?string &$route = null, bool $fallback = true, array $extra = []): bool
 {
@@ -365,12 +366,31 @@ function rp_mail(array $config, string $to, string $subject, string $body, ?stri
     }
 
     $route = 'PHP mail(), no SMTP password set';
-    if (!empty($config['smtp']['password'])) {
-        $failure = rp_smtp_send($config['smtp'], $from, $to, $subject, $raw, $headers);
-        if ($failure === null) {
-            $route = 'SMTP';
-            return true;
+    if (!empty($config['smtp']['password']) || !empty($extra['mailers'])) {
+        // 4 seconds, because Razorpay gives a webhook 5.
+        $mailers = $extra['mailers'] ?? [new RpMailer($config['smtp'], $from, 4)];
+        $why = [];
+        foreach ($mailers as $mailer) {
+            $mailer->temporary = $mailer->unsure = $mailer->person = $mailer->address = false;
         }
+        foreach ($mailers as $i => $mailer) {
+            if ($mailer->failures >= 2 && isset($mailers[$i + 1])) {
+                continue; // the sending service is down: straight to its backup
+            }
+            $failure = $mailer->send($to, $subject, $raw, $headers);
+            $why[] = $failure;
+            if (!isset($extra['mailers'])) {
+                $mailer->close();
+            }
+            if ($failure === null) {
+                $route = 'SMTP';
+                return true;
+            }
+            if ($mailer->unsure) {
+                break; // it may have gone: another server could send it twice
+            }
+        }
+        $failure = implode('; then ', $why);
         if (!$fallback) {
             // mail() reports success even when Gmail later bins or refuses the email,
             // so a buyer email that misses SMTP is treated as not sent.
@@ -383,65 +403,160 @@ function rp_mail(array $config, string $to, string $subject, string $body, ?stri
 }
 
 /**
- * Talks to the mail server directly and returns why it failed, or null if the mail was accepted.
- * Short timeouts, because Razorpay gives a webhook 5 seconds.
+ * One mail server connection. It can carry many emails: the 5-minute worker signs in once per
+ * batch, because the mailbox starts refusing after about 25 sign-ins and emails in a row (13 Dec 2026).
+ *
+ * After a failure, $temporary says whether trying again later can help (the server was busy or
+ * silent), $unsure whether the email may have gone anyway (no answer after it was handed over),
+ * and $person whether only this address was refused.
  */
-function rp_smtp_send(array $smtp, string $from, string $to, string $subject, string $raw, array $headers): ?string
+final class RpMailer
 {
-    $socket = @stream_socket_client($smtp['host'] . ':' . $smtp['port'], $errno, $error, 4);
-    if ($socket === false) {
-        return 'connect: ' . ($error !== '' ? $error : 'TLS or network error');
-    }
-    stream_set_timeout($socket, 4);
+    /** Emails per connection before a fresh sign-in. */
+    private const PER_CONNECTION = 30;
 
-    $domain = substr(strrchr($from, '@'), 1);
-    $message = array_merge(
-        [
-            'Date: ' . date('r'),
-            'Message-ID: <' . bin2hex(random_bytes(16)) . '@' . $domain . '>',
-            'To: ' . $to,
-            'Subject: ' . $subject,
-        ],
-        $headers,
-        ['', $raw]
-    );
-    $data = preg_replace('/^\./m', '..', implode("\r\n", $message));
+    public bool $temporary = false;
+    public bool $unsure = false;
+    public bool $person = false;
+    /** The answer was about this address, even if only for now (450 for a mistyped domain). */
+    public bool $address = false;
+    /** Failures in a row, not counting refused addresses. */
+    public int $failures = 0;
 
-    $steps = [
-        ['greeting', null, 220],
-        ['ehlo', 'EHLO ' . $domain, 250],
-        ['auth', 'AUTH LOGIN', 334],
-        ['username', base64_encode($from), 334],
-        ['password', base64_encode($smtp['password']), 235],
-        ['mail from', 'MAIL FROM:<' . $from . '>', 250],
-        ['rcpt to', 'RCPT TO:<' . $to . '>', 250],
-        ['data', 'DATA', 354],
-        ['message', $data . "\r\n.", 250],
-    ];
-    foreach ($steps as [$name, $line, $expected]) {
-        if ($line !== null) {
-            fwrite($socket, $line . "\r\n");
-        }
-        $code = rp_smtp_reply($socket);
-        if ($code !== $expected) {
-            fclose($socket);
-            return $name . ': got ' . $code;
-        }
+    /** @var resource|null */
+    private $socket = null;
+    private int $carried = 0;
+    private string $reply = '';
+
+    public function __construct(private array $smtp, private string $from, private int $timeout, private int $most = 0)
+    {
     }
-    fwrite($socket, "QUIT\r\n");
-    fclose($socket);
-    return null;
+
+    /** Null when the server took the email, else why not, with the server's own words. */
+    public function send(string $to, string $subject, string $raw, array $headers): ?string
+    {
+        if ($this->carried >= self::PER_CONNECTION) {
+            $this->close();
+        }
+        $reused = $this->socket !== null;
+        $failure = $this->attempt($to, $subject, $raw, $headers);
+        // A connection left idle may have been closed at the other end: once more on a fresh one.
+        if ($failure !== null && $reused && str_starts_with($failure, 'mail from: ')) {
+            $failure = $this->attempt($to, $subject, $raw, $headers);
+        }
+        $this->failures = $failure === null ? 0 : $this->failures + ($this->person ? 0 : 1);
+        return $failure;
+    }
+
+    public function close(): void
+    {
+        if ($this->socket !== null) {
+            @fwrite($this->socket, "QUIT\r\n");
+            fclose($this->socket);
+            $this->socket = null;
+        }
+        $this->carried = 0;
+    }
+
+    private function attempt(string $to, string $subject, string $raw, array $headers): ?string
+    {
+        $this->temporary = $this->unsure = $this->person = $this->address = false;
+        $giveUp = $this->most > 0 ? microtime(true) + $this->most : INF;
+        $domain = substr(strrchr($this->from, '@'), 1);
+        $steps = [];
+        if ($this->socket === null) {
+            $socket = @stream_socket_client($this->smtp['host'] . ':' . $this->smtp['port'], $errno, $error, $this->timeout);
+            if ($socket === false) {
+                $this->temporary = true;
+                return 'connect: ' . ($error !== '' ? $error : 'TLS or network error');
+            }
+            stream_set_timeout($socket, $this->timeout);
+            $this->socket = $socket;
+            $steps = [
+                ['greeting', null, 220],
+                ['ehlo', 'EHLO ' . $domain, 250],
+                ['auth', 'AUTH LOGIN', 334],
+                ['username', base64_encode((string) ($this->smtp['username'] ?? $this->from)), 334],
+                ['password', base64_encode($this->smtp['password']), 235],
+            ];
+        }
+        $message = array_merge(
+            [
+                'Date: ' . date('r'),
+                'Message-ID: <' . bin2hex(random_bytes(16)) . '@' . $domain . '>',
+                'To: ' . $to,
+                'Subject: ' . $subject,
+            ],
+            $headers,
+            ['', $raw]
+        );
+        $data = preg_replace('/^\./m', '..', implode("\r\n", $message));
+        array_push(
+            $steps,
+            ['mail from', 'MAIL FROM:<' . $this->from . '>', 250],
+            ['rcpt to', 'RCPT TO:<' . $to . '>', 250],
+            ['data', 'DATA', 354],
+            ['message', $data . "\r\n.", 250]
+        );
+        foreach ($steps as [$name, $line, $expected]) {
+            // Answering, but too slowly for the worker's run ($most seconds an email). Never once the email is handed over.
+            if (microtime(true) >= $giveUp) {
+                $this->temporary = true;
+                $this->close();
+                return $name . ': the mail server is too slow';
+            }
+            if ($line !== null) {
+                @fwrite($this->socket, $line . "\r\n");
+            }
+            $code = $this->reply();
+            if ($code !== $expected) {
+                $this->temporary = $code < 500;
+                $this->unsure = $name === 'message' && $code === 0;
+                $this->address = $name === 'rcpt to' && $code > 0;
+                $this->person = $this->address && $code >= 500;
+                // Any refusal starts afresh next time, so one email's trouble never reaches the next.
+                $this->close();
+                return rtrim($name . ': got ' . $code . ' ' . $this->reply);
+            }
+        }
+        $this->carried++;
+        return null;
+    }
+
+    /** Reads one server reply, which can span several lines, and returns its code. Keeps its words. */
+    private function reply(): int
+    {
+        $this->reply = '';
+        while (($line = fgets($this->socket, 1024)) !== false) {
+            $this->reply .= ' ' . substr($line, 4);
+            if (($line[3] ?? ' ') !== '-') {
+                $this->reply = mb_substr(trim(preg_replace('/[^\x20-\x7E]+/', ' ', $this->reply)), 0, 160);
+                return (int) substr($line, 0, 3);
+            }
+        }
+        $this->reply = '(no answer)';
+        return 0;
+    }
 }
 
-/** Reads one server reply, which can span several lines, and returns its code. */
-function rp_smtp_reply($socket): int
+/**
+ * The sending service for the worker's buyer emails (reminders, recording, checkout coupon), or
+ * null while the private config has no filled-in 'smtp_bulk' block. The mailbox is its backup.
+ */
+function rp_bulk_smtp(array $config): ?array
 {
-    while (($line = fgets($socket, 1024)) !== false) {
-        if (($line[3] ?? ' ') !== '-') {
-            return (int) substr($line, 0, 3);
-        }
+    $bulk = $config['smtp_bulk'] ?? null;
+    if (!is_array($bulk)) {
+        return null;
     }
-    return 0;
+    foreach (['host', 'port', 'username', 'password'] as $key) {
+        $value = trim((string) ($bulk[$key] ?? ''));
+        if ($value === '' || str_starts_with($value, 'PASTE')) {
+            return null;
+        }
+        $bulk[$key] = $value;
+    }
+    return $bulk;
 }
 
 /**

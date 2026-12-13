@@ -298,6 +298,9 @@ function admin_checks(PDO $pdo, array $config, int $now): array
     if ($smtp === '' || str_starts_with($smtp, 'PASTE')) {
         $add('bad', 'Emails', 'Mailbox password is missing', 'Buyer emails cannot be sent without it.');
     }
+    if (rp_bulk_smtp($config) !== null) {
+        $add('ok', 'Emails', 'Reminder emails go through the sending service', 'The mailbox is the backup.');
+    }
 
     // ---- Add-on delivery: recording + Vault promised after each session ----
     $owed = row($pdo, "SELECT COUNT(*) AS n FROM bookings WHERE product IN (?, ?) AND status = 'paid' AND addon = 1

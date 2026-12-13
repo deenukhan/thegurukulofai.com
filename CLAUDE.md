@@ -291,6 +291,17 @@ name, email, WhatsApp number and the add-on. Razorpay's own window then takes th
 - A modal `<dialog>` sits above Razorpay's window, so the pop-up must close before `rzp.open()`.
 - Emails go through the `mail_from` mailbox over SMTP (`smtp` in the server config). PHP `mail()` is
   only the backup: it fails DMARC here, because the sender is a shared Hostinger address.
+- **Scheduled buyer emails on a big class day** (13 Dec 2026: with 60 buyers the mailbox took 26 reminders, then refused,
+  and 59 of 60 "We're live" emails were missed). The 5-minute worker now signs in once per 30 emails (`RpMailer` in `lib.php`),
+  sends WhatsApp first, and when the mail server refuses it waits (`outbox.wait_seconds`, 20) and goes on in the same run,
+  up to `run_seconds`. A busy server costs an email one try a run and it stays in line until its window closes
+  (`TG_MAX_TRIES_BUSY`); other failures still end after 4 tries. The server's own words are kept in the send log's note.
+  `max_per_run` counts emails and WhatsApp messages separately.
+- **Optional sending service** (`smtp_bulk` in the private config, say Resend): when filled in, the worker's reminders, recording
+  and coupon emails go through it, with the mailbox as backup; confirmations, notes and the 9 AM summary stay on the mailbox.
+  An email handed over without an answer is not given to the second server in the same run (a later run may send it again,
+  as before: better twice than never). An address put off with a 4xx is asked twice a run at most. System health shows
+  "Reminder emails go through the sending service" while it is on. Tests: `reminder_emails.py` (41) in the test kit.
 - **Meta Pixel + Conversions API.** `js/meta-pixel.js` sends PageView, ViewContent, InitiateCheckout (pop-up opens),
   AddPaymentInfo (Razorpay opens) and Purchase (thank-you page). It only reports from the live domain, never from localhost.
   The server sends its own Purchase from `webhook.php` (`rp_meta_purchase` in `lib.php`) with the same event ID,
