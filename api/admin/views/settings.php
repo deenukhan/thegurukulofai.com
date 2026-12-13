@@ -54,6 +54,20 @@ return static function (array $d): array {
         . $reset('community_url', $communityFrom, 'community');
     $communityCard = ui_card('WhatsApp community link', $communityBody, ['id' => 'community', 'sub' => 'Where every buyer goes after paying.']);
 
+    // ---- The AI Editor's Vault ----
+    [$vault, $vaultFrom] = admin_setting($config, 'vault_url');
+    $vaultOk = tg_vault_url(['vault_url' => is_string($vault) ? $vault : '']) !== null;
+    $vaultCard = ui_card('AI Editor\'s Vault link', ui_facts([
+        ['In use', $vaultOk ? '<span class="value-link">' . h((string) $vault) . '</span>' : ui_pill('Not set', 'warn')],
+        ['Comes from', $source($vaultFrom)],
+        ['Used by', 'Every recording email, under the recording link'],
+    ])
+        . ui_post('setting_save', ['#' => 'vault'],
+            ui_field('New Google Drive folder link', 'values[vault_url]', 'type="url" required maxlength="300" placeholder="https://drive.google.com/drive/folders/…" autocomplete="off"',
+                'Share the folder as "Anyone with the link can view" first.')
+            . ui_code_input(), 'Save Vault link', 'primary', 'stack')
+        . $reset('vault_url', $vaultFrom, 'vault'), ['id' => 'vault', 'size' => 'full', 'sub' => 'The same folder for every recording add-on buyer.']);
+
     // ---- Coupon ----
     $coupon = admin_coupon($config);
     if ($coupon === null) {
@@ -153,7 +167,7 @@ return static function (array $d): array {
 
     return [
         'intro' => 'The few things that change often. Each change is live at once' . (ADMIN_TWO_STEP ? ' and needs a code from your authenticator app.' : '.'),
-        'body'  => ui_grid($zoomCard, $communityCard, $couponCard, $securityCard, $waCard, $teamCard, $history)
+        'body'  => ui_grid($zoomCard, $communityCard, $vaultCard, $couponCard, $securityCard, $waCard, $teamCard, $history)
             . '<p class="page-note">Prices, the session day, and email and WhatsApp wording stay in code on purpose: they change rarely and break expensively. Ask Claude to change them.</p>',
     ];
 };

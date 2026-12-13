@@ -34,6 +34,15 @@ function admin_setting_defs(): array
             },
             'show' => static fn($v): string => (string) $v,
         ],
+        'vault_url' => [
+            'label' => 'AI Editor\'s Vault link',
+            'check' => static function (string $v): array {
+                $v = tg_vault_url(['vault_url' => $v]);
+                return $v !== null
+                    ? [$v, null] : [null, 'That is not a Google Drive folder link. It should look like https://drive.google.com/drive/folders/….'];
+            },
+            'show' => static fn($v): string => (string) $v,
+        ],
         'coupon.paused' => [
             'label' => 'Coupon on or paused',
             'check' => static fn(string $v): array => in_array($v, ['0', '1'], true) ? [$v === '1', null] : [null, 'Choose on or paused.'],

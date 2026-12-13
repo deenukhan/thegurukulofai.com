@@ -134,6 +134,8 @@ return static function (array $d): array {
                     ['Recording', '<a class="row-link" href="' . h($recording['url']) . '" target="_blank" rel="noopener noreferrer">Open it</a>'
                         . ($recording['passcode'] !== '' ? ' · passcode shown to them' : '')],
                     ['They get', h($waLine)],
+                    ['The Vault', tg_vault_url($d['config']) !== null ? 'Its link is in the email, below the recording'
+                        : ui_pill('Not in the email', 'warn') . ' <a class="row-link" href="' . h(admin_url(['view' => 'settings'])) . '#vault">Add the Vault link in Settings</a> first'],
                     ['Their link', 'Each gets a personal link (/recording/?t=…) that opens this class\'s recording. Change the recording later and the same links follow it.'],
                 ]) . $preview,
                 ui_post('recording_send', ['session_at' => $at, '#' => 'buyers'], ui_code_input(), 'Send to ' . $toSend, 'primary', 'inline'),

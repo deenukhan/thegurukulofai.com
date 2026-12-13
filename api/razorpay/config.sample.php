@@ -43,6 +43,10 @@ return [
     // TODO: dummy link. Replace with the real WhatsApp community invite.
     'community_url' => 'https://chat.whatsapp.com/REPLACE_WITH_REAL_INVITE',
 
+    // The AI Editor's Vault folder (Google Drive), in every recording email. Easier to set on the
+    // dashboard's Settings page. Never write the real link in this public repo.
+    // 'vault_url' => 'https://drive.google.com/drive/folders/PASTE_FOLDER_ID',
+
     'event' => [
         'name' => 'AI Video Editing Masterclass',
     ],

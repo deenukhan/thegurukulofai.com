@@ -368,7 +368,7 @@ Since schema 15 the keys are per username: if Deenu set two-step up under the si
 switching to named users means he sets it up again under `deenu` (the old `''` row is only for the single password).
 
 **What it can change (and nothing else):**
-- **Settings page:** the Zoom link, the WhatsApp community link, the coupon (pause, use limit), and a WhatsApp messages pause switch.
+- **Settings page:** the Zoom link, the WhatsApp community link, the AI Editor's Vault link, the coupon (pause, use limit), and a WhatsApp messages pause switch.
   Each change is checked (plus a fresh authenticator code when two-step is on), logged in `setting_changes` and `audit`,
   and can be undone from the history. Values are saved to the private `razorpay-settings.json`,
   which `rp_config()` lays over the config file (`rp_apply_settings` in `lib.php`), so every
@@ -392,6 +392,11 @@ switching to named users means he sets it up again under `deenu` (the old `''` r
   `wa:recording:b<id>`, 2-day expiry), so the 5-minute worker sends them with its retries and a second
   press sends nothing new. Each booking is marked add-on sent. A "stop reminders" click doesn't cancel it.
   Code: `admin_recording_send` in `api/admin/lib/recordings.php`; template `recording` in `tg_wa_templates`.
+- **The Vault in the recording email** (Deenu, 13 Dec 2026): every recording email carries the AI Editor's Vault folder under the
+  recording link, one link for everyone. It is the `vault_url` setting (Settings page, or the private config), checked by
+  `tg_vault_url` (`emails.php`, a Google Drive folder link only). **This repo is public: never write the link in the code.** With none
+  saved the email goes out without it, and the Send recording confirmation says so. The WhatsApp message has no Vault link
+  (its approved wording can't change).
 - **The recording link** `/recording/?t=<join token>` (`recording/index.php`): paid bookings with the add-on
   only (403 for a ticket-only seat, 404 for a bad token). It opens the newest recording saved for their
   class day: straight there without a passcode, or a page with the passcode and a button. Before one is

@@ -58,6 +58,16 @@ function tg_email_label(string $template): string
     };
 }
 
+/** The AI Editor's Vault folder from Settings (never in this public repo), or null until a real one is saved. */
+function tg_vault_url(array $config): ?string
+{
+    $url = $config['vault_url'] ?? '';
+    // "/drive/u/1/" in a copied address is Deenu's own Google account number, so buyers get it without.
+    $url = is_string($url) ? preg_replace('~^(https://drive\.google\.com/drive/)u/\d+/~', '$1', trim($url)) : '';
+    return strlen($url) <= 300 && !str_contains($url, 'PASTE')
+        && preg_match('~^https://drive\.google\.com/drive/folders/[A-Za-z0-9_-]{10,}(?:\?[A-Za-z0-9_=&%.-]*)?$~', $url) ? $url : null;
+}
+
 /** The Zoom link from the private config, or null until a real one is pasted in. */
 function tg_zoom_url(array $config): ?string
 {
@@ -155,6 +165,8 @@ function tg_reminder_email(array $config, string $template, array $b): array
         case 'recording':
             // Sent only when Deenu presses "Send recording" on the class page. It is what
             // they paid for, not a reminder, so it has no "stop reminders" link.
+            // The Vault is the other half of the add-on, the same link for everyone (Deenu, 13 Dec 2026).
+            $vault = tg_vault_url($config);
             $day = (new DateTimeImmutable('@' . $when['unix']))->setTimezone(new DateTimeZone('Asia/Kolkata'))->format('l, j F');
             return [
                 'subject' => 'Your masterclass recording is ready',
@@ -162,6 +174,10 @@ function tg_reminder_email(array $config, string $template, array $b): array
                     $hi, '',
                     'The recording of your ' . $event . ' from ' . $day . ' is ready.', '',
                     'Watch it here:', tg_recording_url($config, $b['join_token']), '',
+                ], $vault !== null ? [
+                    'Your copy of The AI Editor\'s Vault is here:', $vault, '',
+                    'Both links are just for you. Please keep them to yourself.', '',
+                ] : [
                     'This link is just for you. Please keep it to yourself.', '',
                 ], tg_signoff($config))),
                 'headers' => [],
