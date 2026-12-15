@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Your 1:1 Call with Deenu · The Gurukul of AI</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="../../assets/images/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../../assets/images/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap"></noscript>
+  <link rel="stylesheet" href="../../css/base.css?v=37">
+  <link rel="stylesheet" href="../../css/masterclass.css?v=46">
+  <link rel="stylesheet" href="../../css/book.css?v=6">
+</head>
+<body class="mc bk">
+  <main class="mc-ty">
+    <a href="/" class="mc-ty-logo"><img src="../../assets/images/masterclass/logo-tgai-102.webp" alt="The Gurukul of AI" width="117" height="36"></a>
+
+    <h1 id="ty-title">Check your <em>email.</em></h1>
+    <p class="mc-ty-lede" id="ty-lede">Once your payment goes through, we email you your time and Google Meet link.</p>
+
+    <ol class="mc-ty-steps">
+      <li class="is-main" id="ty-details" hidden>
+        <h2 id="ty-day"></h2>
+        <p class="bk-ty-call" id="ty-call"></p>
+        <p id="ty-meet-row" hidden>Google Meet: <a class="bk-ty-meet" id="ty-meet" rel="noopener noreferrer"></a></p>
+      </li>
+      <li id="ty-email">
+        <h2>Check your email</h2>
+        <p>Your confirmation has the Meet link and a calendar file. If it isn't there in 10 minutes, look in Spam or Promotions.</p>
+      </li>
+      <li id="ty-ready">
+        <h2>Get ready</h2>
+        <p>Write down your questions. Join from a quiet place with good internet.</p>
+      </li>
+      <li id="ty-move">
+        <h2>Need to move it?</h2>
+        <p>Reply to your confirmation email at least 24 hours before the call. You can move it once.</p>
+      </li>
+    </ol>
+
+    <p class="mc-ty-foot">Need help? Visit our <a href="../../contact.html">Contact page</a>.</p>
+    <p class="bk-ty-ref" id="ty-ref" hidden></p>
+  </main>
+
+  <script>
+    (function () {
+      var paid = {};
+      var $ = function (id) { return document.getElementById(id); };
+      try { paid = JSON.parse(sessionStorage.getItem('bk_paid') || '{}') || {}; } catch (e) { /* the general wording stays */ }
+      if (/^pay_\w+$/.test(paid.payment_id || '')) {
+        $('ty-ref').textContent = 'Payment ID: ' + paid.payment_id;
+        $('ty-ref').hidden = false;
+        $('ty-title').innerHTML = 'Payment <em>received.</em>';
+        $('ty-lede').textContent = 'Your time and Google Meet link are on their way to your email.';
+      }
+      if (!paid.known) return;
+      if (paid.double) {
+        $('ty-lede').textContent = 'You already paid for ' + paid.day + ', ' + paid.span + ', so this is an extra payment. Your call is still booked, and we will refund the extra one.';
+        $('ty-email').innerHTML = '<h2>Check your email</h2><p>Did you mean to book two calls? Reply to our email and we will pick a second time instead.</p>';
+        return;
+      }
+      if (paid.clash) {
+        $('ty-lede').textContent = 'Your payment reached us late, and ' + paid.day + ', ' + paid.span + ' is no longer free. Your money is safe and your call is still yours.';
+        $('ty-email').innerHTML = '<h2>Pick a new time</h2><p>We sent you an email. Reply with two or three evenings that suit you, and we will confirm one.</p>';
+        $('ty-move').hidden = true;
+        return;
+      }
+      $('ty-title').innerHTML = 'You\'re <em>booked.</em>';
+      $('ty-lede').textContent = 'See you on the call. We also sent these details to your email.';
+      $('ty-day').textContent = paid.day + ', ' + paid.span;
+      $('ty-call').textContent = paid.name;
+      if (/^https:\/\/meet\.google\.com\/[a-z-]+$/.test(paid.meet || '')) {
+        $('ty-meet').href = paid.meet;
+        $('ty-meet').textContent = paid.meet.replace('https://', '');
+        $('ty-meet-row').hidden = false;
+      }
+      $('ty-details').hidden = false;
+    })();
+  </script>
+</body>
+</html>

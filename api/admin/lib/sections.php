@@ -21,6 +21,8 @@ return [
                    'intro' => 'Each Sunday class: seats, reminders and who opened their join link.'],
     'recordings' => ['label' => 'Recordings', 'icon' => 'video',     'group' => 'Business', 'range' => false,
                    'intro' => 'The recording link and passcode for each class, ready to share.'],
+    'calls'    => ['label' => '1:1 calls',     'icon' => 'calendar',  'group' => 'Business', 'range' => false,
+                   'intro' => 'Calls booked on your booking page, and the times people can pick.'],
     'people'   => ['label' => 'People',        'icon' => 'users',     'group' => 'Business', 'range' => false,
                    'intro' => 'Everyone who filled the booking form, buyers and leads.'],
     'emails'   => ['label' => 'Messages',      'icon' => 'mail',      'group' => 'Messages', 'range' => false,

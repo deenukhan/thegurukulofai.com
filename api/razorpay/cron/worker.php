@@ -17,6 +17,7 @@ require dirname(__DIR__) . '/store.php';
 require dirname(__DIR__) . '/emails.php';
 require dirname(__DIR__) . '/outbox.php';
 require dirname(__DIR__) . '/recording_sales.php';
+require dirname(__DIR__) . '/calls.php';
 
 $config = rp_config();
 
@@ -32,6 +33,8 @@ $later = ['added' => 0];
 if (!isset($sum['error']) && intdiv(rp_now($config), 60) % 15 < 5) {
     $later = tg_recording_sweep($config, rp_now($config));
 }
+// 1:1 calls: confirmations that did not go, and reminders an hour before.
+$calls = isset($sum['error']) ? 0 : tg_calls_run($config, rp_now($config));
 flock($lock, LOCK_UN);
 
 // The dashboard reads this to tell whether the cron job is still running.
@@ -49,6 +52,9 @@ foreach (['planned', 'sent', 'retrying', 'failed', 'undelivered', 'expired', 'ca
 }
 if ($later['added'] > 0) {
     $parts[] = $later['added'] . ' recording sale' . ($later['added'] === 1 ? '' : 's') . ' added';
+}
+if ($calls > 0) {
+    $parts[] = $calls . ' call email' . ($calls === 1 ? '' : 's') . ' sent';
 }
 if ($sum['paused']) {
     $parts[] = 'paused: the mail server kept failing';

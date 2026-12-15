@@ -1,0 +1,177 @@
+/* ==========================================================================
+   1:1 CALLS (/book/)
+   Built on css/masterclass.css. Only what this page adds lives here: the two
+   call cards, and the calendar with its times.
+   ========================================================================== */
+
+/* ---------- Hero: four facts in a row, two by two on a phone ---------- */
+.bk .mc-info { grid-template-columns: repeat(4, 1fr); }
+
+/* ---------- The two calls ---------- */
+.bk-calls {
+  max-width: 1080px;
+  margin: 40px auto 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.bk-call {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: clamp(24px, 3vw, 36px);
+  background: var(--white);
+  border: 1px solid var(--mc-line);
+  border-radius: 16px;
+  transition: transform var(--ease-base), border-color var(--ease-base), box-shadow var(--ease-base);
+}
+.bk-call:hover { transform: translateY(-4px); border-color: var(--teal); box-shadow: var(--mc-shadow); }
+.bk-call--two { background: var(--mc-aqua); border-color: var(--mc-line-2); }
+.bk-tag {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--forest);
+  color: var(--white);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  line-height: 1.5;
+  text-transform: uppercase;
+}
+.bk-call h3 {
+  margin-top: 16px;
+  color: var(--ink);
+  font-size: clamp(25px, 2.6vw, 32px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+}
+.bk-call-sub { margin-top: 8px; font-size: 17px; line-height: 1.5; }
+.bk-call-lead { margin-top: 20px; font-weight: 600; color: var(--ink); }
+.bk-list { list-style: none; width: 100%; margin: 8px 0 26px; }
+.bk-list li { position: relative; padding: 8px 0 8px 34px; font-size: 16px; line-height: 1.5; color: var(--ink); }
+.bk-list li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 9px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--mc-line-2);
+  background: var(--white) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5' fill='none' stroke='%231A6872' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 13px no-repeat;
+}
+.bk-call .mc-cta { margin-top: auto; }
+
+/* ---------- Pick a time ---------- */
+.bk-box {
+  max-width: 900px;
+  margin: 36px auto 0;
+  padding: clamp(18px, 3vw, 32px);
+  background: var(--white);
+  border: 1px solid var(--mc-line-2);
+  border-radius: 18px;
+}
+.bk-switch { display: flex; gap: 6px; padding: 6px; border: 0; border-radius: 999px; background: var(--mc-aqua); }
+.bk-switch label { flex: 1; cursor: pointer; }
+.bk-switch input { position: absolute; opacity: 0; pointer-events: none; }
+.bk-switch span {
+  display: grid;
+  place-items: center;
+  min-height: 46px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  text-align: center;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--forest);
+  transition: background var(--ease-fast), box-shadow var(--ease-fast);
+}
+.bk-switch input:checked + span { background: var(--white); color: var(--ink); box-shadow: 0 4px 14px rgba(2, 60, 68, 0.12); }
+.bk-switch input:focus-visible + span { outline: 2px solid var(--forest-mid); outline-offset: 2px; }
+.bk-note { padding: 34px 12px 18px; text-align: center; font-size: 17px; }
+.bk-note[hidden], .bk-when[hidden] { display: none; }
+.bk-note button { border: 0; background: none; font: inherit; font-weight: 600; color: var(--forest-mid); text-decoration: underline; cursor: pointer; }
+
+.bk-when { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: clamp(20px, 3.4vw, 40px); margin-top: 26px; }
+.bk-cal-head { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+.bk-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.bk-days--names { margin: 12px 0 6px; font-size: 12px; font-weight: 600; text-align: center; }
+.bk-d {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  min-height: 50px;
+  border: 1px solid var(--mc-line-2);
+  border-radius: 12px;
+  background: var(--mc-aqua);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.1;
+  cursor: pointer;
+  transition: border-color var(--ease-fast), box-shadow var(--ease-fast), background var(--ease-fast);
+}
+.bk-d small { font-size: 11px; font-weight: 600; }
+.bk-d:hover:not(:disabled) { border-color: var(--teal); box-shadow: 0 0 14px rgba(53, 189, 200, 0.35); }
+.bk-d:disabled { background: transparent; border-color: var(--mc-line); color: var(--slate); opacity: 0.5; text-decoration: line-through; cursor: not-allowed; }
+.bk-d[aria-pressed="true"], .bk-t[aria-pressed="true"] { background: var(--forest); border-color: var(--forest); color: var(--white); }
+.bk-d:focus-visible, .bk-t:focus-visible { outline: 2px solid var(--forest-mid); outline-offset: 2px; }
+
+.bk-side { display: flex; flex-direction: column; }
+.bk-side-day { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+.bk-times { display: grid; gap: 10px; margin-top: 14px; }
+.bk-t {
+  min-height: 58px;
+  padding: 8px 18px;
+  border: 1px solid var(--mc-line-2);
+  border-radius: 12px;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: border-color var(--ease-fast), box-shadow var(--ease-fast), background var(--ease-fast);
+}
+.bk-t small { display: block; font-size: 13px; font-weight: 500; }
+.bk-t:hover { border-color: var(--teal); box-shadow: 0 0 14px rgba(53, 189, 200, 0.35); }
+.bk-side-zone { margin: 12px 0 18px; font-size: 14px; line-height: 1.5; }
+.bk-side .mc-cta { margin-top: auto; padding: 8px 60px 8px 22px; border: 0; font-family: inherit; font-size: 15px; cursor: pointer; }
+.bk-side .mc-cta:disabled { opacity: 0.55; cursor: not-allowed; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .bk-t { animation: bkIn 0.35s var(--ease-spring) backwards; }
+  .bk-t:nth-child(2) { animation-delay: 0.06s; }
+}
+@keyframes bkIn { from { opacity: 0; transform: translateY(8px); } }
+
+/* ---------- Thank-you ---------- */
+.bk-ty-call { font-weight: 600; color: var(--ink); }
+.bk-ty-meet { font-weight: 600; word-break: break-all; }
+.bk-ty-ref { margin-top: 10px; font-size: 13px; opacity: 0.8; word-break: break-all; }
+
+/* ---------- Tablet and phone ---------- */
+@media (max-width: 860px) {
+  .bk-calls { grid-template-columns: minmax(0, 1fr); max-width: 620px; }
+}
+@media (max-width: 720px) {
+  .bk .mc-info { grid-template-columns: repeat(2, 1fr); }
+  .bk .mc-info li:nth-child(3) { border-left: 0; }
+  .bk .mc-info li:nth-child(n+3) { border-top: 1px solid var(--mc-line-2); }
+  .bk-calls, .bk-box { margin-top: 28px; }
+  .bk-call .mc-cta { position: relative; width: 100%; min-height: 60px; justify-content: center; padding: 8px 60px; }
+  .bk-call .mc-cta i { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }
+  .bk-when { grid-template-columns: minmax(0, 1fr); }
+  .bk-times { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bk-t { padding: 8px 10px; }
+}
+@media (max-width: 480px) {
+  /* Long button text wraps instead of running under the arrow */
+  .bk .mc-hero .mc-cta, .bk-call .mc-cta, .bk-side .mc-cta, .bk .mc-pay .mc-cta { padding: 8px 56px 8px 22px; font-size: 14px; white-space: normal; text-wrap: balance; }
+  .bk-days { gap: 4px; }
+  .bk-d { min-height: 46px; border-radius: 10px; font-size: 15px; }
+  .bk-switch span { font-size: 15px; }
+}

@@ -9,6 +9,7 @@
  */
 
 require_once dirname(__DIR__, 2) . '/razorpay/team_alerts.php';
+require_once dirname(__DIR__, 2) . '/razorpay/calls.php';
 
 function admin_setting_defs(): array
 {
@@ -42,6 +43,22 @@ function admin_setting_defs(): array
                     ? [$v, null] : [null, 'That is not a Google Drive folder link. It should look like https://drive.google.com/drive/folders/….'];
             },
             'show' => static fn($v): string => (string) $v,
+        ],
+        'calls.meet_url' => [
+            'label' => 'Google Meet link for calls',
+            'check' => static function (string $v): array {
+                // Copied links often come without https:// or with ?authuser=0 at the end.
+                $v = strtolower((string) preg_replace('~[?#].*$~', '', trim($v)));
+                $v = 'https://' . preg_replace('~^https?://~', '', $v);
+                return tg_call_meet(['calls' => ['meet_url' => $v]]) !== null
+                    ? [$v, null] : [null, 'That is not a Google Meet link. It should look like https://meet.google.com/abc-defg-hij.'];
+            },
+            'show' => static fn($v): string => (string) $v === '' ? 'None' : (string) $v,
+        ],
+        'calls.paused' => [
+            'label' => '1:1 call bookings on or paused',
+            'check' => static fn(string $v): array => in_array($v, ['0', '1'], true) ? [$v === '1', null] : [null, 'Choose on or paused.'],
+            'show' => static fn($v): string => $v ? 'Paused' : 'On',
         ],
         'coupon.paused' => [
             'label' => 'Coupon on or paused',

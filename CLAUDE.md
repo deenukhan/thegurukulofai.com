@@ -568,6 +568,30 @@ several buttons, `ui_tick` row boxes, `ui_pager`), so every page looks the same.
   `wa_templates.header_type`/`header_url` and `wa_rules.funnel`, and seeds the 12 funnel rules once; 15 added
   `admin_auth.user` (one two-step row per person) and widened `audit.actor` to 64; 16 added `bookings.for_booking_id`, `typed_class`, `pay_email` and `look` for recordings bought later). `api/admin/lib` and `api/admin/views` return 404 from the web (`.htaccess`).
 
+## 1:1 calls (`/book/`, 15 Dec 2026)
+
+Deenu's two SuperProfile sessions, moved to our own site: **Personalised 1:1 consultation** and **Grow on Instagram**. Both are
+45 minutes on Google Meet, 10 PM and 11 PM IST every day, today to 30 days ahead, bookable until 60 minutes before. Both cost
+a fixed ₹2,999 (Deenu, 15 Dec 2026; on SuperProfile it was pay what you like from ₹1,050). Separate from the ₹19,788 1:1 setup (`/masterclass/one-on-one/`). Deep link: `/book/?s=instagram`.
+
+- **All rules are constants at the top of `api/razorpay/calls.php`** (names, times, `TG_CALL_PRICE`, hold). `call-order.php` charges it
+  and never reads an amount from the browser. A price change also needs the ₹2,999 typed in `book/index.html`, `js/book.js` and `pricing.html`.
+- **One calendar for both calls.** `calls.slot_key` is UNIQUE, so the database refuses a second buyer. `call-order.php` holds the
+  time for 15 minutes; Razorpay's window closes after 12 (`timeout`). A late payment for a time that is booked, closed or
+  past by then is saved with `clash = 1`: the buyer is asked for a new time, Deenu gets an "ACTION:" email, and Move on the dashboard
+  settles it. The same person paying twice for one time is `clash = 2` and shows as "Paid twice": refund it in Razorpay, then press Cancel.
+- **A payment is never lost:** if both the webhook and the buyer's browser fail, the worker asks Razorpay about each unpaid try once its hold
+  is over (`tg_calls_recheck`), and the nightly reconcile checks every paid `call:` order again (`tg_call_recover`).
+- **Orders** carry the note `product = call:<kind>`, so no masterclass code counts them. `webhook.php` handles them before its product
+  check; `call-verify.php` marks them paid too, for the thank-you page. If the database is down the webhook answers 500 and Razorpay retries.
+- **Emails** (confirmation, new time, cancelled, reminder an hour before, each with a calendar file where it fits): the webhook sends
+  first, the 5-minute worker (`tg_calls_run`) sends what did not go, up to 40 tries. Deenu's own note is tracked apart (`noted_at`). No WhatsApp messages: that needs templates Meta has approved.
+- **Closed until a Google Meet link is saved** on the dashboard's 1:1 calls page (`calls.meet_url`, one link for every call).
+  `calls.paused` stops new bookings. Days and times are closed in `call_blocks`. Cancelling never refunds: Deenu does that in Razorpay.
+- The tables `calls` and `call_blocks` make themselves on first use (no schema version change). Call money is **not** in Overview,
+  Sales or Profit. Unpaid tries are deleted after `keep_unpaid_days` (90).
+- Tests: `calls/calls.py` in the test kit (`--serve` leaves a local preview on port 8080).
+
 ## AI Editor Live page (`/ai-editor-live/`)
 - A long-form page for the same masterclass: warm paper, Fraunces headlines, orange 3D buttons. Layout modelled on a webinar page Deenu liked; all copy, drawings and proof are our own. `noindex`.
 - Files: `ai-editor-live/index.html`, `css/ai-editor-live.css` (all scoped to `body.el`), `js/ai-editor-live.js` (booking bar, "see more", reveal).

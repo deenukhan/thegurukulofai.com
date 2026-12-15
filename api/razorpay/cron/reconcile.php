@@ -37,6 +37,7 @@ require dirname(__DIR__) . '/store.php';
 require_once dirname(__DIR__) . '/emails.php';
 require_once dirname(__DIR__) . '/recording_sales.php';
 require_once dirname(__DIR__) . '/wa_store.php';
+require_once dirname(__DIR__) . '/calls.php';
 
 $config = rp_config();
 $opts = getopt('', ['since:', 'days:', 'dry-run']);
@@ -78,6 +79,7 @@ $keepDays = (int) ($config['db']['keep_unpaid_days'] ?? 0);
 $counts = ['added' => 0, 'updated' => 0, 'unchanged' => 0, 'error' => 0];
 $byStatus = [];
 $others = [];
+$callsFound = $callsFailed = 0;
 $tooOld = 0;
 $seen = 0;
 $pdo = $dry ? null : tg_db($config);
@@ -95,6 +97,21 @@ for ($skip = 0, $page = 0; $page < 200; $page++, $skip += 100) {
         $product = (string) ($order['notes']['product'] ?? '');
         if ($product === '' && isset($order['notes'][TG_RECORDING_NOTE])) {
             continue; // a recording from the Payment Page, checked below
+        }
+        if (str_starts_with($product, TG_CALL_PREFIX)) {
+            // A paid 1:1 call that neither the webhook nor the buyer's browser saved.
+            if (!$dry && ($order['status'] ?? '') === 'paid') {
+                try {
+                    $callsDb = tg_calls_db($config);
+                    $found = $callsDb === null ? null : tg_call_recover($callsDb, $config, rp_now($config), $order);
+                    $callsFound += $found === true ? 1 : 0;
+                    $callsFailed += $found === null ? 1 : 0;
+                } catch (Throwable $e) {
+                    error_log('reconcile: call ' . ($order['id'] ?? '') . ' failed: ' . $e->getMessage());
+                    $callsFailed++;
+                }
+            }
+            continue;
         }
         if ($product !== $config['product']) {
             $others[$product === '' ? '(no product note)' : $product] = ($others[$product === '' ? '(no product note)' : $product] ?? 0) + 1;
@@ -240,6 +257,12 @@ if (!$dry) {
 }
 if ($later['added'] + $later['known'] > 0) {
     $lines[] = "Recordings bought later: {$later['added']} added, {$later['known']} already there.";
+}
+if ($callsFound > 0) {
+    $lines[] = "1:1 calls whose payment was missed: {$callsFound} added.";
+}
+if ($callsFailed > 0) {
+    $lines[] = "1:1 calls that could not be checked: {$callsFailed}. Tried again tomorrow night.";
 }
 if ($money > 0) {
     $lines[] = "Fees or refunds refreshed for {$money} payments.";

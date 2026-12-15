@@ -12,6 +12,7 @@
 require __DIR__ . '/lib.php';
 require __DIR__ . '/store.php';
 require __DIR__ . '/emails.php';
+require __DIR__ . '/calls.php';
 require __DIR__ . '/team_alerts.php';
 require __DIR__ . '/recording_sales.php';
 
@@ -58,6 +59,29 @@ if ($recording !== null) {
     rp_json_early(200, ['ok' => true, 'recording' => $r['result']]);
     if ($r['look'] !== null) {
         tg_recording_alert($config, [$r['id']]);
+    }
+    exit;
+}
+// A 1:1 call booked on /book/ (calls.php). It has its own table and its own emails.
+if (is_array($notes) && str_starts_with((string) ($notes['product'] ?? ''), TG_CALL_PREFIX)) {
+    $row = null;
+    try {
+        $pdo = tg_calls_db($config);
+        if ($pdo === null) {
+            throw new RuntimeException('the database is not answering');
+        }
+        $row = tg_call_paid($pdo, rp_now($config), rp_clean($order['id'] ?? '', 40), rp_clean($payment['id'] ?? '', 40),
+            $order, (int) ($payment['amount'] ?? ($order['amount_paid'] ?? 0)));
+    } catch (Throwable $e) {
+        // Razorpay keeps trying for 24 hours, so the booking is saved once the database is back.
+        error_log('calls: webhook could not save ' . ($order['id'] ?? '') . ': ' . $e->getMessage());
+        rp_json(500, ['ok' => false, 'error' => 'not_saved']);
+    }
+    rp_json_early(200, ['ok' => true, 'call' => $row !== null]);
+    if ($row !== null) {
+        tg_call_confirm($pdo, $config, (int) $row['id']); // a miss is sent by the worker
+    } else {
+        error_log('calls: no booking could be made from order ' . ($order['id'] ?? ''));
     }
     exit;
 }

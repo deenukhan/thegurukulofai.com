@@ -35,7 +35,7 @@ function rp_config(): array
  */
 const RP_DASHBOARD_SETTINGS = ['zoom.join_url', 'community_url', 'vault_url', 'coupon.paused', 'coupon.max_uses', 'whatsapp.paused', 'whatsapp.checkout_coupon',
     'whatsapp.forward_replies', 'whatsapp.daily_cap', 'whatsapp.my_number', 'whatsapp.coupon_video',
-    'whatsapp.coupon_fail_email', 'team.emails', 'team.whatsapp'];
+    'whatsapp.coupon_fail_email', 'team.emails', 'team.whatsapp', 'calls.meet_url', 'calls.paused'];
 
 function rp_settings_path(array $config): string
 {

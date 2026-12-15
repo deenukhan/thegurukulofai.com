@@ -269,6 +269,15 @@ function admin_checks(PDO $pdo, array $config, int $now): array
             $coupon['used'] . ' of ' . $coupon['max'] . ' used.');
     }
 
+    try {
+        foreach (admin_call_checks($config, $now) as [$level, $title, $detail]) {
+            $add($level, 'Selling', $title, $detail, 'calls');
+        }
+    } catch (Throwable $e) { // a problem with calls must never close the whole dashboard
+        error_log('admin: call checks failed: ' . $e->getMessage());
+        $add('bad', 'Selling', '1:1 calls could not be checked', 'The calls table is not answering. The rest of the dashboard is fine.', 'calls');
+    }
+
     // ---- Emails ----
     $recent = rows($pdo, "SELECT payment_id FROM bookings WHERE product = ? AND status = 'paid' AND paid_at >= ? AND payment_id IS NOT NULL",
         [$product, tg_ist($now - 14 * 86400)]);

@@ -28,7 +28,7 @@ const ADMIN_VIEWER_ACTIONS = ['backup_codes_new'];
  */
 const ADMIN_VIEWER_HIDDEN_FORMS = [
     'coupon_create', 'coupon_pause', 'coupon_resume', 'coupon_delete', 'recording_add', 'recording_delete', 'recording_send',
-    'recording_later_class', 'recording_later_ok',
+    'recording_later_class', 'recording_later_ok', 'call_move', 'call_cancel', 'call_block', 'call_unblock',
     'resend_confirm', 'setting_reset', 'setting_undo', 'addon_sent_session', 'wa_reply', 'wa_reply_quick', 'wa_send_template',
     'wa_quick_save', 'wa_quick_delete', 'wa_tag_add', 'wa_tag_remove', 'wa_optout', 'wa_optin', 'bc_test', 'bc_confirm',
     'bc_cancel', 'bc_resend', 'bc_delete', 'rule_on', 'rule_off', 'rule_test', 'rule_delete', 'preset_template', 'wat_submit',
