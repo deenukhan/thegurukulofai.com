@@ -1,6 +1,6 @@
 <?php
 /**
- * Called when a buyer clicks Pay on /book/. Holds the time, then makes the Razorpay order.
+ * Called when a buyer clicks Pay on /one-to-one-call/. Holds the time, then makes the Razorpay order.
  * The price is set here; an amount sent by the browser is never read.
  */
 require __DIR__ . '/lib.php';

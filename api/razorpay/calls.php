@@ -1,6 +1,6 @@
 <?php
 /**
- * 1:1 calls with Deenu, booked on /book/ (15 Dec 2026; they used to be on SuperProfile).
+ * 1:1 calls with Deenu, booked on /one-to-one-call/ (15 Dec 2026; they used to be on SuperProfile).
  *
  * Two kinds of call share one calendar: 45 minutes on Google Meet, at 10 PM and 11 PM IST
  * every day, bookable up to 30 days ahead. Both cost the same fixed price (TG_CALL_PRICE).
@@ -38,7 +38,7 @@ const TG_CALL_HOLD = 15 * 60;
 /** Razorpay's window closes itself after this. Must stay shorter than the hold. */
 const TG_CALL_PAY_WINDOW = 12 * 60;
 
-/** Whole rupees, for either call. Also typed by hand in book/index.html and pricing.html. */
+/** Whole rupees, for either call. Also typed by hand in one-to-one-call/index.html and pricing.html. */
 const TG_CALL_PRICE = 2999;
 
 /** The reminder goes out this long before a call, and never in its last ten minutes. */

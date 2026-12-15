@@ -1,8 +1,8 @@
 /* ==========================================================================
-   1:1 CALLS — page behaviour (/book/)
+   1:1 CALLS — page behaviour (/one-to-one-call/)
    Free times and the price come from api/razorpay/call-slots.php. Booking holds the
    time on the server for 15 minutes (call-order.php) and Razorpay takes the payment.
-   /book/?s=instagram opens with that call picked.
+   /one-to-one-call/?s=instagram opens with that call picked.
    ========================================================================== */
 
 (function () {

@@ -1,6 +1,6 @@
 <?php
 /**
- * 1:1 calls booked on /book/: what is coming up, moving or cancelling one, closing
+ * 1:1 calls booked on /one-to-one-call/: what is coming up, moving or cancelling one, closing
  * days and times, and the Google Meet link everyone joins on.
  */
 require_once dirname(__DIR__) . '/lib/calls.php';
@@ -99,7 +99,7 @@ return static function (array $d): array {
         ['Status', $open ? ui_pill('Open', 'good') : ui_pill($paused ? 'Paused' : 'Closed: no Meet link', $paused ? 'warn' : 'bad')],
         ['Times', implode(' and ', array_map('admin_call_clock', TG_CALL_TIMES)) . ' IST, every day'],
         ['Free now', num(count($times)) . ' times in the next ' . TG_CALL_DAYS_AHEAD . ' days'],
-        ['Page', ui_copy(tg_site($config) . '/book/')],
+        ['Page', ui_copy(tg_site($config) . '/one-to-one-call/')],
     ])
         . ui_post('setting_save', ['#' => 'bookings'],
             ui_select('New bookings', 'values[calls.paused]', ['0' => 'On: people can book', '1' => 'Paused: nobody can book'], $paused ? '1' : '0')

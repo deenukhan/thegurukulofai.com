@@ -13,6 +13,10 @@
 
   # The gallery moved from /gallery.html to /gallery/ — keep old links alive.
   RewriteRule ^gallery\.html$ /gallery/ [R=301,L]
+
+  # The 1:1 calls page was /book/ for its first evening. The part after it and any ?… are kept.
+  RewriteRule ^book/?$ /one-to-one-call/ [R=301,L]
+  RewriteRule ^book/(.+)$ /one-to-one-call/$1 [R=301,L]
 </IfModule>
 
 # Browser security rules for every page.

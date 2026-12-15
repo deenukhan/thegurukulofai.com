@@ -568,14 +568,15 @@ several buttons, `ui_tick` row boxes, `ui_pager`), so every page looks the same.
   `wa_templates.header_type`/`header_url` and `wa_rules.funnel`, and seeds the 12 funnel rules once; 15 added
   `admin_auth.user` (one two-step row per person) and widened `audit.actor` to 64; 16 added `bookings.for_booking_id`, `typed_class`, `pay_email` and `look` for recordings bought later). `api/admin/lib` and `api/admin/views` return 404 from the web (`.htaccess`).
 
-## 1:1 calls (`/book/`, 15 Dec 2026)
+## 1:1 calls (`/one-to-one-call/`, 15 Dec 2026)
 
 Deenu's two SuperProfile sessions, moved to our own site: **Personalised 1:1 consultation** and **Grow on Instagram**. Both are
 45 minutes on Google Meet, 10 PM and 11 PM IST every day, today to 30 days ahead, bookable until 60 minutes before. Both cost
-a fixed ₹2,999 (Deenu, 15 Dec 2026; on SuperProfile it was pay what you like from ₹1,050). Separate from the ₹19,788 1:1 setup (`/masterclass/one-on-one/`). Deep link: `/book/?s=instagram`.
+a fixed ₹2,999 (Deenu, 15 Dec 2026; on SuperProfile it was pay what you like from ₹1,050). Separate from the ₹19,788 1:1 setup (`/masterclass/one-on-one/`). Deep link: `/one-to-one-call/?s=instagram`.
+The page was `/book/` on its first evening; `.htaccess` sends those links on. Its files are still `css/book.css` and `js/book.js`.
 
 - **All rules are constants at the top of `api/razorpay/calls.php`** (names, times, `TG_CALL_PRICE`, hold). `call-order.php` charges it
-  and never reads an amount from the browser. A price change also needs the ₹2,999 typed in `book/index.html`, `js/book.js` and `pricing.html`.
+  and never reads an amount from the browser. A price change also needs the ₹2,999 typed in `one-to-one-call/index.html`, `js/book.js` and `pricing.html`.
 - **One calendar for both calls.** `calls.slot_key` is UNIQUE, so the database refuses a second buyer. `call-order.php` holds the
   time for 15 minutes; Razorpay's window closes after 12 (`timeout`). A late payment for a time that is booked, closed or
   past by then is saved with `clash = 1`: the buyer is asked for a new time, Deenu gets an "ACTION:" email, and Move on the dashboard

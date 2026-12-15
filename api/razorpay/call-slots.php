@@ -1,6 +1,6 @@
 <?php
 /**
- * The times someone can book on /book/, and the price the page shows.
+ * The times someone can book on /one-to-one-call/, and the price the page shows.
  * Gives only free start times: nothing about who booked the others.
  */
 require __DIR__ . '/lib.php';

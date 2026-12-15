@@ -62,7 +62,7 @@ if ($recording !== null) {
     }
     exit;
 }
-// A 1:1 call booked on /book/ (calls.php). It has its own table and its own emails.
+// A 1:1 call booked on /one-to-one-call/ (calls.php). It has its own table and its own emails.
 if (is_array($notes) && str_starts_with((string) ($notes['product'] ?? ''), TG_CALL_PREFIX)) {
     $row = null;
     try {
