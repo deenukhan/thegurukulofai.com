@@ -12,7 +12,7 @@
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" onload="this.onload=null;this.rel='stylesheet'">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap"></noscript>
   <link rel="stylesheet" href="../../../css/base.css?v=37">
-  <link rel="stylesheet" href="../../../css/masterclass.css?v=46">
+  <link rel="stylesheet" href="../../../css/masterclass.css?v=47">
   <link rel="stylesheet" href="../../../css/one-on-one.css?v=2">
 </head>
 <body class="mc oo">
@@ -45,8 +45,8 @@
     (function () {
       var paid = {};
       try { paid = JSON.parse(sessionStorage.getItem('oo_paid') || '{}'); } catch (e) { /* the general wording stays */ }
-      if (/^\d{10}$/.test(paid.phone || '')) {
-        document.getElementById('ty-phone').textContent = ' on WhatsApp at +91 ' + paid.phone.slice(0, 5) + ' ' + paid.phone.slice(5) + ',';
+      if (/^\+\d{8,15}$/.test(paid.phone || '')) {
+        document.getElementById('ty-phone').textContent = ' on WhatsApp at ' + paid.phone.replace(/^(\+91)(\d{5})(\d{5})$/, '$1 $2 $3') + ',';
       }
       if (/^pay_\w+$/.test(paid.payment_id || '')) {
         var ref = document.getElementById('ty-ref');

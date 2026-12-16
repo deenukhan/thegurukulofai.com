@@ -81,10 +81,13 @@ const OO = {
     payBox.addEventListener('click', (e) => { if (e.target === payBox && !busy) payBox.close(); });
     payBox.addEventListener('cancel', (e) => { if (busy) e.preventDefault(); });
 
+    // The country picker (phone.js). If that file did not load, the box takes Indian numbers as before.
+    const phoneBox = window.tgPhone ? window.tgPhone.attach(form) : null;
     const check = (d) => {
       if (d.name.length < 2) return ['name', 'Please enter your full name.'];
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) return ['email', 'Please enter a valid email.'];
-      if (!/^[6-9]\d{9}$/.test(d.phone)) return ['phone', 'Please enter a 10-digit Indian mobile number.'];
+      const wrong = phoneBox ? phoneBox.problem() : (/^[6-9]\d{9}$/.test(d.phone) ? '' : 'Please enter a 10-digit Indian mobile number.');
+      if (wrong) return ['phone', wrong];
       return null;
     };
     const trouble = {
@@ -110,7 +113,8 @@ const OO = {
       const details = {
         name: String(fields.get('name') || '').trim(),
         email: String(fields.get('email') || '').trim(),
-        phone: String(fields.get('phone') || '').replace(/\D/g, '').replace(/^(?:91|0)(?=\d{10}$)/, ''),
+        ...(phoneBox ? phoneBox.value()
+          : { phone: String(fields.get('phone') || '').replace(/\D/g, '').replace(/^(?:91|0)(?=\d{10}$)/, '') }),
       };
       const problem = check(details);
       if (problem) {
@@ -143,7 +147,7 @@ const OO = {
         return;
       }
 
-      phone = data.phone;
+      phone = data.contact || data.phone;
       const rzp = new window.Razorpay({
         key: data.key,
         order_id: data.order_id,
@@ -152,7 +156,7 @@ const OO = {
         name: 'The Gurukul of AI',
         description: '1:1 Setup: Your Own AI Video Editor in Claude Code',
         image: new URL('/assets/images/favicon.png', window.location.href).href,
-        prefill: { name: details.name, email: details.email, contact: `+91${data.phone}` },
+        prefill: { name: details.name, email: details.email, contact: data.contact || `+91${data.phone}` },
         theme: { color: '#023C44' },
         handler: finish,
         modal: {
