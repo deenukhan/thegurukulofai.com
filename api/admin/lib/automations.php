@@ -55,7 +55,7 @@ function admin_rule_product(?string $set = null): string
 function admin_rule_paid_sql(): string
 {
     return "EXISTS (SELECT 1 FROM bookings pb JOIN contacts pc ON pc.id = pb.contact_id
-        WHERE pb.status = 'paid' AND pb.product = ? AND (pc.phone = o.to_addr OR pc.phone = RIGHT(o.to_addr, 10))
+        WHERE pb.status = 'paid' AND pb.product = ? AND (pc.phone = o.to_addr OR pc.phone = " . tg_phone_sql('o.to_addr') . ")
           AND COALESCE(pb.paid_at, pb.created_at) >= o.sent_at AND COALESCE(pb.paid_at, pb.created_at) < o.sent_at + INTERVAL 7 DAY)";
 }
 
@@ -402,7 +402,7 @@ function admin_rule_summary(PDO $pdo, array $config, array $r, int $now): string
         $test = '<p class="notice">' . icon('info') . 'A test needs an approved template.</p>';
     } else {
         $test = ui_post('rule_test', ['r' => $r['id'], 'once' => admin_once(), '#' => 'test'],
-            ui_select('Send the test to', 'to', array_combine($targets, array_map('tg_wa_pretty', $targets)), $targets[0],
+            ui_select('Send the test to', 'to', array_combine(array_map('tg_wa_keep', $targets), array_map('tg_wa_pretty', $targets)), tg_wa_keep($targets[0]),
                 tg_wa_test_numbers($config) !== [] ? 'While the test list is set, tests go only to numbers on it.' : 'Your own number, from Settings.')
             . '<p class="muted small">' . ($r['action'] === 'text'
                 ? 'A text reply reaches your phone only if you wrote to the business number in the last 24 hours.'

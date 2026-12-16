@@ -120,7 +120,7 @@ function tg_recording_lock(PDO $pdo, bool $take): void
 
 /**
  * The people a payment may belong to: [ids found by its email, ids found by the email or the
- * phone (last 10 digits)]. The email is the surer sign, because families share a phone.
+ * phone]. The email is the surer sign, because families share a phone.
  */
 function tg_recording_people(PDO $pdo, array $emails, array $phones): array
 {
@@ -132,10 +132,10 @@ function tg_recording_people(PDO $pdo, array $emails, array $phones): array
     }
     $all = $own;
     foreach (array_unique($phones) as $p) {
-        $ten = strlen($p) >= 10 ? substr($p, -10) : '';
-        if ($ten !== '') {
+        $n = tg_wa_number((string) $p);
+        if ($n !== null) {
             $q = $pdo->prepare('SELECT id FROM contacts WHERE phone IN (?, ?, ?) ORDER BY id DESC');
-            $q->execute([$ten, '91' . $ten, '+91' . $ten]);
+            $q->execute([...tg_phone_forms($n), '+' . $n]);
             $all = array_merge($all, $q->fetchAll(PDO::FETCH_COLUMN));
         }
     }
@@ -251,7 +251,7 @@ function tg_recording_apply(PDO $pdo, array $config, int $saleId, int $contactId
         $person = $q->fetch() ?: ['email' => '', 'phone' => ''];
         if (str_ends_with((string) $person['email'], TG_RECORDING_NO_EMAIL)) {
             $look = 'Razorpay has no email for them, so the recording cannot go out by itself. '
-                . ($person['phone'] !== '' ? 'Send it to them on ' . $person['phone'] . '.' : 'Look up the payment in Razorpay.');
+                . ($person['phone'] !== '' ? 'Send it to them on ' . tg_phone_label((string) $person['phone']) . '.' : 'Look up the payment in Razorpay.');
         } else {
             $own = 1;
         }
@@ -368,9 +368,9 @@ function tg_record_recording(array $config, array $payment, array $notes, string
         }
         $phones = [];
         foreach ([$notes['phone'] ?? '', $payment['contact'] ?? ''] as $p) {
-            $p = preg_replace('/\D+/', '', (string) (is_scalar($p) ? $p : ''));
-            if (strlen($p) >= 10 && strlen($p) <= 15) {
-                $phones[] = strlen($p) === 12 && str_starts_with($p, '91') ? substr($p, 2) : $p;
+            $p = tg_phone_store(is_scalar($p) ? (string) $p : '');
+            if ($p !== '') {
+                $phones[] = $p;
             }
         }
         $typed = rp_clean($notes[TG_RECORDING_NOTE] ?? '', 60);
@@ -480,7 +480,7 @@ function tg_recording_alert(array $config, array $ids): void
     $lines = [(count($sales) === 1 ? 'A recording sale from the payment page needs' : count($sales) . ' recording sales from the payment page need') . ' a look. The money is already counted on the dashboard.', ''];
     foreach ($sales as $s) {
         array_push($lines, '- ' . ($s['name'] !== '' ? $s['name'] : 'No name') . ', Rs ' . number_format($s['amount_paise'] / 100) . ', ' . $s['payment_id'],
-            '  ' . (str_ends_with($s['email'], TG_RECORDING_NO_EMAIL) ? 'No email' : $s['email']) . ($s['pay_email'] !== null ? ', paid with ' . $s['pay_email'] : '') . ($s['phone'] !== '' ? ', ' . $s['phone'] : ''), '  ' . $s['look'], '');
+            '  ' . (str_ends_with($s['email'], TG_RECORDING_NO_EMAIL) ? 'No email' : $s['email']) . ($s['pay_email'] !== null ? ', paid with ' . $s['pay_email'] : '') . ($s['phone'] !== '' ? ', ' . tg_phone_label((string) $s['phone']) : ''), '  ' . $s['look'], '');
     }
     array_push($lines, 'Check the class, or mark it OK, here:', tg_site($config) . '/api/admin/?view=recordings#later');
     rp_mail($config, $config['mail_notify'], 'Please check: ' . count($sales) . ' recording sale' . (count($sales) === 1 ? '' : 's'), implode("\r\n", $lines));

@@ -347,7 +347,7 @@ function tg_call_ics(array $config, array $row, bool $forDeenu = false): string
     $meet = (string) tg_call_meet($config);
     $title = tg_call_name($row) . ($forDeenu ? ': ' . $row['name'] : ' with Deenu Khan');
     $text = 'Google Meet: ' . $meet . ($forDeenu
-        ? "\n\n" . $row['name'] . "\n" . $row['email'] . "\n+91 " . $row['phone'] . "\nPayment: " . $row['payment_id']
+        ? "\n\n" . $row['name'] . "\n" . $row['email'] . "\n" . tg_phone_label($row['phone']) . "\nPayment: " . $row['payment_id']
         : "\n\nQuestions? Reply to your confirmation email, or message us on WhatsApp: " . tg_support_whatsapp($config));
     return implode("\r\n", array_map('tg_ics_fold', [
         'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//The Gurukul of AI//Calls//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
@@ -498,7 +498,7 @@ function tg_call_note(array $config, array $row, string $type, bool $buyerTold):
         '',
         'Name: ' . $row['name'],
         'Email: ' . $row['email'],
-        'WhatsApp: +91 ' . $row['phone'],
+        'WhatsApp: ' . tg_phone_label($row['phone']),
         'Paid: ₹' . number_format((int) $row['amount_paise'] / 100),
         'Payment ID: ' . $row['payment_id'],
         '',

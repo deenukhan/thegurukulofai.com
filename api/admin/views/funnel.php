@@ -51,7 +51,7 @@ return static function (array $d): array {
         tg_audit($d['config'], admin_actor(), 'export_csv', 'abandoned: ' . count($abandoned) . ' rows, ' . $d['range']['label']);
         $lines = [];
         foreach ($abandoned as $b) {
-            $lines[] = [$b['created_at'], $b['name'], $b['email'], $b['phone'] !== '' ? '+91' . $b['phone'] : '',
+            $lines[] = [$b['created_at'], $b['name'], $b['email'], tg_phone_full((string) $b['phone']),
                 number_format($b['amount_paise'] / 100, 2, '.', ''), $b['addon'] ? 'yes' : 'no', $b['status'], $b['fail_reason'],
                 $b['marketing_optin'] ? 'yes' : 'no', m_source($b)];
         }

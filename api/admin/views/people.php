@@ -219,7 +219,7 @@ return static function (array $d): array {
         tg_audit($d['config'], admin_actor(), 'export_csv', 'people: ' . count($all) . ' rows' . ($show !== '' ? ', ' . $show : ''));
         $lines = [];
         foreach ($all as $p) {
-            $lines[] = [$p['name'], $p['email'], $p['phone'] !== '' ? '+91' . $p['phone'] : '', (int) $p['paid'] > 0 ? 'buyer' : ((int) $p['later'] > 0 ? 'recording only' : 'lead'),
+            $lines[] = [$p['name'], $p['email'], tg_phone_full((string) $p['phone']), (int) $p['paid'] > 0 ? 'buyer' : ((int) $p['later'] > 0 ? 'recording only' : 'lead'),
                 (int) $p['bookings'], number_format($p['spent'] / 100, 2, '.', ''), $p['marketing_optin'] && !$p['email_unsub_at'] ? 'yes' : 'no',
                 $p['created_at']];
         }

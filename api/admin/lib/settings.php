@@ -96,7 +96,7 @@ function admin_setting_defs(): array
                     return ['', null];
                 }
                 $n = tg_wa_number($v);
-                return $n !== null ? [$n, null] : [null, 'That is not a WhatsApp number. Type it with the country code, such as +91 98765 43210.'];
+                return $n !== null ? [tg_wa_keep($n), null] : [null, 'That is not a WhatsApp number. Type it with the country code, such as +91 98765 43210.'];
             },
             'show' => static fn($v): string => (string) $v === '' ? 'None' : tg_wa_pretty((string) $v),
         ],
@@ -147,7 +147,7 @@ function admin_setting_defs(): array
                     if ($n === null) {
                         return [null, '"' . mb_substr($typed, 0, 30) . '" is not a WhatsApp number. Type it with the country code, such as +91 98765 43210.'];
                     }
-                    $list[] = $n;
+                    $list[] = tg_wa_keep($n);
                 }
                 $list = array_values(array_unique($list));
                 return count($list) <= TG_TEAM_MAX ? [$list, null] : [null, 'Up to ' . TG_TEAM_MAX . ' numbers.'];

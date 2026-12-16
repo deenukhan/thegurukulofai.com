@@ -97,7 +97,7 @@ function admin_inbox_waiting_sql(string $alias = 'wc'): string
 function admin_inbox_buyer_sql(string $alias = 'wc'): string
 {
     return "EXISTS (SELECT 1 FROM contacts pc JOIN bookings pb ON pb.contact_id = pc.id
-        WHERE (pc.phone = {$alias}.phone OR pc.phone = RIGHT({$alias}.phone, 10)) AND pb.product = ? AND pb.status = 'paid')";
+        WHERE (pc.phone = {$alias}.phone OR pc.phone = " . tg_phone_sql($alias . '.phone') . ") AND pb.product = ? AND pb.status = 'paid')";
 }
 
 /** The four numbers at the top of the inbox list. */

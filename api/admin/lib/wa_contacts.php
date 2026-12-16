@@ -191,7 +191,7 @@ function admin_wac_export(PDO $pdo, array $config, array $filter): void
 
 /**
  * wac_tag: adds or removes one tag for up to 100 ticked numbers (the rows of one page).
- * Every number must be a WhatsApp number as the list shows it. Adding makes the
+ * Every number must be one the list shows, written the same way. Adding makes the
  * wa_contacts row when there is none. A tag added here (added_by 'list') never starts a
  * "tag is added" rule: that would message a page of people with no test send and no
  * typed confirmation. To message a tagged group, send a broadcast to the tag.
@@ -222,9 +222,10 @@ function admin_wac_action(PDO $pdo, array $config, string $action): void
         return;
     }
     $phones = [];
+    $listed = array_fill_keys(array_column(admin_wac_all($pdo, $config), 'phone'), true);
     foreach ($raw as $p) {
         $p = is_string($p) ? $p : '';
-        if (!preg_match('/^\d{8,15}$/', $p) || tg_wa_number($p) !== $p) {
+        if (!preg_match('/^\d{8,15}$/', $p) || !isset($listed[$p])) {
             admin_flash('bad', 'One of the ticked numbers is not a WhatsApp number. Nothing changed.');
             return;
         }

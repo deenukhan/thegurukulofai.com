@@ -110,9 +110,10 @@ function tg_db_enabled(array $config): bool
  * 'admin:<username>'.
  * Version 16 (recordings bought later) adds to bookings the seat a Payment Page recording
  * was given to, the class date its buyer typed, and why it needs a look (recording_sales.php).
+ * Version 17 (buyers abroad) makes contacts.phone wide enough for a full foreign number.
  */
 /** The table layout version. Raise it with every change below. */
-const TG_DB_VERSION = 16;
+const TG_DB_VERSION = 17;
 /** Goes before the product's name on a recording bought later. */
 const TG_RECORDING_PREFIX = 'recording:';
 
@@ -394,7 +395,7 @@ function tg_db_migrate(PDO $pdo, array $config): void
     $pdo->exec("INSERT IGNORE INTO wa_contacts (phone, last_in_at, last_msg_at, created_at)
         SELECT phone, MAX(CASE WHEN kind <> 'skip' THEN received_at END), MAX(CASE WHEN kind <> 'skip' THEN received_at END), MIN(received_at)
         FROM wa_inbound GROUP BY phone");
-    $pdo->exec("UPDATE wa_contacts wc SET contact_id = (SELECT MAX(c.id) FROM contacts c WHERE c.phone = wc.phone OR c.phone = RIGHT(wc.phone, 10))
+    $pdo->exec("UPDATE wa_contacts wc SET contact_id = (SELECT MAX(c.id) FROM contacts c WHERE c.phone = wc.phone OR c.phone = " . tg_phone_sql('wc.phone') . ")
         WHERE wc.contact_id IS NULL");
 
     // ---- Version 8: WhatsApp templates written on the dashboard ----
@@ -599,6 +600,13 @@ function tg_db_migrate(PDO $pdo, array $config): void
         if ((int) $has->fetchColumn() === 0) {
             tg_db_alter($pdo, "ALTER TABLE bookings ADD COLUMN {$name} {$definition}" . ($name === 'for_booking_id' ? ', ADD KEY idx_for_booking (for_booking_id)' : ''));
         }
+    }
+
+    // ---- Version 17: phone numbers from any country ----
+    // Indian numbers stay 10 digits; the rest are kept in full with a plus (phone.php).
+    $width->execute(['contacts', 'phone']);
+    if ((int) $width->fetchColumn() < 20) {
+        $pdo->exec("ALTER TABLE contacts MODIFY phone VARCHAR(20) NOT NULL DEFAULT '' COMMENT '10 digits for India, else +country code and number'");
     }
 
     @file_put_contents($marker, (string) time());
@@ -888,7 +896,7 @@ function tg_record_order(array $config, array $order, string $status, array $ext
         $contactId = tg_upsert_contact($pdo, [
             'email'           => $email,
             'name'            => rp_clean($notes['name'] ?? '', 80),
-            'phone'           => preg_replace('/\D+/', '', (string) ($notes['phone'] ?? '')),
+            'phone'           => tg_phone_store((string) ($notes['phone'] ?? '')),
             'consent_version' => $consent,
             'consent_ip'      => null,
             'marketing'       => $marketing,

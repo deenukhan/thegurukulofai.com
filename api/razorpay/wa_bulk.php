@@ -253,7 +253,7 @@ function tg_wa_audience(PDO $pdo, array $config, array $audience, string $catego
     $messaged = array_fill_keys(array_map('strval', $pdo->query("SELECT DISTINCT phone FROM wa_inbound WHERE kind IN ('reply', 'start') AND wa_id NOT LIKE 'admin:%'")
         ->fetchAll(PDO::FETCH_COLUMN)), true);
 
-    // ---- The base: numbers as stored, in order. ----
+    // ---- The base, in order: contacts' numbers as stored, WhatsApp numbers with their plus. ----
     $raw = [];
     $phonesOf = static function (array $ids) use ($byContact): array {
         $out = [];
@@ -273,7 +273,7 @@ function tg_wa_audience(PDO $pdo, array $config, array $audience, string $catego
             }
             foreach (array_keys($profiles) as $phone) {
                 if (!isset($dir[(string) $phone])) {
-                    $raw[] = (string) $phone;
+                    $raw[] = '+' . $phone;
                 }
             }
             break;
@@ -307,12 +307,12 @@ function tg_wa_audience(PDO $pdo, array $config, array $audience, string $catego
                 . ($a['days'] > 0 ? ' AND received_at >= ?' : '') . ' GROUP BY phone ORDER BY last DESC';
             $q = $pdo->prepare($sql);
             $q->execute($a['days'] > 0 ? [tg_ist($now - $a['days'] * 86400)] : []);
-            $raw = array_map('strval', $q->fetchAll(PDO::FETCH_COLUMN));
+            $raw = array_map(static fn($n) => '+' . $n, $q->fetchAll(PDO::FETCH_COLUMN));
             break;
         case 'not_read_of':
             $q = $pdo->prepare("SELECT to_addr FROM outbox WHERE source = 'broadcast' AND source_id = ? AND status = 'sent' AND read_at IS NULL ORDER BY id");
             $q->execute([$a['parent']]);
-            $raw = array_map('strval', $q->fetchAll(PDO::FETCH_COLUMN));
+            $raw = array_map(static fn($n) => '+' . $n, $q->fetchAll(PDO::FETCH_COLUMN));
             break;
     }
 

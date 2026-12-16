@@ -96,7 +96,7 @@ return static function (array $d): array {
         tg_audit($d['config'], admin_actor(), 'export_csv', 'sales: ' . count($all) . ' rows, ' . $listLabel . ($q !== '' || $filtered || $type !== '' ? ', filtered' : ''));
         $lines = [];
         foreach ($all as $b) {
-            $lines[] = [$b['paid_at'], $b['name'], $b['email'], $b['phone'] !== '' ? '+91' . $b['phone'] : '', session_label($b['session_at']),
+            $lines[] = [$b['paid_at'], $b['name'], $b['email'], tg_phone_full((string) $b['phone']), session_label($b['session_at']),
                 $b['addon'] ? 'yes' : 'no', $b['coupon'] ? 'yes' : 'no', number_format($b['amount_paise'] / 100, 2, '.', ''),
                 $b['fee_paise'] === null ? '' : number_format($b['fee_paise'] / 100, 2, '.', ''),
                 number_format($b['refunded_paise'] / 100, 2, '.', ''), $b['via_source'], $b['via_campaign'], $b['via_content'],

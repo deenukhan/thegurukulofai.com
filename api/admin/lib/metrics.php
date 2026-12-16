@@ -341,7 +341,7 @@ function m_source(array $b): string
 
 /**
  * SQL that finds people by what was typed: part of a name or email, or a phone number however it
- * was written (+91 98110 00001, 098110-00001, 9811000001 or a part of it). Numbers are kept as 10
+ * was written (+91 98110 00001, 098110-00001, 9811000001 or a part of it). Indian numbers are kept as 10
  * digits, so the +91 or a leading 0 is dropped before comparing. $extra adds more columns to look
  * in (a payment ID, a coupon code). Returns [sql, args].
  */

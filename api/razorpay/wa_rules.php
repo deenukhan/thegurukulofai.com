@@ -401,7 +401,7 @@ function tg_rule_is_booking(string $type): bool
  */
 function tg_rule_audience_ok(PDO $pdo, array $config, string $phone, array $a, ?bool $addon): bool
 {
-    $ten = substr($phone, -10);
+    $forms = tg_phone_forms($phone);
     if ($a['tag_in'] !== '' || $a['tag_out'] !== '') {
         $q = $pdo->prepare('SELECT t.tag FROM wa_tags t JOIN wa_contacts wc ON wc.id = t.wa_contact_id WHERE wc.phone = ?');
         $q->execute([$phone]);
@@ -414,7 +414,7 @@ function tg_rule_audience_ok(PDO $pdo, array $config, string $phone, array $a, ?
         if ($addon === null) {
             $q = $pdo->prepare("SELECT 1 FROM bookings b JOIN contacts c ON c.id = b.contact_id
                 WHERE (c.phone = ? OR c.phone = ?) AND b.status = 'paid' AND b.addon = 1 AND b.product = ? LIMIT 1");
-            $q->execute([$phone, $ten, (string) $config['product']]);
+            $q->execute([...$forms, (string) $config['product']]);
             $addon = (bool) $q->fetchColumn();
         }
         if ($addon !== ($a['addon'] === 'yes')) {
@@ -423,7 +423,7 @@ function tg_rule_audience_ok(PDO $pdo, array $config, string $phone, array $a, ?
     }
     if ($a['offers_box']) {
         $q = $pdo->prepare('SELECT 1 FROM contacts WHERE (phone = ? OR phone = ?) AND marketing_optin = 1 AND email_unsub_at IS NULL LIMIT 1');
-        $q->execute([$phone, $ten]);
+        $q->execute($forms);
         if (!$q->fetchColumn()) {
             return false;
         }
@@ -572,7 +572,7 @@ function tg_rule_subjects(PDO $pdo, array $config, array $r, int $lower, int $no
                 WHERE t.tag = ? AND t.added_by <> 'list' AND t.added_at > ? AND t.added_at <= ? ORDER BY t.added_at");
             $q->execute([(string) $r['trigger_value'], tg_ist($lower), tg_ist($now)]);
             foreach ($q->fetchAll() as $t) {
-                $out[] = ['key' => 'wa:r' . $id . ':t' . $t['wa_contact_id'] . ':' . $r['trigger_value'], 'phone' => (string) $t['phone'],
+                $out[] = ['key' => 'wa:r' . $id . ':t' . $t['wa_contact_id'] . ':' . $r['trigger_value'], 'phone' => '+' . $t['phone'],
                     'moment' => tg_wa_ts((string) $t['added_at']), 'until' => null, 'booking' => null, 'session_at' => null, 'addon' => null, 'check' => null];
             }
             break;

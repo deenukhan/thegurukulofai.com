@@ -353,7 +353,7 @@ function admin_wa_page(PDO $pdo, array $config, int $now): string
         }
         $numbers = '';
         foreach ($test as $n) {
-            $numbers .= '<option value="' . h($n) . '">' . h(tg_wa_pretty($n)) . '</option>';
+            $numbers .= '<option value="' . h(tg_wa_keep($n)) . '">' . h(tg_wa_pretty($n)) . '</option>';
         }
         $testCard = ui_card('Send a test', ui_post('wa_test', ['#' => 'wa-test'],
             '<label class="field"><span>Message</span><select name="template">' . $options . '</select></label>'

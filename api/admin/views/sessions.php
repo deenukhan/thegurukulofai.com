@@ -47,7 +47,7 @@ return static function (array $d): array {
             tg_audit($d['config'], admin_actor(), 'export_csv', 'session ' . $at . ': ' . count($everyone) . ' rows');
             $lines = [];
             foreach ($everyone as $b) {
-                $lines[] = [$b['name'], $b['email'], $b['phone'] !== '' ? '+91' . $b['phone'] : '', m_is_later($b) ? 'recording only' : ($b['addon'] ? 'yes' : 'no'),
+                $lines[] = [$b['name'], $b['email'], tg_phone_full((string) $b['phone']), m_is_later($b) ? 'recording only' : ($b['addon'] ? 'yes' : 'no'),
                     number_format($b['amount_paise'] / 100, 2, '.', ''), $b['paid_at'], (int) $b['join_clicks'], $b['first_join_at'],
                     !m_is_later($b) && $laterBySeat[$b['id']] > 0 ? number_format($laterBySeat[$b['id']] / 100, 2, '.', '') : ''];
             }

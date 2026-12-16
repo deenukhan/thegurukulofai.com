@@ -238,7 +238,7 @@ function tg_wa_stop_at(PDO $pdo, string $phone): ?string
     }
     // A contact marked opted out with no STOP on record here (older data).
     $c = $pdo->prepare('SELECT MAX(wa_optout_at) FROM contacts WHERE (phone = ? OR phone = ?) AND wa_optout_at IS NOT NULL');
-    $c->execute([$phone, substr($phone, -10)]);
+    $c->execute(tg_phone_forms($phone));
     $at = $c->fetchColumn();
     return is_string($at) && $at !== '' ? $at : null;
 }
@@ -259,7 +259,7 @@ function tg_wa_messaged_us(PDO $pdo, string $phone): bool
 function tg_wa_has_consent(PDO $pdo, string $phone): bool
 {
     $q = $pdo->prepare('SELECT 1 FROM contacts WHERE (phone = ? OR phone = ?) AND consent_version IS NOT NULL LIMIT 1');
-    $q->execute([$phone, substr($phone, -10)]);
+    $q->execute(tg_phone_forms($phone));
     return (bool) $q->fetchColumn();
 }
 
@@ -329,7 +329,7 @@ function tg_wa_send_text_result(array $config, string $to, string $text): array
     [$status, $body] = tg_wa_graph($config, 'POST', rawurlencode((string) $config['whatsapp']['phone_number_id']) . '/messages', [
         'messaging_product' => 'whatsapp',
         'recipient_type'    => 'individual',
-        'to'                => $to,
+        'to'                => tg_wa_keep($to), // abroad it needs the plus, see phone.php
         'type'              => 'text',
         'text'              => ['body' => $text, 'preview_url' => false],
     ]);

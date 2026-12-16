@@ -6,6 +6,8 @@
  * by the website. See config.sample.php for the file to create on the server.
  */
 
+require_once __DIR__ . '/phone.php';
+
 /** Where the private config file is. TGAI_CONFIG lets local tests point at a throwaway one. */
 function rp_config_path(): string
 {
@@ -625,7 +627,7 @@ function rp_sale_lines(array $sale): array
     return [
         'Name: ' . $sale['name'],
         'Email: ' . $sale['email'],
-        'Phone: ' . $sale['phone'],
+        'Phone: ' . tg_phone_label((string) $sale['phone']),
         'Add-on: ' . ($sale['addon'] ? 'Yes' : 'No'),
         'Coupon: ' . ($sale['coupon'] ? 'Yes' : 'No'),
         'Session: ' . ($sale['session'] !== '' ? $sale['session'] : 'Not recorded'),
@@ -719,7 +721,7 @@ function rp_meta_dir(array $config): string
  * Keeps the buyer's ad click details for this order until Razorpay confirms payment.
  * The webhook comes from Razorpay, not the buyer, so these can't be read then.
  */
-function rp_meta_remember(array $config, string $orderId, string $fbclid): void
+function rp_meta_remember(array $config, string $orderId, string $fbclid, string $country = ''): void
 {
     $orderId = preg_replace('/[^A-Za-z0-9_]/', '', $orderId);
     if ($orderId === '' || !rp_meta_enabled($config)) {
@@ -750,6 +752,7 @@ function rp_meta_remember(array $config, string $orderId, string $fbclid): void
         'ip'  => rp_clean($_SERVER['REMOTE_ADDR'] ?? '', 64),
         'ua'  => rp_clean($_SERVER['HTTP_USER_AGENT'] ?? '', 500),
         'url' => $url,
+        'country' => preg_match('/^[A-Za-z]{2}$/', $country) ? strtolower($country) : '',
     ]), LOCK_EX);
     @chmod($dir . '/' . $orderId, 0600);
 
@@ -801,13 +804,15 @@ function rp_meta_purchase(array $config, string $orderId, string $paymentId, arr
     }
 
     $parts = preg_split('/\s+/', trim(preg_replace('/[^\p{L}\s]/u', '', (string) $buyer['name'])) ?: '', -1, PREG_SPLIT_NO_EMPTY) ?: [];
-    $phone = preg_replace('/\D+/', '', (string) $buyer['phone']);
+    $phone = tg_wa_number((string) $buyer['phone']);
+    // An Indian number means India; for the rest, the country picked in the pop-up.
+    $country = $phone !== null && str_starts_with($phone, '91') ? 'in' : (string) ($saved['country'] ?? '');
     $user = array_filter([
         'em'                => array_values(array_filter([rp_meta_hash((string) $buyer['email'])])),
-        'ph'                => strlen($phone) === 10 ? [hash('sha256', '91' . $phone)] : [],
+        'ph'                => $phone !== null ? [hash('sha256', $phone)] : [],
         'fn'                => isset($parts[0]) ? rp_meta_hash($parts[0]) : '',
         'ln'                => count($parts) > 1 ? rp_meta_hash($parts[count($parts) - 1]) : '',
-        'country'           => rp_meta_hash('in'),
+        'country'           => rp_meta_hash($country),
         'external_id'       => rp_meta_hash((string) $buyer['email']),
         'fbp'               => (string) ($saved['fbp'] ?? ''),
         'fbc'               => (string) ($saved['fbc'] ?? ''),

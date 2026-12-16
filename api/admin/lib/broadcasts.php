@@ -286,7 +286,7 @@ function admin_bc_step_test(array $config, array $b, ?array $plan): string
     } else {
         $first = $plan['people'][0];
         $form = ui_post('bc_test', ['b' => $b['id'], 'once' => admin_once(), '#' => 'step3'],
-            ui_select('Send the test to', 'to', array_combine($targets, array_map('tg_wa_pretty', $targets)), $targets[0],
+            ui_select('Send the test to', 'to', array_combine(array_map('tg_wa_keep', $targets), array_map('tg_wa_pretty', $targets)), tg_wa_keep($targets[0]),
                 $listSet ? 'While the test list is set, tests go only to numbers on it.' : 'Your own number, from Settings.')
             . '<p class="muted small">Filled with ' . h($first['name'] !== '' ? $first['name'] : 'the first person') . '\'s real details, the first person in the preview. '
             . 'Meta charges for it like any template.</p>', 'Send a test', 'quiet', 'stack');

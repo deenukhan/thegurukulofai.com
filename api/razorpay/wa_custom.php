@@ -838,7 +838,7 @@ function tg_wat_send(array $config, array $t, string $to, array $values): array
     [$status, $body] = tg_wa_graph($config, 'POST', rawurlencode((string) $config['whatsapp']['phone_number_id']) . '/messages', [
         'messaging_product' => 'whatsapp',
         'recipient_type'    => 'individual',
-        'to'                => $to,
+        'to'                => tg_wa_keep($to), // abroad it needs the plus, see phone.php
         'type'              => 'template',
         'template'          => $template,
     ]);

@@ -117,20 +117,16 @@ function admin_url(array $params): string
     return './' . ($params ? '?' . http_build_query($params) : '');
 }
 
-/** A WhatsApp chat link for an Indian number, or null when the number looks wrong. */
+/** A WhatsApp chat link for a stored number, or null when the number looks wrong. */
 function wa_link(string $phone): ?string
 {
-    $digits = preg_replace('/\D+/', '', $phone);
-    if (strlen($digits) === 10) {
-        $digits = '91' . $digits;
-    }
-    return preg_match('/^91\d{10}$/', $digits) ? 'https://wa.me/' . $digits : null;
+    $n = tg_wa_number($phone);
+    return $n !== null ? 'https://wa.me/' . $n : null;
 }
 
 function phone_label(string $phone): string
 {
-    $digits = preg_replace('/\D+/', '', $phone);
-    return strlen($digits) === 10 ? '+91 ' . substr($digits, 0, 5) . ' ' . substr($digits, 5) : $phone;
+    return tg_phone_label($phone);
 }
 
 /** The periods a page can be looked at by. */

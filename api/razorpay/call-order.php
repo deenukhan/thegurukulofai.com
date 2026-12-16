@@ -20,15 +20,12 @@ $kind  = is_string($input['call'] ?? null) ? $input['call'] : '';
 $slot  = is_int($input['slot'] ?? null) ? $input['slot'] : 0;
 $name  = rp_clean($input['name'] ?? '', 80);
 $email = mb_strtolower(rp_clean($input['email'] ?? '', 120));
-$phone = preg_replace('/\D+/', '', is_scalar($input['phone'] ?? '') ? (string) ($input['phone'] ?? '') : '');
-if (strlen($phone) === 12 && str_starts_with($phone, '91')) {
-    $phone = substr($phone, 2);
-}
+$phone = tg_phone_typed($input['phone'] ?? '');
 
 if (!isset(TG_CALLS[$kind]) || $slot <= 0) {
     rp_json(422, ['ok' => false, 'error' => 'invalid_call']);
 }
-if (mb_strlen($name) < 2 || !filter_var($email, FILTER_VALIDATE_EMAIL) || !preg_match('/^[6-9]\d{9}$/', $phone)) {
+if (mb_strlen($name) < 2 || !filter_var($email, FILTER_VALIDATE_EMAIL) || $phone === null) {
     rp_json(422, ['ok' => false, 'error' => 'invalid_details']);
 }
 
@@ -88,6 +85,7 @@ rp_json(200, [
     'order_id' => $order['id'],
     'amount'   => TG_CALL_PRICE * 100,
     'phone'    => $phone,
+    'contact'  => tg_phone_full($phone),
     'name'     => TG_CALLS[$kind]['name'],
     'when'     => $when['day'] . ', ' . $when['span'],
     'timeout'  => TG_CALL_PAY_WINDOW,

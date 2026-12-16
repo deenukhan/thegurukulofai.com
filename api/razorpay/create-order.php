@@ -24,17 +24,13 @@ if (!$oneone && !empty($config['sales_stop_at']) && rp_now($config) >= strtotime
 
 $name  = rp_clean($input['name'] ?? '', 80);
 $email = rp_clean($input['email'] ?? '', 120);
-$phone = preg_replace('/\D+/', '', (string) ($input['phone'] ?? ''));
+$phone = tg_phone_typed($input['phone'] ?? ''); // any country; null when it can't be a number
 $addon = ($input['addon'] ?? false) === true;
 // Which wording the pop-up showed, and whether the optional offers box was ticked.
 $consent = in_array($input['consent'] ?? '', TG_CONSENT_VERSIONS, true) ? (string) $input['consent'] : null;
 $offers = $consent !== null && ($input['marketing'] ?? false) === true;
 
-// Indian numbers: accept 10 digits, or 12 with a leading 91.
-if (strlen($phone) === 12 && str_starts_with($phone, '91')) {
-    $phone = substr($phone, 2);
-}
-if (mb_strlen($name) < 2 || !filter_var($email, FILTER_VALIDATE_EMAIL) || !preg_match('/^[6-9]\d{9}$/', $phone)) {
+if (mb_strlen($name) < 2 || !filter_var($email, FILTER_VALIDATE_EMAIL) || $phone === null) {
     rp_json(422, ['ok' => false, 'error' => 'invalid_details']);
 }
 
@@ -73,6 +69,7 @@ if ($oneone) {
         'order_id' => $order['id'],
         'amount'   => $price,
         'phone'    => $phone,
+        'contact'  => tg_phone_full($phone),
     ]);
 }
 
@@ -155,7 +152,7 @@ if ($order === null) {
 if ($claim !== null) {
     rp_coupon_commit($claim);
 }
-rp_meta_remember($config, $order['id'], rp_clean($input['fbclid'] ?? '', 500));
+rp_meta_remember($config, $order['id'], rp_clean($input['fbclid'] ?? '', 500), rp_clean($input['country'] ?? '', 2));
 
 rp_json(200, [
     'ok'       => true,
@@ -163,6 +160,7 @@ rp_json(200, [
     'order_id' => $order['id'],
     'amount'   => $amount,
     'phone'    => $phone,
+    'contact'  => tg_phone_full($phone),
     'session_at'   => $session->getTimestamp(),
     'session_when' => rp_session_when($session),
 ]);

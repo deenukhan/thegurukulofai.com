@@ -440,34 +440,7 @@ function tg_nudge_paid_since(PDO $pdo, int $bookingId, int $now): bool
     return (int) $q->fetchColumn() > 0;
 }
 
-/**
- * A phone number as WhatsApp wants it: country code and digits, no plus.
- * The booking form takes Indian numbers, so 10 digits get 91 in front.
- * Returns null for anything that can't be a WhatsApp number.
- */
-function tg_wa_number(string $phone): ?string
-{
-    $d = preg_replace('/\D+/', '', $phone) ?? '';
-    if (strlen($d) === 11 && $d[0] === '0') {
-        $d = substr($d, 1);
-    }
-    if (strlen($d) === 10) {
-        return preg_match('/^[6-9]/', $d) ? '91' . $d : null;
-    }
-    if (strlen($d) === 12 && str_starts_with($d, '91')) {
-        return preg_match('/^91[6-9]/', $d) ? $d : null;
-    }
-    // Another country: plausible length only.
-    return strlen($d) >= 8 && strlen($d) <= 15 && !str_starts_with($d, '0') ? $d : null;
-}
-
-/** "+91 98765 43210" for people to read. */
-function tg_wa_pretty(string $number): string
-{
-    return strlen($number) === 12 && str_starts_with($number, '91')
-        ? '+91 ' . substr($number, 2, 5) . ' ' . substr($number, 7)
-        : '+' . $number;
-}
+// tg_wa_number() and tg_wa_pretty() are in phone.php.
 
 // ---------------------------------------------------------------------------
 // Talking to Meta
@@ -633,7 +606,7 @@ function tg_wa_send(array $config, string $template, string $to, array $values):
     [$status, $body] = tg_wa_graph($config, 'POST', rawurlencode((string) $config['whatsapp']['phone_number_id']) . '/messages', [
         'messaging_product' => 'whatsapp',
         'recipient_type'    => 'individual',
-        'to'                => $to,
+        'to'                => tg_wa_keep($to), // abroad it needs the plus, see phone.php
         'type'              => 'template',
         'template'          => [
             'name'       => $t['name'],
@@ -837,12 +810,11 @@ function tg_wa_opted_out(PDO $pdo, string $number): bool
     return $q->fetchColumn() === 'stop';
 }
 
-/** The buyers and leads with this number (the form keeps 10 digits, Meta sends 91 in front). */
+/** The buyers and leads with this number. Contacts keep it another way: see phone.php. */
 function tg_wa_contacts(PDO $pdo, string $number): array
 {
-    $ten = substr($number, -10);
     $q = $pdo->prepare('SELECT id, name, email, phone FROM contacts WHERE phone = ? OR phone = ? ORDER BY id DESC LIMIT 5');
-    $q->execute([$number, $ten]);
+    $q->execute(tg_phone_forms($number));
     return $q->fetchAll();
 }
 
@@ -887,7 +859,7 @@ function tg_wa_apply_stop(PDO $pdo, array $config, string $number, string $kind,
 function tg_wa_inbound(PDO $pdo, array $config, array $m, array $profiles): ?array
 {
     $id = (string) ($m['id'] ?? '');
-    $from = tg_wa_number((string) ($m['from'] ?? ''));
+    $from = tg_wa_number('+' . ($m['from'] ?? '')); // Meta sends it in full, without the plus
     if ($id === '' || strlen($id) > 128 || $from === null) {
         return null;
     }
@@ -920,7 +892,7 @@ function tg_wa_inbound(PDO $pdo, array $config, array $m, array $profiles): ?arr
 
     $profile = '';
     foreach ($profiles as $p) {
-        if (is_array($p) && tg_wa_number((string) ($p['wa_id'] ?? '')) === $from) {
+        if (is_array($p) && tg_wa_number('+' . ($p['wa_id'] ?? '')) === $from) {
             $profile = rp_clean($p['profile']['name'] ?? '', 80);
         }
     }
