@@ -755,6 +755,9 @@ emptying `test_numbers`.
   switches: enabled, not paused, the test list, STOP. Quick replies, tags, Mark done, manual STOP/START (START needs a
   "they asked" tick), an unread badge in the menu, and a health warning when someone waited over 12 hours. The list
   reloads every 30 seconds with `auto=1`, which does not count as activity, so the 30-minute idle sign-out still works.
+  Exception (18 Dec 2026): viewers in `ADMIN_KEEP_USERS` (`api/admin/lib/keep.php`, now Rishav) skip the idle sign-out and get
+  a 400-day `tg_admin_keep` cookie (token hashed in the self-made `admin_keep` table) that signs them in again on that browser
+  after the PHP session is gone. Signing out, a new password, leaving the users block, becoming an owner or turning two-step on ends it.
   It holds no forms but search: Quick replies and the reply emails switch live on `?view=inbox&manage=1`, which never
   reloads, and neither does a conversation. The default list is "Wrote to you" (sorted by their newest message), so
   session-day reminders don't bury questions; "All" adds everyone we only sent booking messages to.

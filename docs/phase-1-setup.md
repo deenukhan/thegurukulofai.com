@@ -66,7 +66,7 @@ below, open the admin page straight away. If it shows an error, put the backup b
 2. Sign in with the password from step 2.
 3. You should see an empty list. It fills up as people check out, and once the cron job in step 5 has run.
 
-Five wrong passwords lock the page for 15 minutes. It logs you out after 30 minutes idle.
+Five wrong passwords lock the page for 15 minutes. It logs you out after 30 minutes idle. A viewer listed in `api/admin/lib/keep.php` (Rishav) stays signed in on a browser they signed in on, until they sign out there.
 
 Optional second lock: in hPanel, **Advanced**, then **Password Protect Directories**, and protect `public_html/api/admin`.
 

@@ -27,6 +27,7 @@ return static function (array $d): array {
         'login'        => ['Signed in', 'good'],
         'login_failed' => ['Sign-in failed', 'bad'],
         'logout'       => ['Signed out', 'neutral'],
+        'keep_on'      => ['Stays signed in on this browser', 'info'],
         'export_csv'   => ['Downloaded a CSV', 'info'],
         'run'          => ['Nightly Razorpay check', 'neutral'],
         'code_failed'  => ['Wrong code', 'bad'],

@@ -13,7 +13,8 @@
  * an authenticator app, lib/totp.php) is off unless the admin block has
  * 'two_step' => true; with it on, each person has their own app key, and every settings
  * change also needs a fresh code. Five wrong tries from one address lock it for
- * 15 minutes. It signs out after 30 minutes idle. Sign-ins, downloads and changes are
+ * 15 minutes. It signs out after 30 minutes idle, except a viewer listed in lib/keep.php,
+ * who stays signed in on a browser they signed in on. Sign-ins, downloads and changes are
  * written to the audit table with the person's name.
  *
  * Pages are listed in lib/sections.php; each one is a file in views/.
@@ -31,6 +32,7 @@ require __DIR__ . '/lib/whatsapp.php';
 require __DIR__ . '/lib/metrics.php';
 require __DIR__ . '/lib/totp.php';
 require __DIR__ . '/lib/actions.php';
+require __DIR__ . '/lib/keep.php';
 
 $config = rp_config();
 date_default_timezone_set('Asia/Kolkata'); // the store keeps IST times
@@ -167,24 +169,47 @@ function admin_document(string $title, string $body, string $bodyClass = '', int
 $signedOutNote = '';
 if (!empty($_SESSION['auth']) || !empty($_SESSION['pw_ok'])) {
     $sessionUser = is_string($_SESSION['user'] ?? null) ? $_SESSION['user'] : '';
-    if (ADMIN_NAMED_USERS ? isset($users[$sessionUser]) : $sessionUser === '') {
-        admin_who(['user' => $sessionUser, 'role' => ADMIN_NAMED_USERS ? $users[$sessionUser]['role'] : 'owner']);
-    } else {
+    if (!(ADMIN_NAMED_USERS ? isset($users[$sessionUser]) : $sessionUser === '')) {
         $_SESSION = [];
         session_regenerate_id(true);
         $signedOutNote = 'Your sign-in changed. Sign in again.';
+    } elseif (isset($_SESSION['pw_tag']) && !hash_equals((string) $_SESSION['pw_tag'], hash('sha256', $users[$sessionUser]['hash'] ?? ''))) {
+        // A kept session (lib/keep.php) never idles out, so a new password must end it here.
+        admin_keep_forget($config);
+        $_SESSION = [];
+        session_regenerate_id(true);
+        admin_who(['user' => '', 'role' => 'viewer']);
+        $signedOutNote = 'Your password changed. Sign in again.';
+    } else {
+        admin_who(['user' => $sessionUser, 'role' => ADMIN_NAMED_USERS ? $users[$sessionUser]['role'] : 'owner']);
     }
 }
 
 // ---------- Sign out, and idle timeout ----------
 if (($_POST['action'] ?? '') === 'logout' && admin_token_ok()) {
     tg_audit($config, admin_actor(), 'logout');
+    admin_keep_forget($config);
     $_SESSION = [];
     session_destroy();
     header('Location: ./');
     exit;
 }
-if (!empty($_SESSION['auth']) && time() - (int) ($_SESSION['seen'] ?? 0) > ADMIN_IDLE) {
+// Sign out from a page left open so long that the server dropped its session: the page token
+// can no longer match, but a kept browser must still sign out on the first click. The Lax keep
+// cookie is not sent with a POST from another site, so no other site can do this.
+if (($_POST['action'] ?? '') === 'logout' && !admin_token_ok() && admin_keep_token() !== '') {
+    $gone = admin_keep_forget($config);
+    if ($gone !== '') {
+        tg_audit($config, admin_actor($gone), 'logout');
+    }
+    $_SESSION = [];
+    session_destroy();
+    header('Location: ./');
+    exit;
+}
+// A kept viewer (lib/keep.php) is never signed out for being idle.
+if (!empty($_SESSION['auth']) && !admin_keep_on((string) ($_SESSION['user'] ?? ''), $users)
+    && time() - (int) ($_SESSION['seen'] ?? 0) > ADMIN_IDLE) {
     $_SESSION = [];
     session_regenerate_id(true);
     admin_who(['user' => '', 'role' => 'viewer']);
@@ -212,6 +237,14 @@ function admin_code_field(string $label = 'Code from your authenticator app'): s
 // (password only) while two-step sign-in is off. Turning it on sends 'pw' sessions
 // back here. Anything else, such as an old 'admin' session, signs in again too.
 $signedIn = ($_SESSION['auth'] ?? '') === 'mfa' || (!ADMIN_TWO_STEP && ($_SESSION['auth'] ?? '') === 'pw');
+// Not signed in, but this browser holds a kept sign-in (lib/keep.php): the same person again.
+if (!$signedIn && isset($_COOKIE[ADMIN_KEEP_COOKIE]) && ($kept = admin_keep_check($config, $users)) !== null) {
+    session_regenerate_id(true);
+    $_SESSION = ['auth' => $kept['level'], 'user' => $kept['user'], 'seen' => time(), 'csrf' => bin2hex(random_bytes(16)), 'kept' => 1,
+        'pw_tag' => hash('sha256', $users[$kept['user']]['hash'])];
+    admin_who(['user' => $kept['user'], 'role' => $users[$kept['user']]['role']]);
+    $signedIn = true;
+}
 if (!$signedIn) {
     $error = $signedOutNote;
     [$fails] = admin_fails($config);
@@ -239,6 +272,7 @@ if (!$signedIn) {
                         : (ADMIN_NAMED_USERS ? 'Wrong username or password.' : 'Wrong password.');
                 } else {
                     session_regenerate_id(true);
+                    admin_keep_forget($config); // any kept sign-in on this browser ends; a kept user gets a new one below
                     if (!ADMIN_TWO_STEP) {
                         admin_fails($config, false, true);
                         $_SESSION = ['auth' => 'pw', 'user' => $name, 'seen' => time(), 'csrf' => bin2hex(random_bytes(16))];
@@ -341,6 +375,12 @@ if (!$signedIn) {
 // timer stays on real time on purpose: it is security, not a business rule.
 if (!(($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && ($_GET['auto'] ?? '') === '1')) {
     $_SESSION['seen'] = time();
+}
+// A kept viewer signed in with their password gets this browser's long-lived cookie now.
+if (empty($_SESSION['kept']) && admin_keep_on(admin_who()['user'], $users)) {
+    admin_keep_issue($config, admin_who()['user'], $users, (string) $_SESSION['auth']);
+} elseif (!empty($_SESSION['kept'])) {
+    admin_keep_touch($config);
 }
 
 // ---------- Signed in ----------
