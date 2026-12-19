@@ -253,12 +253,17 @@
   if (sticky && heroBtn && 'IntersectionObserver' in window) {
     const buys = $$('main .bigcta, main .cta.js-pay');
     const onScreen = new Set();
-    let pastHero = false;
-    const update = () => sticky.classList.toggle('on', pastHero && onScreen.size === 0);
-    new IntersectionObserver((es) => {
-      es.forEach((e) => { pastHero = !e.isIntersecting && e.boundingClientRect.top < 0; });
-      update();
-    }).observe(heroBtn);
+    // Read the hero button's place on every scroll: an observer alone misses a jump straight past it.
+    const update = () => {
+      const pastHero = heroBtn.getBoundingClientRect().bottom < 0;
+      sticky.classList.toggle('on', pastHero && onScreen.size === 0);
+    };
+    let ticking = false;
+    window.addEventListener('scroll', () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => { ticking = false; update(); });
+    }, { passive: true });
     const io = new IntersectionObserver((es) => {
       es.forEach((e) => { if (e.isIntersecting) onScreen.add(e.target); else onScreen.delete(e.target); });
       update();

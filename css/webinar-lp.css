@@ -66,9 +66,10 @@
 @keyframes wlShine { 0%, 60% { transform: translateX(-130%); } 90%, to { transform: translateX(130%); } }
 
 .wl .stage { --H: clamp(500px, calc(100vh - 184px), 720px); position: relative; max-width: 1240px; margin: 0 auto; height: var(--H); }
-.wl .arch { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); height: calc(var(--H) - 110px); width: calc((var(--H) - 110px) * .86); border-radius: 290px 290px 34px 34px; overflow: hidden; background: linear-gradient(180deg, #9dbbff 0, #4c7bea 45%, #1f4fc2 100%); box-shadow: 0 40px 80px -40px rgba(12, 53, 148, .55); -webkit-mask-image: linear-gradient(180deg, #000 62%, transparent 98%); mask-image: linear-gradient(180deg, #000 62%, transparent 98%); }
-.wl .arch img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; }
-.wl .arch::after { content: ""; position: absolute; inset: 0; background: repeating-radial-gradient(circle at 50% 110%, transparent 0 46px, rgba(255, 255, 255, .08) 46px 47px), linear-gradient(180deg, rgba(47, 98, 217, .1), rgba(31, 79, 194, .35)); mix-blend-mode: normal; }
+.wl .arch { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); height: calc(var(--H) - 110px); width: calc((var(--H) - 110px) * 1.08); }
+.wl .arch::before { content: ""; position: absolute; inset: 0; border-radius: 290px 290px 34px 34px; background: repeating-radial-gradient(circle at 50% 110%, transparent 0 46px, rgba(255, 255, 255, .09) 46px 47px), radial-gradient(55% 45% at 50% 32%, #f2f6ff, rgba(195, 211, 250, 0) 70%), linear-gradient(180deg, #9dbbff 0, #4c7bea 45%, #1f4fc2 100%); box-shadow: 0 40px 80px -40px rgba(12, 53, 148, .55); }
+.wl .arch img { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); height: calc(100% + 46px); width: auto; max-width: none; z-index: 1; filter: drop-shadow(0 20px 30px rgba(7, 31, 88, .35)); }
+.wl .arch::before, .wl .arch img { -webkit-mask-image: linear-gradient(180deg, #000 58%, transparent 97%); mask-image: linear-gradient(180deg, #000 58%, transparent 97%); }
 .wl .lock { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 14px; white-space: nowrap; }
 .wl .brand { display: flex; align-items: center; justify-content: center; gap: 18px; flex-wrap: wrap; }
 .wl .bn { font-weight: 800; font-size: 34px; letter-spacing: -.045em; line-height: 1; }
@@ -435,7 +436,16 @@
 .wl .sticky::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, .28) 50%, transparent 60%); transform: translateX(-120%); animation: wlShine 5s ease-in-out infinite; }
 .wl .sticky > * { position: relative; z-index: 1; }
 .wl .sticky .l { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
-.wl .sticky .l img { flex: none; width: 46px; height: 46px; border-radius: 50%; border: 2px solid #fff; object-fit: cover; }
+.wl .sticky { padding-left: 158px; overflow: visible; }
+.wl .sticky > .l { position: static; }
+.wl .sticky::after { transform: none; border-radius: inherit; background: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, .28) 50%, transparent 60%) 0 0 / 250% 100% no-repeat; animation: wlShine2 5s ease-in-out infinite; }
+@keyframes wlShine2 { 0%, 55% { background-position: 150% 0; } to { background-position: -50% 0; } }
+.wl .sticky .sinfo { position: relative; z-index: 1; }
+.wl .spop { position: absolute; left: 14px; bottom: 0; width: 140px; height: 150px; z-index: 2; pointer-events: none; overflow: hidden; border-bottom-left-radius: 32px; }
+.wl .spop img { position: absolute; top: 0; left: 0; width: 140px; height: auto; max-width: none; filter: drop-shadow(0 10px 16px rgba(7, 31, 88, .35)); }
+.wl .sticky:not(.on) .spop { visibility: hidden; }
+.wl .sticky.on .spop img { animation: wlPopUp .7s cubic-bezier(.2, .9, .3, 1.4) .2s both; }
+@keyframes wlPopUp { 0% { transform: translateY(50px); opacity: 0; } to { transform: none; opacity: 1; } }
 .wl .sinfo { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .wl .sp1 { display: flex; align-items: center; gap: 8px; }
 .wl .sp1 b { font-weight: 800; font-size: 25px; color: #fff; letter-spacing: -.03em; line-height: 1; text-shadow: 0 2px 10px rgba(9, 41, 116, .35); }
@@ -486,7 +496,9 @@
 /* Tablets and phones: photo on top, cards hidden */
 @media (max-width: 860px) {
   .wl .stage { height: auto; padding: 0 14px; display: flex; flex-direction: column; align-items: center; }
-  .wl .arch { position: relative; left: auto; bottom: auto; transform: none; width: 100%; max-width: 380px; margin: 40px auto 0; height: min(420px, 100vw); border-radius: 220px 220px 26px 26px; }
+  .wl .arch { position: relative; left: auto; bottom: auto; transform: none; width: 100%; max-width: 400px; margin: 60px auto 0; height: min(380px, 86vw); }
+  .wl .arch::before { border-radius: 200px 200px 26px 26px; }
+  .wl .arch img { height: calc(100% + 40px); }
   .wl .lock { position: relative; left: auto; transform: none; margin-top: -30px; white-space: normal; }
   .wl .lcol, .wl .rcol { display: none; }
 }
@@ -501,7 +513,7 @@
   .wl .opp { font-size: 11px; letter-spacing: .08em; gap: 6px; padding: 8px 14px; white-space: nowrap; }
   .wl .opp .ln { width: 12px; }
   .wl .opp .ln::before { font-size: 11px; }
-  .wl .arch { max-width: 320px; height: min(360px, 92vw); }
+  .wl .arch { max-width: 360px; height: min(340px, 86vw); margin-top: 52px; }
   .wl .top { gap: 14px; padding: 30px 16px 0; }
   .wl .brand { gap: 10px; }
   .wl .bn { font-size: 22px; }
@@ -586,7 +598,9 @@
   .wl .fin p { font-size: 15px; }
   .wl .sticky { left: 8px; right: 8px; padding: 6px 6px 6px 6px; gap: 8px; }
   .wl .sticky .l { gap: 9px; }
-  .wl .sticky .l img { width: 40px; height: 40px; }
+  .wl .sticky { padding-left: 118px; }
+  .wl .spop { left: 8px; width: 106px; height: 118px; border-bottom-left-radius: 26px; }
+  .wl .spop img { width: 106px; }
   .wl .sp1 b { font-size: 20px; }
   .wl .sp1 em { font-size: 8.5px; padding: 3px 6px; }
   .wl .sticky small { font-size: 10.5px; }
@@ -596,6 +610,9 @@
 }
 @media (max-width: 380px) {
   .wl .sp1 em { display: none; }
+  .wl .sticky { padding-left: 100px; }
+  .wl .spop { width: 86px; height: 98px; }
+  .wl .spop img { width: 86px; }
   .wl .bigcta { font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
