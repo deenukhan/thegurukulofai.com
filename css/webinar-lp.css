@@ -419,8 +419,8 @@
 /* Footer */
 .wl .foot { padding: 40px 0 130px; text-align: center; font-size: 12.5px; color: #7c87a3; background: #fff; }
 .wl .foot .in { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.wl .foot .fb { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 15px; color: var(--ink); }
-.wl .foot .fb img { width: 30px; height: 30px; }
+.wl .foot .fb { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 12px; font-weight: 800; font-size: 15px; color: var(--ink); }
+.wl .foot .fb img { flex: none; width: 98px; height: auto; }
 .wl .foot p { margin: 0; max-width: 720px; line-height: 1.55; }
 .wl .foot nav a { margin: 0 8px; }
 .wl .foot nav a:hover { color: var(--or); }
