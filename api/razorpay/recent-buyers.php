@@ -1,7 +1,7 @@
 <?php
 /**
  * Registration pop-up for /ai-video-editing-webinar/. The private cache holds a
- * sample of paid seats. Only first names and recent ages in minutes go public.
+ * sample of paid seats. Only first names and relative ages go public.
  * Opt-outs go in the private config under recent_buyers.exclude (email addresses).
  */
 require_once __DIR__ . '/lib.php';
@@ -123,7 +123,10 @@ function tg_recent_public(array $sample, int $now): array
         if ($age <= TG_RECENT_MAX_MINUTES * 60) {
             $recent[] = ['name' => $name, 'minutes' => intdiv($age, 60)];
         } else {
-            $older[] = ['name' => $name];
+            // Older bookings only expose whole hours or days.
+            $older[] = $age < 86400
+                ? ['name' => $name, 'hours' => intdiv($age, 3600)]
+                : ['name' => $name, 'days' => intdiv($age, 86400)];
         }
     }
     return count($recent) + count($older) >= TG_RECENT_MIN_MONTH

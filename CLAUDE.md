@@ -615,7 +615,7 @@ The page was `/book/` on its first evening; `.htaccess` sends those links on. It
   other products and opt-outs (email addresses in the private config's `recent_buyers.exclude`). It draws from the last 7 days,
   expanding to 30 days if fewer than 5 distinct first names qualify. Fewer than 3 means no pop-up.
 - The private cache holds up to 8 names for 2 minutes. The server shuffles them for each visit, putting seats paid in the last
-  two hours first with their elapsed minutes. Older bookings show the first name only. The page masks the notice in Clarity
+  two hours first with their elapsed minutes. Older bookings show whole hours or days. The page masks the notice in Clarity
   and shows up to 6 names once each, starting after 3 seconds, for 5 seconds each with 15–20 seconds between notices.
   It pauses during checkout. Run `php scripts/masterclass/recent_buyers_test.php` to test with local SQLite data.
 - Never name a class with `.mc` (masterclass.css owns it) or give a section `id="proof"`.

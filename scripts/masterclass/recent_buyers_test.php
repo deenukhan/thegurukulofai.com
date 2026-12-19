@@ -43,10 +43,14 @@ check($sample === ['Priya' => $now - 305, 'Neha' => $now - 7200, 'Raj' => $now -
 $public = tg_recent_public($sample, $now);
 check(in_array(['name' => 'Priya', 'minutes' => 5], $public, true) &&
       in_array(['name' => 'Neha', 'minutes' => 120], $public, true) &&
-      $public[2] === ['name' => 'Raj'], 'Recent names first, whole minutes only, no other buyer details');
+      $public[2] === ['name' => 'Raj', 'days' => 9], 'Recent names first, elapsed minutes or days, no other buyer details');
 $later = tg_recent_public($sample, $now + 60);
 check($later[0] === ['name' => 'Priya', 'minutes' => 6] &&
-      in_array(['name' => 'Neha'], $later, true), 'Cached payments age and lose their label after two hours');
+      in_array(['name' => 'Neha', 'hours' => 2], $later, true), 'Cached payments switch to hours after two hours');
+$boundary = tg_recent_public(['Priya' => $now - 360, 'Neha' => $now - 86399, 'Raj' => $now - 86400], $now);
+check($boundary[0] === ['name' => 'Priya', 'minutes' => 6] &&
+      in_array(['name' => 'Neha', 'hours' => 23], $boundary, true) &&
+      in_array(['name' => 'Raj', 'days' => 1], $boundary, true), 'Older registrations switch to days at 24 hours');
 foreach (['Arun', 'Preeti', 'Manoj', 'Deepa', 'Samir', 'Sonal', 'Abhi', 'Harish'] as $name) {
     $add($name, 2 * 86400);
 }

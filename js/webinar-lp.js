@@ -266,6 +266,17 @@
         const buyers = data.buyers.filter((b) => typeof b?.name === 'string' && b.name.trim());
         if (buyers.length < 3) return;
         const received = Date.now();
+        const timeLabel = ({ minutes, hours, days }) => {
+          const elapsed = Math.floor((Date.now() - received) / 60000);
+          const initial = minutes ?? (hours != null ? hours * 60 : days * 1440);
+          if (!Number.isInteger(initial) || initial < 0) return '';
+          const age = initial + elapsed;
+          if (age < 1) return '<1 min ago';
+          if (age <= 120 && minutes != null) return age + ' min ago';
+          if (age < 1440) return Math.floor(age / 60) + ' hours ago';
+          const count = Math.floor(age / 1440);
+          return count === 1 ? '1 day ago' : count + ' days ago';
+        };
         let shown = 0;
         const next = () => {
           if (shown >= Math.min(MAX, buyers.length)) return;
@@ -273,12 +284,9 @@
             setTimeout(next, 3000);
             return;
           }
-          const { name, minutes } = buyers[shown++];
-          // Only recent registrations have an age. Include time spent waiting in this tab.
-          const age = minutes + Math.floor((Date.now() - received) / 60000);
-          const timed = Number.isInteger(minutes) && age >= 0 && age <= 120;
-          $('b', bk).textContent = name;
-          $('em', bk).textContent = timed ? (age === 0 ? '<1 min ago' : age + ' min ago') : '';
+          const buyer = buyers[shown++];
+          $('b', bk).textContent = buyer.name;
+          $('em', bk).textContent = timeLabel(buyer);
           bk.classList.add('on');
           setTimeout(() => {
             hide();
