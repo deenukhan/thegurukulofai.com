@@ -8,7 +8,7 @@ const EDL = {
   price: 19999,
   // The Razorpay Payment Page for the current batch. While empty, the buy buttons
   // scroll to the price card and say booking opens soon.
-  payUrl: '',
+  payUrl: 'https://pages.razorpay.com/editdesklab',
 };
 
 (function () {
@@ -23,9 +23,10 @@ const EDL = {
   $$('[data-edl="year"]').forEach((el) => { el.textContent = String(new Date().getFullYear()); });
 
   /* ---------- Buy buttons ---------- */
-  const buyLinks = $$('a.mc-cta[href="#pricing"]');
   if (EDL.payUrl) {
-    buyLinks.forEach((a) => { a.href = EDL.payUrl; });
+    /* Only the price card's button pays. The others scroll to #pricing first,
+       so nobody pays without seeing the price and "All sales are final". */
+    $$('a.js-pay').forEach((a) => { a.href = EDL.payUrl; });
     $$('.edl-when-open').forEach((el) => { el.hidden = false; });
   } else {
     const soon = $('.edl-soon');
