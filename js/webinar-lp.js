@@ -246,7 +246,16 @@
     rv.forEach((el) => el.classList.add('vis'));
   }
 
-  // The booking bar is always on screen (Deenu, 19 Dec 2026): it carries class="on" in the HTML, so no script is needed.
+  // The booking bar is always on screen (Deenu, 19 Dec 2026): it carries class="on" in the HTML.
+  // The whole bar, his photo included, opens the checkout (Deenu, 20 Dec 2026): a tap anywhere on it
+  // clicks the bar's own "Save my seat" link, so the checkout, Pixel and Clarity events stay the same.
+  const bar = $('.sticky');
+  const barCta = bar && $('.cta', bar);
+  if (bar && barCta) {
+    bar.addEventListener('click', (e) => {
+      if (!e.target.closest('.cta')) barCta.click();
+    });
+  }
 
   /* ---------- "Priya booked the masterclass" pop-up ---------- */
   // Real buyers only: first names of paid seats from the last 7 days (or 30 when the week is short), from the server.

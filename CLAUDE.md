@@ -608,7 +608,7 @@ The page was `/book/` on its first evening; `.htaccess` sends those links on. It
 - Shares the checkout pop-up, dates and prices (`js/masterclass.js`). If the pop-up markup changes on `/masterclass/`, copy it here too.
   `masterclass.js` drives the hero tiles (`[data-countdown]`); every `[data-copy]` clock follows them.
 - The booking bar stays on screen all the time, even next to other buy buttons (Deenu, 19 Dec 2026), with his cut-out
-  pointing photo popping out of it. The hero photo is a transparent cut-out standing in front of the arch (`assets/images/webinar/`).
+  pointing photo popping out of it. A tap anywhere on the bar, the photo included, opens the checkout (20 Dec 2026). The hero photo is a transparent cut-out standing in front of the arch (`assets/images/webinar/`).
 - Left out on purpose: seat counts, "only X left", fake "just reserved" toasts, an entry pop-up, struck-through prices and made-up
   bonus values. The add-on is the real ₹499 recording + Vault, shown as optional.
 - **"Priya booked the masterclass" pop-up** (Deenu, 19 Dec 2026; no time or period shown, his call): real buyers only, never made-up names. `api/razorpay/recent-buyers.php`
