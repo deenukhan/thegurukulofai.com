@@ -626,14 +626,13 @@
   .wl .sp1 em { display: none; }
 }
 .wl .sticky .sinfo { min-width: 0; }
-/* "Booked a seat this week": real recent buyers, sits above the booking bar on the right */
+/* "Priya booked the masterclass": real recent buyers, sits above the booking bar on the right */
 .wl .bk { position: fixed; z-index: 49; right: max(12px, calc(50% - 340px)); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 84px); display: flex; align-items: center; gap: 10px; max-width: 300px; padding: 8px 16px 8px 8px; background: #fff; border: 1px solid #e6eaf3; border-radius: 16px; box-shadow: 0 20px 40px -18px rgba(10, 25, 60, .45); pointer-events: none; opacity: 0; visibility: hidden; transform: translateY(14px); transition: opacity .35s, transform .35s, visibility .35s; }
 .wl .bk.on { opacity: 1; visibility: visible; transform: none; }
 .wl .bk-i { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: #ffece9; font-size: 19px; }
 .wl .bk-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; line-height: 1.25; }
 .wl .bk-t b { font-family: Figtree, system-ui, sans-serif; font-size: 14.5px; font-weight: 800; color: #0b1530; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wl .bk-t small { font-size: 12.5px; color: #5b6785; white-space: nowrap; }
-.wl .bk-t em { font-style: normal; font-weight: 700; color: #15995a; }
 @media (max-width: 640px) {
   .wl .bk { right: 10px; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 72px); max-width: calc(100% - 132px); padding: 6px 12px 6px 6px; gap: 8px; border-radius: 14px; }
   .wl .bk-i { width: 32px; height: 32px; font-size: 16px; border-radius: 9px; }
