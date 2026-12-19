@@ -248,31 +248,39 @@
 
   // The booking bar is always on screen (Deenu, 19 Dec 2026): it carries class="on" in the HTML, so no script is needed.
 
-  /* ---------- "Priya booked the masterclass" pop-up ---------- */
-  // Real buyers only: first names of paid seats from the last 7 days (or 30 when the week is short), from the server.
-  // No time or period is shown (Deenu, 19 Dec 2026). Nothing shows if the list is short or the server says nothing.
+  /* ---------- Recent paid masterclass registrations ---------- */
   const bk = $('.bk');
   if (bk && window.fetch) {
     const FIRST = 8000, SHOW = 5000, MAX = 6;
     const gap = () => 15000 + Math.random() * 5000;
-    const paying = () => $$('dialog.mc-pay').some((d) => d.open);
-    fetch('/api/razorpay/recent-buyers.php', { credentials: 'omit' })
+    const checkout = $('dialog.mc-pay');
+    const hide = () => bk.classList.remove('on');
+    checkout?.addEventListener('mc:open', hide);
+    document.addEventListener('visibilitychange', hide);
+
+    fetch('/api/razorpay/recent-buyers.php', { credentials: 'omit', cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        const names = data && Array.isArray(data.names) ? data.names.filter((n) => typeof n === 'string' && n) : [];
-        if (names.length < 3 || !['week', 'month'].includes(data.period)) return;
-        // The server already shuffles; each name shows once a visit, so one buyer never reads as two bookings.
-        const limit = Math.min(MAX, names.length);
+        if (!Array.isArray(data?.buyers)) return;
+        const buyers = data.buyers.filter((b) => typeof b?.name === 'string' && b.name.trim());
+        if (buyers.length < 3) return;
+        const received = Date.now();
         let shown = 0;
         const next = () => {
-          if (shown >= limit) return;
-          // Never over the checkout, and not while the tab is in the background.
-          if (paying() || document.hidden) { setTimeout(next, 3000); return; }
-          $('b', bk).textContent = names[shown];
+          if (shown >= Math.min(MAX, buyers.length)) return;
+          if (checkout?.open || document.hidden || $('.razorpay-container iframe')) {
+            setTimeout(next, 3000);
+            return;
+          }
+          const { name, minutes } = buyers[shown++];
+          // Only recent registrations have an age. Include time spent waiting in this tab.
+          const age = minutes + Math.floor((Date.now() - received) / 60000);
+          const timed = Number.isInteger(minutes) && age >= 0 && age <= 120;
+          $('b', bk).textContent = name;
+          $('em', bk).textContent = timed ? (age === 0 ? '<1 min ago' : age + ' min ago') : '';
           bk.classList.add('on');
-          shown++;
           setTimeout(() => {
-            bk.classList.remove('on');
+            hide();
             setTimeout(next, gap());
           }, SHOW);
         };
