@@ -611,6 +611,14 @@ The page was `/book/` on its first evening; `.htaccess` sends those links on. It
   pointing photo popping out of it. The hero photo is a transparent cut-out standing in front of the arch (`assets/images/webinar/`).
 - Left out on purpose: seat counts, "only X left", fake "just reserved" toasts, an entry pop-up, struck-through prices and made-up
   bonus values. The add-on is the real ₹499 recording + Vault, shown as optional.
+- **"Priya booked the masterclass" pop-up** (Deenu, 19 Dec 2026; no time or period shown, his call): real buyers only, never made-up names. `api/razorpay/recent-buyers.php`
+  returns first names of paid seats (main product, no refunds, no payments under ₹500, no recordings) from the last 7 days,
+  or the last 30 with fewer than 5, or nothing with fewer than 3. At most 8, shuffled on the server, so
+  it reveals neither sales counts nor order. Titles (Dr, Md, Smt…) are skipped, test words and rude words dropped. Someone who asks
+  to be left out: add their email to `recent_buyers.exclude` in the private config. Cached in the private folder 10 minutes
+  (1 minute when empty). The page shows each name once: first after 8 s, each 5 s, then every 15-20 s, at most 6, never while the
+  checkout is open. It carries `data-clarity-mask`. The privacy policy says a buyer's first name may be shown; the checkout says
+  nothing (Deenu's call, 19 Dec 2026: first names alone identify no one). Test: `recent_buyers_test.php` in the test kit.
 - Never name a class with `.mc` (masterclass.css owns it) or give a section `id="proof"`.
 
 ## Masterclass VSL pages (7 Dec 2026)
