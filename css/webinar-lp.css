@@ -310,10 +310,6 @@
 .wl .st b { display: block; font-weight: 800; font-size: 30px; letter-spacing: -.04em; line-height: 1.1; }
 .wl .st b span { color: var(--or); }
 .wl .st small { display: block; font-size: 13px; color: var(--sub); margin-top: 4px; line-height: 1.35; }
-.wl .q { position: relative; padding: 20px 22px 20px 58px; font-size: 17px; line-height: 1.55; margin: 0; }
-.wl .q::before { content: "“"; position: absolute; left: 18px; top: 4px; font-size: 64px; line-height: 1; color: var(--or); font-weight: 800; }
-.wl .q p { margin: 0; }
-.wl .q small { display: block; margin-top: 8px; font-size: 13px; color: var(--mut); font-weight: 600; }
 
 /* The offer */
 .wl .offer { display: grid; grid-template-columns: 1fr 1fr; border-radius: 32px; overflow: hidden; background: #fff; border: 1px solid var(--line); box-shadow: 0 60px 100px -50px rgba(20, 50, 120, .45); }
@@ -566,7 +562,6 @@
   .wl .st { padding: 14px 10px; }
   .wl .st b { font-size: 22px; }
   .wl .st small { font-size: 11.5px; }
-  .wl .q { font-size: 15px; padding: 16px 16px 16px 50px; }
   .wl .offer { border-radius: 24px; }
   .wl .ol { padding: 22px 18px; }
   .wl .ol h3 { font-size: 21px; line-height: 1.2; }
@@ -626,3 +621,8 @@
 /* QA fixes: keep the pop-up's legal links underlined; take the hidden sticky bar out of the tab order. */
 .wl .mc-pay-legal a, .wl .mc-pay-note a { color: inherit; text-decoration: underline; }
 .wl .sticky:not(.on) { visibility: hidden; }
+/* Booking bar on phones: the "LIVE ON ZOOM" pill ran under the button (Deenu, 19 Dec 2026) */
+@media (max-width: 520px) {
+  .wl .sp1 em { display: none; }
+}
+.wl .sticky .sinfo { min-width: 0; }
