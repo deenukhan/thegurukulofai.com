@@ -266,13 +266,6 @@
         const buyers = data.buyers.filter((b) => typeof b?.name === 'string' && b.name.trim());
         if (buyers.length < 3) return;
 
-        const timeLabel = ({ minutes }) => {
-          if (Number.isInteger(minutes) && minutes >= 0 && minutes < 60) {
-            return minutes === 0 ? '<1 min ago' : minutes + ' min ago';
-          }
-          return '';
-        };
-
         // Schedule against page start so fetching and display time don't shift later slots.
         starts.forEach((offset, index) => {
           const buyer = buyers[index];
@@ -282,7 +275,7 @@
             // Skip missed slots instead of replaying a queue after checkout or a background tab.
             if (performance.now() - due >= duration || document.hidden || checkout?.open || $('.razorpay-container iframe')) return;
             $('b', bk).textContent = buyer.name;
-            $('em', bk).textContent = timeLabel(buyer);
+            $('em', bk).textContent = buyer.upcoming === true ? 'Sunday’s masterclass' : 'the masterclass';
             bk.classList.add('on');
             setTimeout(hide, duration);
           }, Math.max(0, due - performance.now()));

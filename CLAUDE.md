@@ -615,7 +615,8 @@ The page was `/book/` on its first evening; `.htaccess` sends those links on. It
   other products and opt-outs (email addresses in the private config's `recent_buyers.exclude`). It draws from the last 7 days,
   expanding to 30 days if fewer than 4 distinct first names qualify. Fewer than 3 means no pop-up.
 - The private cache holds up to 8 names for 2 minutes. Each visit gets up to 4 distinct names, shuffled within each group.
-  Bookings under an hour old show elapsed minutes. Older bookings only show the first name.
+  Only bookings whose `session_at` matches `rp_next_session` say “registered for Sunday’s masterclass”. These appear first.
+  Other bookings say “registered for the masterclass”. The cache resets at the Sunday sales cutoff. No purchase times are returned.
   The notice is masked in Clarity. Each pop-up lasts 5 seconds, starting at 3, 15, 30 and 55 seconds after page initialization.
   Slots during checkout or in a hidden tab are skipped. Run `php scripts/masterclass/recent_buyers_test.php` to test with local SQLite data.
 - Never name a class with `.mc` (masterclass.css owns it) or give a section `id="proof"`.

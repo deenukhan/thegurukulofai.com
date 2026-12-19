@@ -1,14 +1,13 @@
 <?php
 /**
  * Registration pop-up for /ai-video-editing-webinar/. The private cache holds a
- * sample of paid seats. Only first names and relative ages go public.
+ * sample of paid seats. Only first names and a match to the upcoming class go public.
  * Opt-outs go in the private config under recent_buyers.exclude (email addresses).
  */
 require_once __DIR__ . '/lib.php';
 require_once __DIR__ . '/store.php';
 
 const TG_RECENT_CACHE_SECONDS = 120;
-const TG_RECENT_HOUR = 3600;
 const TG_RECENT_SLOTS = 4;
 const TG_RECENT_MIN_MONTH = 3;
 const TG_RECENT_MAX = 8;
@@ -55,14 +54,15 @@ function tg_recent_first_name(string $full): ?string
 /** Newest paid seat per buyer and displayed first name. Rows are newest first. */
 function tg_recent_sample(PDO $pdo, array $config, int $now): array
 {
-    $q = $pdo->prepare("SELECT b.contact_id, c.name, c.email, b.paid_at
+    $q = $pdo->prepare("SELECT b.contact_id, c.name, c.email, b.paid_at, b.session_at
         FROM bookings b JOIN contacts c ON c.id = b.contact_id
         WHERE b.product = ? AND b.status = 'paid' AND b.paid_at BETWEEN ? AND ?
           AND b.refunded_paise = 0 AND b.amount_paise >= ? ORDER BY b.paid_at DESC LIMIT 300");
     $q->execute([(string) $config['product'], tg_ist($now - 30 * 86400), tg_ist($now), TG_RECENT_MIN_PAISE]);
 
     $exclude = tg_recent_exclude($config);
-    $ist = new DateTimeZone('Asia/Kolkata');
+    $session = rp_next_session($now)->format('Y-m-d H:i:s');
+    $since = tg_ist($now - 7 * 86400);
     $seen = [];
     $month = [];
     foreach ($q as $r) {
@@ -73,27 +73,19 @@ function tg_recent_sample(PDO $pdo, array $config, int $now): array
         $seen[$id] = true;
         $name = tg_recent_first_name((string) $r['name']);
         if ($name !== null && !isset($month[$name])) {
-            $month[$name] = (new DateTimeImmutable($r['paid_at'], $ist))->getTimestamp();
+            // The stored dates and the checkout schedule both use IST.
+            $month[$name] = $r['session_at'] === $session ? 'upcoming'
+                : ($r['paid_at'] >= $since ? 'week' : 'month');
         }
     }
 
     if (count($month) < TG_RECENT_MIN_MONTH) {
         return [];
     }
-    $week = array_filter($month, fn ($paid) => $paid >= $now - 7 * 86400);
+    // Use the wider pool only if the upcoming session and last week cannot fill all slots.
+    $week = array_filter($month, fn ($group) => $group !== 'month');
     $pool = count($week) >= TG_RECENT_SLOTS ? $week : $month;
-    if (count($pool) <= TG_RECENT_MAX) {
-        return $pool;
-    }
-
-    // Keep recent seats in the sample even when there are many older bookings.
-    $recent = array_filter($week, fn ($paid) => $paid > $now - TG_RECENT_HOUR);
-    $names = array_merge(
-        tg_recent_shuffle(array_keys($recent)),
-        tg_recent_shuffle(array_keys(array_diff_key($week, $recent))),
-        tg_recent_shuffle(array_keys(array_diff_key($pool, $week)))
-    );
-    return array_intersect_key($pool, array_flip(array_slice($names, 0, TG_RECENT_MAX)));
+    return array_slice(tg_recent_order($pool), 0, TG_RECENT_MAX, true);
 }
 
 /** The emails in the private config's recent_buyers.exclude, lower case. */
@@ -113,27 +105,25 @@ function tg_recent_shuffle(array $names): array
     return $names;
 }
 
-/** Recalculate ages on every request, including cache hits. Never send payment timestamps. */
-function tg_recent_public(array $sample, int $now): array
+/** Randomize within each group, prioritizing verified bookings for the advertised Sunday. */
+function tg_recent_order(array $sample): array
 {
-    $recent = [];
-    $week = [];
-    $month = [];
-    foreach ($sample as $name => $paid) {
-        $age = $now - $paid;
-        if ($age < 0 || $age > 30 * 86400) {
-            continue;
-        }
-        if ($age < TG_RECENT_HOUR) {
-            $recent[] = ['name' => $name, 'minutes' => intdiv($age, 60)];
-        } elseif ($age <= 7 * 86400) {
-            $week[] = ['name' => $name];
-        } else {
-            $month[] = ['name' => $name];
+    $ordered = [];
+    foreach (['upcoming', 'week', 'month'] as $group) {
+        foreach (tg_recent_shuffle(array_keys($sample, $group, true)) as $name) {
+            $ordered[$name] = $group;
         }
     }
-    $buyers = array_merge(tg_recent_shuffle($recent), tg_recent_shuffle($week), tg_recent_shuffle($month));
-    return count($buyers) >= TG_RECENT_MIN_MONTH ? array_slice($buyers, 0, TG_RECENT_SLOTS) : [];
+    return $ordered;
+}
+
+function tg_recent_public(array $sample): array
+{
+    $buyers = [];
+    foreach (array_slice(tg_recent_order($sample), 0, TG_RECENT_SLOTS, true) as $name => $group) {
+        $buyers[] = ['name' => $name, 'upcoming' => $group === 'upcoming'];
+    }
+    return count($buyers) >= TG_RECENT_MIN_MONTH ? $buyers : [];
 }
 
 if (!defined('TG_RECENT_NO_RUN')) {
@@ -143,8 +133,10 @@ if (!defined('TG_RECENT_NO_RUN')) {
     $config = rp_config();
     $cache = dirname((string) $config['sent_dir']) . '/razorpay-recent-buyers.json';
     $now = rp_now($config);
+    // Expire the previous week's cache immediately at the Sunday booking cutoff.
+    $session = rp_next_session($now)->getTimestamp();
     $saved = is_file($cache) ? json_decode((string) @file_get_contents($cache), true) : null;
-    $sample = $saved['sample'] ?? null;
+    $sample = ($saved['session'] ?? null) === $session ? ($saved['sample'] ?? null) : null;
     if (!is_array($sample) || $now - (int) ($saved['at'] ?? 0) >= TG_RECENT_CACHE_SECONDS) {
         $sample = [];
         $pdo = tg_db($config);
@@ -155,8 +147,8 @@ if (!defined('TG_RECENT_NO_RUN')) {
                 error_log('recent buyers: ' . $e->getMessage());
             }
         }
-        @file_put_contents($cache, json_encode(['at' => $now, 'sample' => $sample], JSON_UNESCAPED_UNICODE), LOCK_EX);
+        @file_put_contents($cache, json_encode(['at' => $now, 'session' => $session, 'sample' => $sample], JSON_UNESCAPED_UNICODE), LOCK_EX);
     }
     header('X-Content-Type-Options: nosniff');
-    rp_json(200, ['buyers' => tg_recent_public($sample, $now)]);
+    rp_json(200, ['buyers' => tg_recent_public($sample)]);
 }
