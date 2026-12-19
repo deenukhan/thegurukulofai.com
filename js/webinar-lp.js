@@ -246,23 +246,5 @@
     rv.forEach((el) => el.classList.add('vis'));
   }
 
-  /* ---------- Sticky booking bar ---------- */
-  // Shows once the hero button has scrolled away, and hides while any other buy button is on screen.
-  const sticky = $('.sticky');
-  const heroBtn = $('#hero-cta');
-  if (sticky && heroBtn && 'IntersectionObserver' in window) {
-    const buys = $$('main .bigcta, main .cta.js-pay');
-    const onScreen = new Set();
-    let pastHero = false;
-    const update = () => sticky.classList.toggle('on', pastHero && onScreen.size === 0);
-    new IntersectionObserver((es) => {
-      es.forEach((e) => { pastHero = !e.isIntersecting && e.boundingClientRect.top < 0; });
-      update();
-    }).observe(heroBtn);
-    const io = new IntersectionObserver((es) => {
-      es.forEach((e) => { if (e.isIntersecting) onScreen.add(e.target); else onScreen.delete(e.target); });
-      update();
-    });
-    buys.forEach((b) => io.observe(b));
-  }
+  // The booking bar is always on screen (Deenu, 19 Dec 2026): it carries class="on" in the HTML, so no script is needed.
 })();
