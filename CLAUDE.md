@@ -192,7 +192,7 @@ scripts/
 ## Technical Rules
 
 - No frameworks — vanilla HTML/CSS/JS only
-- External dependency: Google Fonts only (exceptions: Razorpay `checkout.js`, loaded only on the masterclass page when the pop-up opens; Meta's `fbevents.js`, loaded by `js/meta-pixel.js` on the masterclass and thank-you pages only; Microsoft Clarity, loaded by `js/clarity.js` on the six masterclass sales pages only, see "Heatmaps")
+- External dependency: Google Fonts only (exceptions: Razorpay `checkout.js`, loaded only on the masterclass page when the pop-up opens; Meta's `fbevents.js`, loaded by `js/meta-pixel.js` on the masterclass and thank-you pages only; Microsoft Clarity, loaded by `js/clarity.js` on the seven masterclass sales pages only, see "Heatmaps")
 - Semantic HTML: `nav`, `section`, `footer`, `h1`–`h3`, `p`, `ul`, `a`
 - Smooth scroll + `scroll-padding-top: 90px` on `html`
 - Target browsers: Chrome, Safari, Firefox
@@ -600,6 +600,17 @@ The page was `/book/` on its first evening; `.htaccess` sends those links on. It
 - Don't give a section `id="proof"`: `js/masterclass.js` hides it on pages without the proof wall.
 - Copy promises what the session teaches and shows, not that people build along. No fake scarcity, refunds or made-up item values.
 
+## AI Video Editing Webinar page (`/ai-video-editing-webinar/`, 19 Dec 2026)
+- A webinar-style page for the same Sunday masterclass, laid out like a challenge page Deenu liked (blue, Figtree, photo in an arch,
+  floating cards, countdown tiles, ticket-style offer). All copy, numbers and proof are ours. `noindex`.
+- Files: `ai-video-editing-webinar/index.html`, `css/webinar-lp.css` (all scoped to `body.wl`), `js/webinar-lp.js` (countdown copies,
+  hero and part demos, count-ups, reveal, sticky bar).
+- Shares the checkout pop-up, dates and prices (`js/masterclass.js`). If the pop-up markup changes on `/masterclass/`, copy it here too.
+  `masterclass.js` drives the hero tiles (`[data-countdown]`); every `[data-copy]` clock follows them.
+- Left out on purpose: seat counts, "only X left", fake "just reserved" toasts, an entry pop-up, struck-through prices and made-up
+  bonus values. The add-on is the real ₹499 recording + Vault, shown as optional.
+- Never name a class with `.mc` (masterclass.css owns it) or give a section `id="proof"`.
+
 ## Masterclass VSL pages (7 Dec 2026)
 
 - `/masterclass-with-vsl/` has the VSL right under the headline; `/masterclass-with-vsl-2/` keeps the main hero and shows the VSL
@@ -623,8 +634,8 @@ Deenu asked for heatmaps of the whole landing page. Clarity (free, no traffic ca
 heatmaps of the full page for phone, tablet and laptop separately, and keeps recordings of visits. All viewing happens in
 Clarity's own site (clarity.microsoft.com), not on our dashboard.
 
-- `js/clarity.js` loads it, on the six sales pages only: `/masterclass/`, `/masterclass-with-vsl/`, `/masterclass-with-vsl-2/`,
-  the blue and gold `/ai-video-editing-masterclass*/` pages and `/ai-editor-live/`. It sits after `meta-pixel.js` and before
+- `js/clarity.js` loads it, on the seven sales pages only: `/masterclass/`, `/masterclass-with-vsl/`, `/masterclass-with-vsl-2/`,
+  the blue and gold `/ai-video-editing-masterclass*/` pages, `/ai-editor-live/` and `/ai-video-editing-webinar/`. It sits after `meta-pixel.js` and before
   `masterclass.js`. The VSL pages get it from `masterclass/index.html` through `make-vsl.py`; the gold page has it by hand
   (as the blue page has it, so a `make-themes.py` run keeps it). A new sales page needs the same script line.
 - **The project ID** is `PROJECT_ID` at the top of the file: `zrg45o2wpd`, Clarity project "The Gurukul of AI" (made 11 Dec 2026
