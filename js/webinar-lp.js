@@ -251,7 +251,8 @@
   /* ---------- Recent paid masterclass registrations ---------- */
   const bk = $('.bk');
   if (bk && window.fetch) {
-    const FIRST = 8000, SHOW = 5000, MAX = 6;
+    const firstAt = performance.now() + 3000;
+    const SHOW = 5000, MAX = 6;
     const gap = () => 15000 + Math.random() * 5000;
     const checkout = $('dialog.mc-pay');
     const hide = () => bk.classList.remove('on');
@@ -284,7 +285,8 @@
             setTimeout(next, gap());
           }, SHOW);
         };
-        setTimeout(next, FIRST);
+        // Count the network wait toward the initial three seconds.
+        setTimeout(next, Math.max(0, firstAt - performance.now()));
       })
       .catch(() => {});
   }
