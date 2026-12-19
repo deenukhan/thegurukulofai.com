@@ -247,4 +247,38 @@
   }
 
   // The booking bar is always on screen (Deenu, 19 Dec 2026): it carries class="on" in the HTML, so no script is needed.
+
+  /* ---------- "Booked a seat this week" pop-up ---------- */
+  // Real buyers only: first names of paid seats from the last 7 days ("past week") or 30 ("recently"), from the server.
+  // No time is shown, because none is claimed. Nothing shows if the list is short or the server says nothing.
+  const bk = $('.bk');
+  if (bk && window.fetch) {
+    const FIRST = 8000, SHOW = 5000, MAX = 6;
+    const gap = () => 15000 + Math.random() * 5000;
+    const paying = () => $$('dialog.mc-pay').some((d) => d.open);
+    fetch('/api/razorpay/recent-buyers.php', { credentials: 'omit' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        const names = data && Array.isArray(data.names) ? data.names.filter((n) => typeof n === 'string' && n) : [];
+        if (names.length < 3 || !['week', 'month'].includes(data.period)) return;
+        // The server already shuffles; each name shows once a visit, so one buyer never reads as two bookings.
+        $('em', bk).textContent = data.period === 'week' ? 'past week' : 'recently';
+        const limit = Math.min(MAX, names.length);
+        let shown = 0;
+        const next = () => {
+          if (shown >= limit) return;
+          // Never over the checkout, and not while the tab is in the background.
+          if (paying() || document.hidden) { setTimeout(next, 3000); return; }
+          $('b', bk).textContent = names[shown];
+          bk.classList.add('on');
+          shown++;
+          setTimeout(() => {
+            bk.classList.remove('on');
+            setTimeout(next, gap());
+          }, SHOW);
+        };
+        setTimeout(next, FIRST);
+      })
+      .catch(() => {});
+  }
 })();
