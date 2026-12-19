@@ -1,0 +1,397 @@
+/* ==========================================================================
+   THE EDIT DESK LAB (/edit-desk-lab/)
+   Built on css/masterclass.css and css/one-on-one.css (call cards).
+   Only the pieces this page adds live here, all scoped to body.edl.
+   ========================================================================== */
+
+/* ---------- Hero: four facts instead of three ---------- */
+.edl .edl-info { grid-template-columns: repeat(4, 1fr); min-width: min(680px, 100%); }
+
+/* ---------- Problem ---------- */
+.edl .edl-pain li em { color: var(--forest-mid); font-style: italic; }
+/* A pain is not a win: a soft cross instead of the shared tick */
+.edl .edl-pain li::before {
+  background: #F6F0EE url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5 5l6 6M11 5l-6 6' fill='none' stroke='%23A14A3F' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center / 13px no-repeat;
+}
+.edl-turn {
+  max-width: 38em;
+  margin: 36px auto 0;
+  text-align: center;
+  font-size: 18px;
+  line-height: 1.6;
+}
+.edl-turn b { color: var(--ink); }
+
+/* ---------- The machine: five steps, lit one after another ---------- */
+.edl-machine {
+  list-style: none;
+  max-width: 1100px;
+  margin: 48px auto 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 14px;
+  position: relative;
+}
+.edl-machine li {
+  position: relative;
+  background: var(--white);
+  border: 1px solid var(--mc-line-2);
+  padding: 24px 20px 22px;
+  text-align: center;
+}
+/* Arrow between steps */
+.edl-machine li + li::before {
+  content: "";
+  position: absolute;
+  left: -14px;
+  top: 50%;
+  width: 14px;
+  height: 2px;
+  background: var(--teal);
+}
+.edl-step-n {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  margin: 0 auto 14px;
+  border-radius: 50%;
+  background: var(--mc-aqua);
+  border: 1px solid var(--mc-line-2);
+  color: var(--forest-mid);
+  font-weight: 700;
+}
+.edl-machine b { display: block; color: var(--ink); font-size: 18px; line-height: 1.25; letter-spacing: -0.01em; }
+.edl-machine li > span:last-child { display: block; margin-top: 6px; font-size: 15px; line-height: 1.45; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .edl-machine li { animation: edlLight 7.5s ease-in-out infinite; }
+  .edl-machine li .edl-step-n { animation: edlDot 7.5s ease-in-out infinite; }
+  .edl-machine li:nth-child(2), .edl-machine li:nth-child(2) .edl-step-n { animation-delay: 1.5s; }
+  .edl-machine li:nth-child(3), .edl-machine li:nth-child(3) .edl-step-n { animation-delay: 3s; }
+  .edl-machine li:nth-child(4), .edl-machine li:nth-child(4) .edl-step-n { animation-delay: 4.5s; }
+  .edl-machine li:nth-child(5), .edl-machine li:nth-child(5) .edl-step-n { animation-delay: 6s; }
+}
+@keyframes edlLight {
+  0%, 22%, 100% { border-color: var(--mc-line-2); box-shadow: none; transform: none; }
+  6%, 16% { border-color: var(--teal); box-shadow: 0 0 0 4px rgba(53, 189, 200, 0.22), var(--mc-shadow); transform: translateY(-6px); }
+}
+@keyframes edlDot {
+  0%, 22%, 100% { background: var(--mc-aqua); color: var(--forest-mid); }
+  6%, 16% { background: var(--forest); color: var(--white); }
+}
+
+/* Ways to earn: three cards, each ending with who pays */
+.edl-earn {
+  max-width: 1100px;
+  margin: 40px auto 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+.edl-earn article {
+  display: flex;
+  flex-direction: column;
+  background: var(--white);
+  border: 1px solid var(--mc-line);
+  padding: clamp(22px, 2.6vw, 30px);
+  transition: transform var(--ease-base), border-color var(--ease-base), box-shadow var(--ease-base);
+}
+.edl-earn .oo-call-tag { align-self: flex-start; }
+.edl-earn article:hover { transform: translateY(-4px); border-color: var(--teal); box-shadow: var(--mc-shadow); }
+.edl-earn h3 { margin-top: 14px; color: var(--ink); font-size: clamp(21px, 2vw, 25px); font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+.edl-earn h3 + p { margin-top: 10px; font-size: 16px; line-height: 1.55; flex: 1; }
+.edl-earn h3 + p strong { color: var(--ink); }
+.edl-earn-who {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--mc-line);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.edl-earn-who span {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--forest-mid);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+.edl-earn-note {
+  max-width: 640px;
+  margin: 28px auto 0;
+  text-align: center;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.edl-earn-note strong { color: var(--ink); }
+
+/* What you build: three cards */
+.edl-builds {
+  max-width: 1100px;
+  margin: 18px auto 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+.edl-builds article {
+  background: var(--white);
+  border: 1px solid var(--mc-line);
+  padding: clamp(22px, 2.6vw, 30px);
+  transition: transform var(--ease-base), border-color var(--ease-base), box-shadow var(--ease-base);
+}
+.edl-builds article:hover { transform: translateY(-4px); border-color: var(--teal); box-shadow: var(--mc-shadow); }
+.edl-builds h3 { margin-top: 14px; color: var(--ink); font-size: clamp(21px, 2vw, 25px); font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+.edl-builds p:last-child { margin-top: 10px; font-size: 16px; line-height: 1.55; }
+
+/* ---------- Week by week ---------- */
+.edl-weeks {
+  max-width: 1100px;
+  margin: 48px auto 0;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px;
+}
+.edl-week {
+  background: var(--white);
+  border: 1px solid var(--mc-line);
+  padding: clamp(24px, 3vw, 34px);
+  display: flex;
+  flex-direction: column;
+  transition: transform var(--ease-base), border-color var(--ease-base), box-shadow var(--ease-base);
+}
+.edl-week:hover { transform: translateY(-4px); border-color: var(--teal); box-shadow: var(--mc-shadow); }
+.edl-week-n {
+  color: var(--forest-mid);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+.edl-week h3 { margin-top: 8px; color: var(--ink); font-size: clamp(22px, 2.3vw, 28px); font-weight: 700; letter-spacing: -0.025em; line-height: 1.15; }
+.edl-week ul { margin-top: 16px; flex: 1; }
+.edl-week li {
+  position: relative;
+  padding: 7px 0 7px 26px;
+  font-size: 16px;
+  line-height: 1.5;
+}
+.edl-week li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 15px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--teal);
+}
+.edl-week-by {
+  margin-top: 16px;
+  padding: 12px 16px;
+  background: var(--mc-aqua);
+  border: 1px solid var(--mc-line-2);
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.edl-week-by b { color: var(--forest-mid); }
+
+.edl-optional { max-width: 1100px; margin: clamp(40px, 5vw, 56px) auto 0; }
+.edl-opt-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+.edl-opt-grid article {
+  background: var(--white);
+  border: 1px dashed var(--mc-line-2);
+  padding: clamp(22px, 2.6vw, 30px);
+}
+.edl-opt-grid h3 { color: var(--ink); font-size: clamp(20px, 2vw, 24px); font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+.edl-opt-grid p { margin-top: 10px; font-size: 16px; line-height: 1.55; }
+
+/* ---------- Value stack ---------- */
+.edl .edl-ticket { max-width: 720px; }
+.edl-stack { margin-top: 12px; }
+.edl-stack li {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: 12px 0 12px 34px;
+  border-bottom: 1px solid var(--mc-line);
+}
+.edl-stack li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 14px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--teal-light) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5' fill='none' stroke='%231A6872' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 13px no-repeat;
+}
+.edl-stack b { color: var(--ink); font-weight: 600; font-size: 16px; line-height: 1.35; }
+.edl-stack span { font-size: 14px; line-height: 1.45; }
+
+.edl-total { margin-top: 20px; text-align: center; }
+.edl-total-price { margin-top: 6px; display: flex; justify-content: center; align-items: baseline; gap: 14px; }
+.edl-total-price > span { font-size: 16px; font-weight: 600; }
+.edl-total-price strong { color: var(--ink); font-size: clamp(44px, 6vw, 60px); font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
+.edl-total-note { margin-top: 6px; font-size: 14px; }
+
+.edl-bonus {
+  margin: 22px 0 24px;
+  padding: 18px 20px;
+  border: 1px dashed var(--teal);
+  background: var(--mc-aqua);
+}
+.edl-bonus-tag {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--forest);
+  color: var(--white);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+.edl-bonus-title { margin-top: 10px; color: var(--ink); font-size: 18px; font-weight: 700; }
+.edl-bonus-body { margin-top: 4px; font-size: 15px; line-height: 1.55; }
+.edl-soon { margin-top: 12px; text-align: center; font-weight: 600; color: var(--forest-mid); }
+
+/* ---------- Guarantee ---------- */
+.edl-promise {
+  max-width: 980px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: clamp(24px, 4vw, 48px);
+  align-items: center;
+  padding: clamp(28px, 4vw, 48px);
+  background: var(--mc-aqua);
+  border: 1px solid var(--mc-line-2);
+}
+.edl-promise-seal svg { width: clamp(96px, 12vw, 140px); height: auto; }
+.edl-promise-seal path:first-child { fill: var(--forest); }
+.edl-seal-tick { fill: none; stroke: var(--teal-light); stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+@media (prefers-reduced-motion: no-preference) {
+  .edl-promise-seal svg { animation: edlSeal 2.4s ease-in-out infinite; }
+}
+@keyframes edlSeal {
+  0%, 100% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(53, 189, 200, 0)); }
+  50% { transform: scale(1.06); filter: drop-shadow(0 0 14px rgba(53, 189, 200, 0.55)); }
+}
+.edl-promise .mc-kicker { color: var(--forest-mid); }
+.edl-promise h2 em { color: var(--forest-mid); }
+.edl-promise-if { margin-top: 20px; list-style: none; counter-reset: pr; }
+.edl-promise-if li {
+  counter-increment: pr;
+  position: relative;
+  padding: 6px 0 6px 38px;
+  font-size: 17px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.edl-promise-if li::before {
+  content: counter(pr);
+  position: absolute;
+  left: 0;
+  top: 5px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--white);
+  border: 1px solid var(--mc-line-2);
+  color: var(--forest-mid);
+  font-size: 13px;
+  font-weight: 700;
+}
+.edl-promise-then { margin-top: 14px; font-size: 17px; line-height: 1.6; }
+.edl-promise-then b { color: var(--ink); }
+.edl-promise-foot { margin-top: 10px; font-weight: 600; color: var(--forest-mid); }
+
+/* ---------- Who it's for ---------- */
+.edl-fit {
+  max-width: 1000px;
+  margin: 44px auto 0;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px;
+}
+.edl-fit > div { background: var(--white); border: 1px solid var(--mc-line); padding: clamp(24px, 3vw, 34px); }
+.edl-fit h3 { color: var(--ink); font-size: 21px; font-weight: 700; letter-spacing: -0.02em; }
+.edl-fit ul { margin-top: 14px; }
+.edl-fit li { position: relative; padding: 8px 0 8px 32px; font-size: 16px; line-height: 1.5; }
+.edl-fit li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+}
+.edl-fit-yes li::before {
+  background: var(--mc-aqua) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5' fill='none' stroke='%231A6872' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 13px no-repeat;
+}
+.edl-fit-no li::before {
+  background: #F6F0EE url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5 5l6 6M11 5l-6 6' fill='none' stroke='%23A14A3F' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center / 12px no-repeat;
+}
+.edl .edl-fit-no a { font-weight: 600; color: var(--forest-mid); }
+.edl-why15 { max-width: 44em; margin: 28px auto 0; text-align: center; font-size: 16px; line-height: 1.6; }
+.edl-why15 b { color: var(--ink); }
+
+/* ---------- Tablet ---------- */
+@media (max-width: 1024px) {
+  /* 6 tracks: each step spans 2, and steps 4 and 5 sit centred under the first row */
+  .edl-machine { grid-template-columns: repeat(6, 1fr); }
+  .edl-machine li { grid-column: span 2; }
+  .edl-machine li:nth-child(4) { grid-column: 2 / span 2; }
+  .edl-machine li:nth-child(4)::before { display: none; }
+}
+@media (max-width: 900px) {
+  .edl-builds, .edl-earn, .edl-weeks, .edl-opt-grid, .edl-fit { grid-template-columns: 1fr; }
+  .edl-promise { grid-template-columns: 1fr; text-align: left; }
+  .edl-promise-seal svg { width: 88px; }
+}
+
+/* ---------- Phone ---------- */
+@media (max-width: 720px) {
+  .edl .edl-info { grid-template-columns: repeat(2, 1fr); }
+  .edl .edl-info li:nth-child(3) { border-left: 0; }
+  .edl .edl-info li:nth-child(n + 3) { border-top: 1px solid var(--mc-line-2); }
+
+  .edl-machine { grid-template-columns: 1fr; gap: 10px; margin-top: 32px; }
+  .edl-machine li, .edl-machine li:nth-child(4) { grid-column: auto; }
+  .edl-machine li {
+    display: grid;
+    grid-template-columns: 38px 1fr;
+    gap: 0 14px;
+    text-align: left;
+    padding: 16px 18px;
+  }
+  .edl-step-n { grid-row: 1 / span 2; margin: 0; align-self: center; }
+  .edl-machine li + li::before { left: 37px; top: -10px; width: 2px; height: 10px; }
+  .edl-machine li:nth-child(4)::before { display: block; }
+  .edl-machine li > span:last-child { margin-top: 2px; }
+
+  .edl-weeks, .edl-builds, .edl-earn { margin-top: 32px; }
+  .edl-fit { margin-top: 32px; }
+  .edl-stack li { padding-left: 30px; }
+  .edl-total-price { flex-direction: column; align-items: center; gap: 2px; }
+
+  /* The shared phone rule keeps the bar up all the time; here it hides while another buy button shows */
+  .edl .mc-bar:not(.is-on) { transform: translateY(110%); }
+}
+
+/* The scroll reveal sets transform: none once a card is in; keep the hover lift on top of it */
+.edl .mc-reveal.is-in:is(.oo-call, .edl-week, .edl-earn article, .edl-builds article):hover { transform: translateY(-4px); }
+
+/* Hidden bar: also invisible to Tab and screen readers (visibility waits for the slide-out) */
+.edl .mc-bar { transition: transform 0.4s var(--ease-spring), visibility 0s linear 0.4s; }
+.edl .mc-bar:not(.is-on) { visibility: hidden; }
+.edl .mc-bar.is-on { visibility: visible; transition: transform 0.4s var(--ease-spring), visibility 0s; }
