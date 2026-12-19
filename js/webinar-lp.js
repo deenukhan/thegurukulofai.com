@@ -251,9 +251,9 @@
   /* ---------- Recent paid masterclass registrations ---------- */
   const bk = $('.bk');
   if (bk && window.fetch) {
-    const firstAt = performance.now() + 3000;
-    const SHOW = 5000, MAX = 6;
-    const gap = () => 15000 + Math.random() * 5000;
+    const started = performance.now();
+    const starts = [3000, 15000, 30000, 55000];
+    const duration = 5000;
     const checkout = $('dialog.mc-pay');
     const hide = () => bk.classList.remove('on');
     checkout?.addEventListener('mc:open', hide);
@@ -265,36 +265,28 @@
         if (!Array.isArray(data?.buyers)) return;
         const buyers = data.buyers.filter((b) => typeof b?.name === 'string' && b.name.trim());
         if (buyers.length < 3) return;
-        const received = Date.now();
-        const timeLabel = ({ minutes, hours, days }) => {
-          const elapsed = Math.floor((Date.now() - received) / 60000);
-          const initial = minutes ?? (hours != null ? hours * 60 : days * 1440);
-          if (!Number.isInteger(initial) || initial < 0) return '';
-          const age = initial + elapsed;
-          if (age < 1) return '<1 min ago';
-          if (age <= 120 && minutes != null) return age + ' min ago';
-          if (age < 1440) return Math.floor(age / 60) + ' hours ago';
-          const count = Math.floor(age / 1440);
-          return count === 1 ? '1 day ago' : count + ' days ago';
-        };
-        let shown = 0;
-        const next = () => {
-          if (shown >= Math.min(MAX, buyers.length)) return;
-          if (checkout?.open || document.hidden || $('.razorpay-container iframe')) {
-            setTimeout(next, 3000);
-            return;
+
+        const timeLabel = ({ minutes }) => {
+          if (Number.isInteger(minutes) && minutes >= 0 && minutes < 60) {
+            return minutes === 0 ? '<1 min ago' : minutes + ' min ago';
           }
-          const buyer = buyers[shown++];
-          $('b', bk).textContent = buyer.name;
-          $('em', bk).textContent = timeLabel(buyer);
-          bk.classList.add('on');
-          setTimeout(() => {
-            hide();
-            setTimeout(next, gap());
-          }, SHOW);
+          return '';
         };
-        // Count the network wait toward the initial three seconds.
-        setTimeout(next, Math.max(0, firstAt - performance.now()));
+
+        // Schedule against page start so fetching and display time don't shift later slots.
+        starts.forEach((offset, index) => {
+          const buyer = buyers[index];
+          if (!buyer) return;
+          const due = started + offset;
+          setTimeout(() => {
+            // Skip missed slots instead of replaying a queue after checkout or a background tab.
+            if (performance.now() - due >= duration || document.hidden || checkout?.open || $('.razorpay-container iframe')) return;
+            $('b', bk).textContent = buyer.name;
+            $('em', bk).textContent = timeLabel(buyer);
+            bk.classList.add('on');
+            setTimeout(hide, duration);
+          }, Math.max(0, due - performance.now()));
+        });
       })
       .catch(() => {});
   }

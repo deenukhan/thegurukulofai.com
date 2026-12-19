@@ -613,11 +613,11 @@ The page was `/book/` on its first evening; `.htaccess` sends those links on. It
   bonus values. The add-on is the real ₹499 recording + Vault, shown as optional.
 - The registration pop-up uses real paid seats from `api/razorpay/recent-buyers.php`. It excludes refunds, payments below ₹500,
   other products and opt-outs (email addresses in the private config's `recent_buyers.exclude`). It draws from the last 7 days,
-  expanding to 30 days if fewer than 5 distinct first names qualify. Fewer than 3 means no pop-up.
-- The private cache holds up to 8 names for 2 minutes. The server shuffles them for each visit, putting seats paid in the last
-  two hours first with their elapsed minutes. Older bookings show whole hours or days. The page masks the notice in Clarity
-  and shows up to 6 names once each, starting after 3 seconds, for 5 seconds each with 15–20 seconds between notices.
-  It pauses during checkout. Run `php scripts/masterclass/recent_buyers_test.php` to test with local SQLite data.
+  expanding to 30 days if fewer than 4 distinct first names qualify. Fewer than 3 means no pop-up.
+- The private cache holds up to 8 names for 2 minutes. Each visit gets up to 4 distinct names, shuffled within each group.
+  Bookings under an hour old show elapsed minutes. Older bookings only show the first name.
+  The notice is masked in Clarity. Each pop-up lasts 5 seconds, starting at 3, 15, 30 and 55 seconds after page initialization.
+  Slots during checkout or in a hidden tab are skipped. Run `php scripts/masterclass/recent_buyers_test.php` to test with local SQLite data.
 - Never name a class with `.mc` (masterclass.css owns it) or give a section `id="proof"`.
 
 ## Masterclass VSL pages (7 Dec 2026)

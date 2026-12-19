@@ -8,8 +8,8 @@ require_once __DIR__ . '/lib.php';
 require_once __DIR__ . '/store.php';
 
 const TG_RECENT_CACHE_SECONDS = 120;
-const TG_RECENT_MAX_MINUTES = 120;
-const TG_RECENT_MIN_WEEK = 5;
+const TG_RECENT_HOUR = 3600;
+const TG_RECENT_SLOTS = 4;
 const TG_RECENT_MIN_MONTH = 3;
 const TG_RECENT_MAX = 8;
 const TG_RECENT_MIN_PAISE = 50000;
@@ -81,15 +81,18 @@ function tg_recent_sample(PDO $pdo, array $config, int $now): array
         return [];
     }
     $week = array_filter($month, fn ($paid) => $paid >= $now - 7 * 86400);
-    $pool = count($week) >= TG_RECENT_MIN_WEEK ? $week : $month;
+    $pool = count($week) >= TG_RECENT_SLOTS ? $week : $month;
     if (count($pool) <= TG_RECENT_MAX) {
         return $pool;
     }
 
     // Keep recent seats in the sample even when there are many older bookings.
-    $recent = array_filter($pool, fn ($paid) => $paid >= $now - TG_RECENT_MAX_MINUTES * 60);
-    $older = array_diff_key($pool, $recent);
-    $names = array_merge(tg_recent_shuffle(array_keys($recent)), tg_recent_shuffle(array_keys($older)));
+    $recent = array_filter($week, fn ($paid) => $paid > $now - TG_RECENT_HOUR);
+    $names = array_merge(
+        tg_recent_shuffle(array_keys($recent)),
+        tg_recent_shuffle(array_keys(array_diff_key($week, $recent))),
+        tg_recent_shuffle(array_keys(array_diff_key($pool, $week)))
+    );
     return array_intersect_key($pool, array_flip(array_slice($names, 0, TG_RECENT_MAX)));
 }
 
@@ -114,23 +117,23 @@ function tg_recent_shuffle(array $names): array
 function tg_recent_public(array $sample, int $now): array
 {
     $recent = [];
-    $older = [];
+    $week = [];
+    $month = [];
     foreach ($sample as $name => $paid) {
         $age = $now - $paid;
         if ($age < 0 || $age > 30 * 86400) {
             continue;
         }
-        if ($age <= TG_RECENT_MAX_MINUTES * 60) {
+        if ($age < TG_RECENT_HOUR) {
             $recent[] = ['name' => $name, 'minutes' => intdiv($age, 60)];
+        } elseif ($age <= 7 * 86400) {
+            $week[] = ['name' => $name];
         } else {
-            // Older bookings only expose whole hours or days.
-            $older[] = $age < 86400
-                ? ['name' => $name, 'hours' => intdiv($age, 3600)]
-                : ['name' => $name, 'days' => intdiv($age, 86400)];
+            $month[] = ['name' => $name];
         }
     }
-    return count($recent) + count($older) >= TG_RECENT_MIN_MONTH
-        ? array_merge(tg_recent_shuffle($recent), tg_recent_shuffle($older)) : [];
+    $buyers = array_merge(tg_recent_shuffle($recent), tg_recent_shuffle($week), tg_recent_shuffle($month));
+    return count($buyers) >= TG_RECENT_MIN_MONTH ? array_slice($buyers, 0, TG_RECENT_SLOTS) : [];
 }
 
 if (!defined('TG_RECENT_NO_RUN')) {
