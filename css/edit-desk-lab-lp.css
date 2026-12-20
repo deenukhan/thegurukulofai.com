@@ -200,3 +200,14 @@
   .edw .edw-chat .edw-a { display: block !important; }
   .edw .edw-chat .edw-typing { display: none !important; }
 }
+
+/* QA fixes, 20 Dec */
+/* the webinar page gets these from masterclass.css, which this page doesn't load */
+@keyframes cdIn { from { transform: translateY(-100%); } to { transform: translateY(0); } }
+@keyframes cdOut { to { transform: translateY(100%); } }
+.edw .edw-review .tst span:nth-child(2) { white-space: normal; }
+.edw .edw-along small { white-space: normal; overflow: visible; line-height: 1.3; }
+@media (max-width: 640px) {
+  .edw .sticky .sinfo small { white-space: nowrap; font-variant-numeric: tabular-nums; }
+}
+.edw #price-card { scroll-margin-top: 70px; }
