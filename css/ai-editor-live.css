@@ -521,3 +521,12 @@
   .el .dock .p-only { display: inline; }
   .el .dock .d-only { display: none; }
 }
+
+/* Phones: keep the checkout on one screen (see the phone block in masterclass.css) */
+@media (max-width: 640px) {
+  .el .mc-pay { line-height: 1.4; }
+  .el .mc-pay h2 { font-size: 24px; }
+  .el .mc-pay-order-when { font-size: 12px; }
+  .el .mc-pay-note { margin-top: 6px; }
+  .el .mc-pay .mc-cta { box-shadow: 0 4px 0 var(--orange-3); }
+}
