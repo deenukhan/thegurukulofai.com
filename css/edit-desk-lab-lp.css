@@ -211,3 +211,6 @@
   .edw .sticky .sinfo small { white-space: nowrap; font-variant-numeric: tabular-nums; }
 }
 .edw #price-card { scroll-margin-top: 70px; }
+.edw .edw-review { height: auto; min-height: 196px; }
+.edw.edw-started .js-tb-label + .visually-hidden { display: none; }
+@media (max-width: 340px) { .edw .sticky .sinfo small { display: none; } }
