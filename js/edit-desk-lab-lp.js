@@ -50,6 +50,19 @@ const EDL = {
   const bar = $('.sticky');
   const barCta = bar && $('.cta', bar);
   if (bar && barCta) {
+    // Once the price is in full view, scrolling to it again would look like a dead
+    // button, so the bar pays instead. Anywhere else it scrolls to the price first.
+    const toPrice = barCta.getAttribute('href');
+    const inView = (el) => {
+      const r = el && el.getBoundingClientRect();
+      return !!r && r.top >= 0 && r.bottom <= bar.getBoundingClientRect().top;
+    };
+    barCta.addEventListener('click', () => {
+      const atPrice = inView($('#price-card .tkt [data-edl="price"]')) || inView(payNow);
+      barCta.href = EDL.payUrl && atPrice ? EDL.payUrl : toPrice;
+      // Back to the price link right after the tap, so it never stays on Razorpay.
+      setTimeout(() => { barCta.href = toPrice; }, 0);
+    });
     bar.addEventListener('click', (e) => {
       if (!e.target.closest('.cta')) barCta.click();
     });
