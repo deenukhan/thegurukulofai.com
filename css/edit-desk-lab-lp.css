@@ -91,8 +91,6 @@
 /* ---------- Price card ---------- */
 .edw .offer .get li { padding: 12px 0; }
 .edw .or .cta { font-size: 16px; }
-.edw .edw-soon { margin: 0; text-align: center; font-size: 14px; color: #ffd27a !important; }
-.edw .edw-soon:empty { display: none; }
 .edw .edw-fine { margin: 0; text-align: center; font-size: 12.5px !important; line-height: 1.5; color: #aab5cf !important; text-wrap: balance; }
 .edw .edw-fine a { color: #d5dcea; text-decoration: underline; }
 .edw .bonrow { padding: 36px 40px; }
@@ -210,7 +208,6 @@
 @media (max-width: 640px) {
   .edw .sticky .sinfo small { white-space: nowrap; font-variant-numeric: tabular-nums; }
 }
-.edw #price-card { scroll-margin-top: 70px; }
 .edw .edw-review { height: auto; min-height: 196px; }
 .edw.edw-started .js-tb-label + .visually-hidden { display: none; }
 @media (max-width: 340px) { .edw .sticky .sinfo small { display: none; } }

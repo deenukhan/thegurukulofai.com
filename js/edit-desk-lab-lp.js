@@ -1,17 +1,15 @@
 /* ==========================================================================
    THE EDIT DESK LAB, webinar look (/the-edit-desk-lab/): page behaviour.
    Same offer and payment as /edit-desk-lab/ (js/edit-desk-lab.js): prices here are
-   display only, and payment happens on the Razorpay Payment Page in EDL.payUrl.
+   display only, and payment happens on the Razorpay Payment Page. Every Book button
+   links straight to it in the HTML (a.js-pay), so one tap pays even before this file loads.
    The motion helpers follow js/webinar-lp.js, which this page does not load.
    ========================================================================== */
 
 const EDL = {
   price: 19999,
-  // The Razorpay Payment Page for the current batch (same link as /edit-desk-lab/).
-  // While empty, the price card's button says booking opens soon.
-  payUrl: 'https://pages.razorpay.com/editdesklab',
-  // First call of Batch 1: Saturday 2 January 2027, 3 PM IST. The clocks count down to it.
-  startsAt: '2027-01-02T15:00:00+05:30',
+  // First call of Batch 1: Wednesday 13 January 2027, 3 PM IST. The clocks count down to it.
+  startsAt: '2027-01-13T15:00:00+05:30',
 };
 
 (function () {
@@ -27,42 +25,12 @@ const EDL = {
   $$('[data-edl="price"]').forEach((el) => { el.textContent = Number(EDL.price).toLocaleString('en-IN'); });
   $$('[data-edl="year"]').forEach((el) => { el.textContent = String(new Date().getFullYear()); });
 
-  /* ---------- Buy buttons ---------- */
-  // Only the price card's button pays. Every other button scrolls to #pricing first,
-  // so nobody pays without seeing the price and "All sales are final".
-  const payNow = $('.js-pay-now');
-  if (payNow) {
-    if (EDL.payUrl) {
-      payNow.href = EDL.payUrl;
-      $$('.edl-when-open').forEach((el) => { el.hidden = false; });
-    } else {
-      const soon = $('.edw-soon');
-      payNow.addEventListener('click', (e) => {
-        e.preventDefault();
-        // Filled on click so screen readers announce it (the box is a live region)
-        if (soon) soon.textContent = 'Booking opens soon. The payment link for the first batch is being set up.';
-      });
-    }
-  }
-
-  // The booking bar is always on screen, as on the webinar page. A tap anywhere on it,
-  // the photo included, follows the bar's own link to the price card.
+  /* ---------- Booking bar ---------- */
+  // Always on screen, as on the webinar page. A tap anywhere on it, the photo included,
+  // opens the payment page like its button does.
   const bar = $('.sticky');
   const barCta = bar && $('.cta', bar);
-  if (bar && barCta) {
-    // Once the price is in full view, scrolling to it again would look like a dead
-    // button, so the bar pays instead. Anywhere else it scrolls to the price first.
-    const toPrice = barCta.getAttribute('href');
-    const inView = (el) => {
-      const r = el && el.getBoundingClientRect();
-      return !!r && r.top >= 0 && r.bottom <= bar.getBoundingClientRect().top;
-    };
-    barCta.addEventListener('click', () => {
-      const atPrice = inView($('#price-card .tkt [data-edl="price"]')) || inView(payNow);
-      barCta.href = EDL.payUrl && atPrice ? EDL.payUrl : toPrice;
-      // Back to the price link right after the tap, so it never stays on Razorpay.
-      setTimeout(() => { barCta.href = toPrice; }, 0);
-    });
+  if (barCta) {
     bar.addEventListener('click', (e) => {
       if (!e.target.closest('.cta')) barCta.click();
     });
@@ -87,7 +55,7 @@ const EDL = {
       // Batch 1 has started: hide the clocks and keep the fixed dates.
       body.classList.add('edw-started');
       const label = $('.js-tb-label');
-      if (label) label.textContent = 'Batch 1 started on Saturday, 2 January 2027';
+      if (label) label.textContent = 'Batch 1 started on Wednesday, 13 January 2027';
       clearInterval(timer);
       return;
     }
