@@ -13,24 +13,8 @@ return static function (array $d): array {
     $counted = array_values(array_filter($all, static fn(array $s): bool => $s['state'] === 'counted'));
     $sum = static fn(string $k): int => array_sum(array_map(static fn(array $s): int => (int) $s[$k], $counted));
 
-    // People, and who has paid only one of two parts. The same email or the same number is one
-    // person; a payment with neither goes by its name. Oldest first, each joins who it matches.
-    $person = $keys = [];
-    foreach (array_reverse($counted) as $s) {
-        $name = 'n:' . mb_strtolower($s['name']);
-        $mine = array_filter([$s['email'] !== '' ? 'e:' . $s['email'] : '', $s['phone'] !== '' ? 'p:' . $s['phone'] : '']);
-        $found = array_values(array_unique(array_intersect_key($keys, array_flip($mine ?: [$name]))));
-        $id = $found[0] ?? (int) $s['id'];
-        foreach ($keys as $k => $p) { // this payment ties two people we had together
-            $keys[$k] = in_array($p, $found, true) ? $id : $p;
-        }
-        $person = array_map(static fn(int $p): int => in_array($p, $found, true) ? $id : $p, $person);
-        $person[(int) $s['id']] = $id;
-        foreach ($mine as $k) {
-            $keys[$k] = $id;
-        }
-        $keys[$name] ??= $id;
-    }
+    // People, and who has paid only one of two parts.
+    $person = m_lab_people($counted);
     $who = static fn(array $s): int => $person[(int) $s['id']] ?? 0;
     $people = $parts = [];
     foreach ($counted as $s) {
@@ -53,7 +37,8 @@ return static function (array $d): array {
 
     $confirm = '';
     $here = admin_url(['view' => 'lab']);
-    $row = static function (array $s, string $actions) use ($half, $who): array {
+    $from = array_column(m_lab_sales($d), null, 'id');
+    $row = static function (array $s, string $actions) use ($half, $who, $from): array {
         $manual = $s['source'] === 'manual';
         $amount = h(money((int) $s['amount_paise']));
         if ((int) $s['refunded_paise'] > 0) {
@@ -69,6 +54,8 @@ return static function (array $d): array {
             h(when($s['paid_at'], $manual ? 'j M Y' : 'j M Y, g:i A')) . ($s['payment_id'] !== null ? '<small class="sub"><code>' . h($s['payment_id']) . '</code></small>' : ''),
             ($manual ? ui_pill('Paid directly', 'neutral') : ui_pill('Payment page', 'info')) . ($part ? ' ' . ui_pill(isset($half[$who($s)]) ? 'Part payment, one due' : 'Part payment', isset($half[$who($s)]) ? 'warn' : 'neutral') : '')
                 . ($s['note'] !== '' ? '<small class="sub">' . h($s['note']) . '</small>' : ''),
+            !isset($from[$s['id']]) ? '<span class="muted">—</span>' : ($from[$s['id']]['booking_id'] > 0 ? h(m_source(array_intersect_key($from[$s['id']], ['utm_source' => 1, 'utm_medium' => 1, 'utm_campaign' => 1, 'utm_content' => 1])))
+                : '<span class="muted">Not known</span><small class="sub">No masterclass booking found</small>'),
             $s['fee_paise'] === null ? '<span class="muted">To come</span>' : ((int) $s['fee_paise'] > 0 ? '−' . h(money((int) $s['fee_paise'])) : '<span class="muted">' . h(money(0)) . '</span>'),
             $actions,
         ];
@@ -88,11 +75,11 @@ return static function (array $d): array {
             $out[] = $row($s, $button('lab_count', $s, 'Count as L2'));
         }
     }
-    $cols = [['Buyer', 'nowrap'], ['Amount', 'num'], ['Paid', 'muted nowrap'], ['How', ''], ['Razorpay fee', 'num'], ['', 'num']];
+    $cols = [['Buyer', 'nowrap'], ['Amount', 'num'], ['Paid', 'muted nowrap'], ['How', ''], ['First came from', ''], ['Razorpay fee', 'num'], ['', 'num']];
     $lookCard = $look ? ui_card('Is this for the Edit Desk Lab?', ui_table($cols, $look, ['note' => 'These came through a Razorpay payment page, but the price or the details don\'t match what we know, so they are not counted yet. After a yes, later payments at the same price count by themselves.']),
         ['wide' => true, 'flush' => true, 'id' => 'look']) : '';
     $listCard = ui_card('Payments', ui_table($cols, $list, ['empty' => 'No L2 payments yet.', 'note' => 'Payment page sales show here by themselves, usually within a minute.']),
-        ['wide' => true, 'flush' => true, 'id' => 'payments', 'sub' => 'Newest first. All of these are in Revenue and Profit.']);
+        ['wide' => true, 'flush' => true, 'id' => 'payments', 'sub' => 'Newest first. All of these are in Revenue and Profit. First came from is what brought them to the masterclass.']);
 
     $today = substr(tg_ist($d['now']), 0, 10);
     $add = ui_post('lab_add', ['#' => 'payments'],

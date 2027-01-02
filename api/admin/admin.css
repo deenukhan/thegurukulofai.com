@@ -162,6 +162,27 @@ code { font: 12px var(--mono); color: var(--slate); }
 .segmented a:hover { color: var(--ink); background: var(--hover); }
 .segmented a.on { background: var(--nav-on); color: var(--on-nav); font-weight: 600; }
 
+/* One month: a menu (a plain <details>), with arrows once a month is picked. */
+.month-pick { position: relative; display: inline-flex; align-items: center; padding: 4px; background: var(--card); border-radius: 999px; box-shadow: var(--shadow); }
+.month-pick summary {
+  padding: 7px 14px; border-radius: 999px; color: var(--slate); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; list-style: none;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+.month-pick summary::-webkit-details-marker { display: none; }
+.month-pick summary::after { content: " ▾"; font-size: 11px; }
+.month-pick summary:hover, .month-step:hover:not(.off) { color: var(--ink); background: var(--hover); }
+.month-pick.on summary { background: var(--nav-on); color: var(--on-nav); font-weight: 600; }
+.month-pick summary:focus-visible, .month-step:focus-visible, .month-menu a:focus-visible { outline: none; box-shadow: 0 0 0 4px var(--ring); }
+.month-step { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 30px; border-radius: 999px; color: var(--slate); font-size: 18px; line-height: 1; text-decoration: none; }
+.month-step.off { opacity: 0.3; }
+.month-menu {
+  position: absolute; z-index: 30; top: calc(100% + 8px); left: 0; min-width: 210px; max-height: 320px; overflow-y: auto;
+  display: grid; gap: 2px; padding: 8px; background: var(--card); border-radius: 18px; box-shadow: 0 12px 36px rgb(0 0 0 / 0.16);
+}
+.month-menu a { padding: 9px 12px; border-radius: 12px; color: var(--ink); font-size: 13px; font-weight: 500; text-decoration: none; white-space: nowrap; }
+.month-menu a:hover { background: var(--hover); }
+.month-menu a.on { background: var(--nav-on); color: var(--on-nav); }
+
 /* Any dates: from, to, Show. Filled like the picker's chosen button when picked dates are showing. */
 .range-pick { display: inline-flex; align-items: center; gap: 2px; padding: 4px 4px 4px 8px; background: var(--card); border-radius: 999px; box-shadow: var(--shadow); }
 .range-pick > span { color: var(--muted); font-size: 13px; }
@@ -279,6 +300,7 @@ code { font: 12px var(--mono); color: var(--slate); }
 .card.flush .card-body > .chips,
 .card.flush .card-body > .toolbar { padding: 0 24px 16px; }
 .card.flush .card-body > .empty:last-child { padding-bottom: 32px; }
+.card.flush .card-body > .table-wrap:last-child { border-radius: 0 0 18px 18px; }
 .card-pad { padding: 10px 24px 4px; }
 .main > .card { margin-bottom: 14px; }
 /* Settings: the long WhatsApp card reads as two columns on a wide screen. */
@@ -291,6 +313,7 @@ td .sub + .pill { margin-top: 5px; }
 
 /* ---------- Tables ---------- */
 .table-wrap {
+  position: relative; /* keeps hidden labels in its cells inside the scroll box */
   overflow-x: auto;
   /* Scroll hints: a soft shadow shows at an edge only while there is more table that way. */
   background:
@@ -416,6 +439,8 @@ form.filters .field input, form.filters .field select { padding: 8px 12px; font-
 .cc-col:last-child .cc-bar {
   background: var(--bar-now) repeating-linear-gradient(-45deg, var(--bar-stripe) 0 3px, transparent 3px 8px);
 }
+/* A period that ended before today has no "today" bar. */
+.is-past .cc-col:last-child .cc-bar { background: var(--bar); }
 .cc-col::after {
   content: attr(data-tip);
   position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translate(-50%, 4px);
@@ -423,11 +448,11 @@ form.filters .field input, form.filters .field select { padding: 8px 12px; font-
   font-size: 12px; font-weight: 500; line-height: 1.45; white-space: pre; pointer-events: none;
   opacity: 0; transition: opacity 0.15s ease, transform 0.15s var(--ease); z-index: 5;
 }
-.cc-col:nth-child(-n+3)::after { left: 0; transform: translateY(4px); }
-.cc-col:nth-last-child(-n+3)::after { left: auto; right: 0; transform: translateY(4px); }
+.cc-col.tip-l::after { left: 0; transform: translateY(4px); }
+.cc-col.tip-r::after { left: auto; right: 0; transform: translateY(4px); }
 .cc-col:hover::after, .cc-col:focus-visible::after { opacity: 1; transform: translate(-50%, 0); }
-.cc-col:nth-child(-n+3):hover::after, .cc-col:nth-child(-n+3):focus-visible::after,
-.cc-col:nth-last-child(-n+3):hover::after, .cc-col:nth-last-child(-n+3):focus-visible::after { transform: none; }
+.cc-col.tip-l:hover::after, .cc-col.tip-l:focus-visible::after,
+.cc-col.tip-r:hover::after, .cc-col.tip-r:focus-visible::after { transform: none; }
 .cc-x { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); margin-left: 46px; padding-top: 10px; }
 .cc-x span { justify-self: center; color: var(--muted); font-size: 11px; white-space: nowrap; grid-row: 1; }
 
@@ -845,7 +870,11 @@ th.tick-col, td.tick-col { width: 48px; padding-right: 0; }
   .page-tools { width: 100%; }
   .segmented { width: 100%; overflow-x: auto; }
   .segmented a { flex: 1; text-align: center; padding: 7px 8px; }
-  .range-pick { width: 100%; }
+  .month-pick, .range-pick { width: 100%; }
+  .month-pick details { flex: 1; }
+  .month-pick summary { text-align: center; }
+  .month-menu { right: 0; }
+  .month-step { width: 44px; height: 36px; }
   .range-pick input[type="date"] { flex: 1; }
   .grid, .split { grid-template-columns: minmax(0, 1fr); }
   .card, .size-third, .size-two-thirds, .size-full { grid-column: 1 / -1; }
@@ -868,12 +897,12 @@ th.tick-col, td.tick-col { width: 48px; padding-right: 0; }
   .cc { --h: 180px; padding-top: 36px; }
   /* Phone: every column's tip shows at the top centre of the chart, so none pokes past the screen edge. */
   .cc-col { position: static; }
-  .cc-col::after, .cc-col:nth-child(-n+3)::after, .cc-col:nth-last-child(-n+3)::after {
+  .cc-col::after, .cc-col.tip-l::after, .cc-col.tip-r::after {
     left: 50%; right: auto; bottom: auto; top: -32px; transform: translateX(-50%);
   }
   .cc-col:hover::after, .cc-col:focus-visible::after,
-  .cc-col:nth-child(-n+3):hover::after, .cc-col:nth-child(-n+3):focus-visible::after,
-  .cc-col:nth-last-child(-n+3):hover::after, .cc-col:nth-last-child(-n+3):focus-visible::after { transform: translateX(-50%); }
+  .cc-col.tip-l:hover::after, .cc-col.tip-l:focus-visible::after,
+  .cc-col.tip-r:hover::after, .cc-col.tip-r:focus-visible::after { transform: translateX(-50%); }
   /* A conversation: the window state is in the page header, so the chat starts right away. */
   .is-thread .kpis { display: none; }
   .msg-preview { max-width: 100%; }

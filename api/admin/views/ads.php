@@ -17,9 +17,10 @@ return static function (array $d): array {
                 // Visits started on 29 Nov 2026, so a range with older sales can show more sales than visits.
                 h($r['views'] > 0 && $r['paid'] <= $r['views'] ? pct($r['paid'], $r['views']) : '—'),
                 h(money($r['gross'])),
+                $r['l2_gross'] > 0 ? h(money($r['l2_gross'])) : '<span class="muted">' . h(money(0)) . '</span>',
             ];
         }
-        return ui_table([['Name', ''], ['Visits', 'num'], ['Sales', 'num'], ['Visit to sale', 'num'], ['Revenue', 'num']],
+        return ui_table([['Name', ''], ['Visits', 'num'], ['Sales', 'num'], ['Visit to sale', 'num'], ['L1 revenue', 'num'], ['L2 revenue', 'num']],
             $out, ['empty' => $empty]);
     };
 
@@ -35,6 +36,11 @@ return static function (array $d): array {
     [$condP, $argsP] = in_range($d['range'], 'paid_at');
     $fromAds = row($pdo, "SELECT COALESCE(SUM(" . m_seat_sql() . "), 0) AS seats, COALESCE(SUM(amount_paise), 0) AS gross FROM " . m_credited_bookings() . " b
         WHERE product IN (?, ?) AND status = 'paid' AND {$isAd} AND {$condP}", array_merge(m_products($d), $argsP));
+
+    // L2 payments of people an ad brought to the masterclass.
+    $l2Ads = m_lab_tagged($d, "''", $isAd);
+    $l2Back = m_lab_sum($l2Ads); // after refunds, as on Overview and Profit
+    $l2People = m_lab_count($l2Ads);
 
     // ---- Spend from Meta, when connected ----
     $spend = null;
@@ -66,9 +72,11 @@ return static function (array $d): array {
     $seats = (int) $fromAds['seats'];
     $body = ui_kpis([
         ['label' => 'Ad spend', 'value' => $spend === null ? '<span class="muted">—</span>' : h(money($spend)), 'note' => $spend === null ? 'Not connected yet' : ($spend > 0 ? money(m_with_gst($spend)) . ' with GST · ' : '') . $d['range']['label']],
-        ['label' => 'Seats from ads', 'value' => h(num($seats)), 'note' => pct($seats, $s['seats']) . ' of all seats (Meta campaign tag)'],
+        ['label' => 'Seats from ads', 'value' => h(num($seats)), 'note' => pct($seats, $s['seats']) . ' of all seats (Meta campaign tag)',
+         'note2' => $l2People > 0 ? $l2People . ($l2People === 1 ? ' person' : ' people') . ' from ads bought L2' : ''],
         ['label' => 'Cost per seat', 'value' => $spend !== null && $seats > 0 ? h(money(intdiv($spend, $seats))) : '<span class="muted">—</span>', 'note' => 'Spend ÷ seats from ads'],
-        ['label' => 'Return on ad spend', 'value' => $spend ? h(number_format((int) $fromAds['gross'] / $spend, 2) . '×') : '<span class="muted">—</span>', 'note' => 'Revenue from ads ÷ spend'],
+        ['label' => 'Return on ad spend', 'value' => $spend ? h(m_times((int) $fromAds['gross'], $spend, 2)) : '<span class="muted">—</span>', 'note' => 'L1 only: revenue from ads ÷ spend',
+         'note2' => $spend ? 'With L2 ' . m_times((int) $fromAds['gross'] + $l2Back, $spend, 2) : ''],
     ]);
 
     // ---- Purchases sent to Meta by the server ----
@@ -86,7 +94,7 @@ return static function (array $d): array {
     $capiCard = ui_card('Purchases reported to Meta', $capi, ['size' => 'third', 'sub' => 'From the server, so ad blockers can\'t hide them']);
 
     $splitCard = ui_card('Ads vs organic', $table($split, 'No visits or bookings in this period.', 'No tag (old DM links, typed address, plain shared links)'),
-        ['wide' => true, 'flush' => true, 'sub' => 'Ads are links with Meta\'s campaign ID; organic is every other tagged link (reel DMs, bio). Visits are counted from 29 Nov 2026.',
+        ['wide' => true, 'flush' => true, 'sub' => 'Ads are links with Meta\'s campaign ID; organic is every other tagged link (reel DMs, bio). Visits are counted from 29 Nov 2026. L2 revenue counts for what first brought that person to the masterclass.',
          'action' => ui_button('Each reel', admin_url(['view' => 'reels', 'range' => $d['range']['key'] !== '30d' ? $d['range']['key'] : '']), 'quiet', 'arrow')]);
     $campaignCard = ui_card('Ads: by campaign', $table($campaigns, 'No ad visits or sales in this period.'), ['size' => 'two-thirds', 'flush' => true, 'sub' => 'Meta campaign ID, from the ad link']);
     $adCard = ui_card('Ads: by ad', $table($ads, 'No ad visits or sales in this period.', 'No ad ID'), ['wide' => true, 'flush' => true, 'sub' => 'Meta ad ID, from the ad link. The same IDs are in Ads Manager.']);

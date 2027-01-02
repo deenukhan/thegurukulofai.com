@@ -238,7 +238,8 @@ if (!$dry && $pdo !== null) {
     }
 }
 
-// Retention: unpaid leads who never ticked the offers box, older than the limit.
+// Retention: unpaid leads who never ticked the offers box, older than the limit. Somebody who paid for the
+// Edit Desk Lab is a customer, and their form says which ad or reel first brought them, so they stay.
 $deleted = 0;
 if (!$dry && $keepDays > 0) {
     try {
@@ -247,7 +248,9 @@ if (!$dry && $keepDays > 0) {
               AND (marketing_optin = 0 OR email_unsub_at IS NOT NULL)
               AND bought_1on1 = 0
               AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.contact_id = contacts.id
-                              AND (b.status = 'paid' OR b.created_at >= NOW() - INTERVAL ? DAY))");
+                              AND (b.status = 'paid' OR b.created_at >= NOW() - INTERVAL ? DAY))"
+            . ($labDb === null ? '' : " AND NOT EXISTS (SELECT 1 FROM offer_sales o WHERE o.state <> 'not'
+                              AND ((o.email <> '' AND o.email = contacts.email) OR (o.phone <> '' AND o.phone = contacts.phone)))"));
         $delete->execute([$keepDays, $keepDays]);
         $deleted = $delete->rowCount();
     } catch (Throwable $e) {

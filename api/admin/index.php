@@ -38,8 +38,8 @@ require __DIR__ . '/lib/keep.php';
 $config = rp_config();
 date_default_timezone_set('Asia/Kolkata'); // the store keeps IST times
 
-const ADMIN_CSS_VERSION = 32;
-const ADMIN_JS_VERSION = 1; // admin.js, the sidebar's scroll keeper: bump when it changes
+const ADMIN_CSS_VERSION = 33;
+const ADMIN_JS_VERSION = 2; // admin.js, the sidebar's scroll keeper and the month menu: bump when it changes
 
 header('Cache-Control: no-store');
 header('X-Robots-Tag: noindex, nofollow');
@@ -469,6 +469,22 @@ if ($section['range']) {
             . h(admin_url(['range' => $rk === '30d' ? '' : $rk] + $keep)) . '">' . h($r['label']) . '</a>';
     }
     $tools .= '</nav>';
+    // Or one month: a menu of months, with arrows to the month before and after once one is picked.
+    $months = admin_months($now);
+    $at = array_search($d['range']['month'], $months, true);
+    $thisMonth = (new DateTimeImmutable('@' . $now))->setTimezone(ist())->format('Y-m-d');
+    $step = static function (?string $month, string $label, string $arrow) use ($keep): string {
+        return $month === null ? '<span class="month-step off" aria-hidden="true">' . $arrow . '</span>'
+            : '<a class="month-step" href="' . h(admin_url(['range' => $month] + $keep)) . '" aria-label="' . h($label . ', ' . (new DateTimeImmutable($month . '-01', ist()))->format('F Y')) . '">' . $arrow . '</a>';
+    };
+    $menu = '';
+    foreach ($months as $m) {
+        $on = $m === $d['range']['month'];
+        $menu .= '<a' . ($on ? ' class="on" aria-current="true"' : '') . ' href="' . h(admin_url(['range' => $m] + $keep)) . '">' . h(admin_month_label($m, $thisMonth)) . '</a>';
+    }
+    $tools .= '<nav class="month-pick' . ($at !== false ? ' on' : '') . '" aria-label="Month">' . ($at !== false ? $step($months[$at + 1] ?? null, 'Month before', '‹') : '')
+        . '<details><summary>' . h($at !== false ? (new DateTimeImmutable($months[$at] . '-01', ist()))->format('F Y') : 'By month') . '</summary><div class="month-menu">' . $menu . '</div></details>'
+        . ($at !== false ? $step($months[$at - 1] ?? null, 'Month after', '›') : '') . '</nav>';
     // Or any dates: a plain form (no script). Empty "from" for all time; "to" is today unless picked.
     $r = $d['range'];
     $todayYmd = (new DateTimeImmutable('@' . $now))->setTimezone(ist())->format('Y-m-d');
@@ -476,7 +492,7 @@ if ($section['range']) {
     foreach (array_diff_key($keep, ['from' => 1, 'to' => 1, 'auto' => 1]) as $name => $value) {
         $hidden .= '<input type="hidden" name="' . h((string) $name) . '" value="' . h((string) $value) . '">';
     }
-    $tools .= '<form class="range-pick' . ($r['custom'] ? ' on' : '') . '" method="get" action="./" aria-label="Pick dates">' . $hidden
+    $tools .= '<form class="range-pick' . ($r['custom'] && $r['month'] === null ? ' on' : '') . '" method="get" action="./" aria-label="Pick dates">' . $hidden
         . '<label class="visually-hidden" for="range-from">From</label>'
         . '<input type="date" id="range-from" name="from" value="' . h((string) ($r['day'] ?? '')) . '" max="' . h($todayYmd) . '" required>'
         . '<span aria-hidden="true">–</span>'
@@ -533,6 +549,8 @@ admin_document($page['title'], '<a class="skip" href="#main">Skip to content</a>
     . ($tools !== '' ? '<div class="page-tools">' . $tools . '</div>' : '') . '</header>'
     . $flashHtml . $page['body']
     . '<footer class="page-foot">All times IST · Every change is logged · Loaded ' . h(date('j M, g:i A', $now)) . '</footer></main></div>',
+    // is-past: the picked days ended before today, so no chart bar is today's.
     // is-after: a page after a change (it has a message) skips the entry motion. The page class never says
     // "ads": ad blockers hide a body classed view-ads (2 Dec 2026), so the Ads page is page-campaigns.
-    trim('page-' . str_replace('ads', 'campaigns', $key) . ' ' . $page['class'] . ($flashHtml !== '' ? ' is-after' : '')), (int) $page['refresh']);
+    trim('page-' . str_replace('ads', 'campaigns', $key) . ' ' . $page['class'] . ($flashHtml !== '' ? ' is-after' : '')
+        . ($section['range'] && $d['range']['until'] !== null && $d['range']['until'] < (new DateTimeImmutable('@' . $now))->setTimezone(ist())->format('Y-m-d') ? ' is-past' : '')), (int) $page['refresh']);

@@ -112,6 +112,13 @@ return static function (array $d): array {
             $events[] = [$ts($m['sent_at']), 2, $m['sent_at'], 'Checkout coupon sent ' . ($m['channel'] === 'whatsapp' ? 'on WhatsApp' : 'by email'),
                 $m['code'] !== '' ? 'Code ' . $m['code'] : 'Their personal coupon', ''];
         }
+        $l2Sales = m_lab_of($d, (string) $p['email'], (string) $p['phone']);
+        $l2Paid = m_lab_sum($l2Sales);
+        foreach ($l2Sales as $s) {
+            $events[] = [$ts($s['paid_at']), 3, $s['paid_at'], 'Paid ' . money((int) $s['amount_paise']) . ' for the Edit Desk Lab (L2)',
+                implode(' · ', array_filter([$s['source'] === 'manual' ? 'Paid directly' : 'On the payment page', (int) $s['price_paise'] === TG_LAB_PART ? 'one part of two' : '',
+                    (int) $s['refunded_paise'] > 0 ? money((int) $s['refunded_paise']) . ' refunded since' : ''])), ''];
+        }
         usort($events, static fn($a, $b) => [$a[0], $a[1]] <=> [$b[0], $b[1]]);
         $story = '<ol class="timeline">';
         foreach ($events as [, $kind, $at, $what, $detail, $gap]) {
@@ -122,9 +129,6 @@ return static function (array $d): array {
         $story .= '</ol>';
         $storyCard = $events ? ui_card('Their story', $story, ['size' => 'two-thirds', 'sub' => 'Every form, coupon and payment, oldest first']) : '';
 
-        $labDb = tg_lab_db($d['config']);
-        $l2Paid = $labDb === null ? 0 : (int) value($labDb, "SELECT COALESCE(SUM(amount_paise - refunded_paise), 0) FROM offer_sales
-            WHERE state = 'counted' AND ((email <> '' AND email = ?) OR (phone <> '' AND phone = ?))", [(string) $p['email'], (string) $p['phone']]);
         $facts = ui_facts([
             ['Email', h($p['email'])],
             ['WhatsApp', m_whatsapp((string) $p['phone'])],
@@ -184,7 +188,7 @@ return static function (array $d): array {
 
         return [
             'title' => $p['name'] !== '' ? $p['name'] : $p['email'],
-            'intro' => count($paid) > 0 ? 'Buyer · ' . money($spent) . ' paid in all' : 'Lead · has not paid yet',
+            'intro' => count($paid) > 0 ? 'Buyer · ' . money($spent + $l2Paid) . ' paid in all' . ($l2Paid > 0 ? ', ' . money($l2Paid) . ' of it for L2' : '') : ($l2Paid > 0 ? 'L2 buyer · ' . money($l2Paid) . ' paid' : 'Lead · has not paid yet'),
             'back'  => ['People', admin_url(['view' => 'people'])],
             'body'  => ui_grid(...array_filter([$confirm, $storyCard, $about, $history, $mailCard])),
         ];
@@ -221,13 +225,23 @@ return static function (array $d): array {
     if (($_GET['export'] ?? '') === 'csv') {
         $all = rows($pdo, $sql, $args);
         tg_audit($d['config'], admin_actor(), 'export_csv', 'people: ' . count($all) . ' rows' . ($show !== '' ? ', ' . $show : ''));
+        // One person can be two contacts (two emails, one number). Here each L2 payment is on one row only, the
+        // contact it is credited to when that one is in the list, so the column adds up.
+        $inList = array_flip(array_column($all, 'contact_id'));
+        $used = [];
+        $l2Of = static function (array $p) use ($d, $inList, &$used): int {
+            $mine = array_filter(m_lab_of($d, (string) $p['email'], (string) $p['phone']), static fn(array $s): bool => !isset($used[$s['id']])
+                && ($s['contact_id'] === (int) $p['contact_id'] || !isset($inList[$s['contact_id']])));
+            $used += array_flip(array_column($mine, 'id'));
+            return m_lab_sum($mine);
+        };
         $lines = [];
         foreach ($all as $p) {
             $lines[] = [$p['name'], $p['email'], tg_phone_full((string) $p['phone']), (int) $p['paid'] > 0 ? 'buyer' : ((int) $p['later'] > 0 ? 'recording only' : 'lead'),
                 (int) $p['bookings'], number_format($p['spent'] / 100, 2, '.', ''), $p['marketing_optin'] && !$p['email_unsub_at'] ? 'yes' : 'no',
-                $p['created_at']];
+                $p['created_at'], number_format($l2Of($p) / 100, 2, '.', '')];
         }
-        send_csv('masterclass-people-' . date('Y-m-d') . '.csv', ['name', 'email', 'whatsapp', 'type', 'bookings', 'paid_rs', 'offers_optin', 'first_seen'], $lines);
+        send_csv('masterclass-people-' . date('Y-m-d') . '.csv', ['name', 'email', 'whatsapp', 'type', 'bookings', 'paid_rs', 'offers_optin', 'first_seen', 'l2_paid_rs'], $lines);
     }
 
     $totals = row($pdo, "SELECT COUNT(*) AS people,
@@ -251,7 +265,8 @@ return static function (array $d): array {
             m_person($p) . '<small class="sub">' . h($p['email']) . '</small>',
             m_whatsapp((string) $p['phone']),
             (int) $p['paid'] > 0 ? ui_pill((int) $p['paid'] > 1 ? 'Buyer ×' . (int) $p['paid'] : 'Buyer', 'good') : ((int) $p['later'] > 0 ? ui_pill('Recording only', 'good') : ui_pill('Lead', 'neutral')),
-            (int) $p['paid'] + (int) $p['later'] > 0 ? h(money((int) $p['spent'])) : '<span class="muted">—</span>',
+            ((int) $p['paid'] + (int) $p['later'] > 0 ? h(money((int) $p['spent'])) : '<span class="muted">—</span>')
+                . (($l2 = m_lab_sum(m_lab_of($d, (string) $p['email'], (string) $p['phone']))) > 0 ? '<small class="sub">+ L2 ' . h(money($l2)) . '</small>' : ''),
             $p['email_unsub_at'] ? ui_pill('Unsubscribed', 'warn') : ($p['marketing_optin'] ? ui_pill('Yes', 'good') : '<span class="muted">No</span>'),
             h(when($p['last_at'] ?? $p['created_at'])),
         ];

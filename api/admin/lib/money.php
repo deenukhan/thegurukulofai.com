@@ -47,6 +47,164 @@ function m_cost_between(array $c, string $start, string $end): int
     return $sum;
 }
 
+/**
+ * Who paid which L2 payment: sale id => person id. The same email or the same number is one
+ * person; a payment with neither goes by its name. $sales is newest first.
+ */
+function m_lab_people(array $sales): array
+{
+    $person = $keys = [];
+    foreach (array_reverse($sales) as $s) { // oldest first, each joins who it matches
+        $name = 'n:' . mb_strtolower($s['name']);
+        $mine = array_filter([$s['email'] !== '' ? 'e:' . $s['email'] : '', $s['phone'] !== '' ? 'p:' . $s['phone'] : '']);
+        $found = array_values(array_unique(array_intersect_key($keys, array_flip($mine ?: [$name]))));
+        $id = $found[0] ?? (int) $s['id'];
+        foreach ($keys as $k => $p) { // this payment ties two people we had together
+            $keys[$k] = in_array($p, $found, true) ? $id : $p;
+        }
+        $person = array_map(static fn(int $p): int => in_array($p, $found, true) ? $id : $p, $person);
+        $person[(int) $s['id']] = $id;
+        foreach ($mine as $k) {
+            $keys[$k] = $id;
+        }
+        $keys[$name] ??= $id;
+    }
+    return $person;
+}
+
+/**
+ * Every L2 payment that counts, newest first, with person (m_lab_people) and where that person
+ * first came from: src (ads, organic or none), contact_id, booking_id and the utm_* tags. The Lab
+ * is sold to masterclass people on a Razorpay page that carries no tags, so an L2 sale is credited
+ * to what brought the person to the masterclass (Deenu, 2 Jan 2027): their first paid booking
+ * with a source, else their first paid one, else a form they filled. Only bookings made by the
+ * day they paid for L2. Somebody we can't find there has src none and booking_id 0.
+ */
+function m_lab_sales(array $d): array
+{
+    static $list = null;
+    if ($list !== null) {
+        return $list;
+    }
+    $pdo = tg_lab_db($d['config']);
+    $list = $pdo === null ? [] : rows($pdo, "SELECT * FROM offer_sales WHERE state = 'counted' ORDER BY paid_at DESC, id DESC");
+    if (!$list) {
+        return $list;
+    }
+    $person = m_lab_people($list);
+    $find = $args = $who = $firstPaid = [];
+    foreach ($list as $s) {
+        $p = $person[(int) $s['id']];
+        $firstPaid[$p] = substr((string) $s['paid_at'], 0, 10); // ends on the oldest
+        foreach (['email', 'phone'] as $k) {
+            if ($s[$k] !== '') {
+                $who[$k . ':' . mb_strtolower($s[$k])] = $p;
+                $find[$k][$s[$k]] = true;
+            }
+        }
+    }
+    $or = [];
+    foreach ($find as $k => $values) {
+        $or[] = "c.{$k} IN (" . implode(', ', array_fill(0, count($values), '?')) . ')';
+        $args = array_merge($args, array_map('strval', array_keys($values)));
+    }
+    $best = [];
+    foreach ($or ? rows($pdo, 'SELECT b.id, b.contact_id, b.status, b.created_at, b.utm_source, b.utm_medium, b.utm_campaign, b.utm_content, c.email, c.phone,
+            CASE WHEN ' . m_ad_sql('b.') . " THEN 'ads' WHEN " . m_organic_sql('b.') . " THEN 'organic' ELSE 'none' END AS src
+        FROM " . m_credited_bookings() . ' b JOIN contacts c ON c.id = b.contact_id
+        WHERE b.product IN (?, ?) AND (' . implode(' OR ', $or) . ') ORDER BY b.created_at, b.id', array_merge(m_products($d), $args)) : [] as $b) {
+        $rank = ($b['status'] === 'paid' ? 2 : 0) + ($b['src'] !== 'none' ? 1 : 0);
+        foreach (array_unique(array_filter([$who['email:' . mb_strtolower((string) $b['email'])] ?? 0, $who['phone:' . $b['phone']] ?? 0])) as $p) {
+            if (substr((string) $b['created_at'], 0, 10) <= $firstPaid[$p] && $rank > ($best[$p]['rank'] ?? -1)) {
+                $best[$p] = ['rank' => $rank] + $b;
+            }
+        }
+    }
+    foreach ($list as $i => $s) {
+        $p = $person[(int) $s['id']];
+        $b = $best[$p] ?? [];
+        $list[$i] += ['person' => $p, 'src' => $b['src'] ?? 'none', 'booking_id' => (int) ($b['id'] ?? 0), 'contact_id' => (int) ($b['contact_id'] ?? 0)];
+        foreach (['source', 'medium', 'campaign', 'content'] as $c) {
+            $list[$i]['utm_' . $c] = (string) ($b['utm_' . $c] ?? '');
+        }
+    }
+    return $list;
+}
+
+/** The L2 payments inside the chosen period, newest first. */
+function m_lab_in_range(array $d): array
+{
+    $from = $d['range']['from'];
+    $to = $d['range']['to'] ?? null;
+    return array_values(array_filter(m_lab_sales($d), static fn(array $s): bool => ($from === null || $s['paid_at'] >= $from) && ($to === null || $s['paid_at'] < $to)));
+}
+
+/** How many people are behind some L2 payments. Somebody refunded in full is not counted. */
+function m_lab_count(array $sales): int
+{
+    return count(array_unique(array_column(array_filter($sales, static fn(array $s): bool => (int) $s['refunded_paise'] < (int) $s['amount_paise']), 'person')));
+}
+
+/**
+ * The period's L2 payments with name: what the SQL expression $expr over the tag columns gives
+ * for the person's first source, as in m_by_tag. Ones outside $where are left out.
+ */
+function m_lab_tagged(array $d, string $expr, string $where = '1 = 1'): array
+{
+    $sales = m_lab_in_range($d);
+    if (!$sales) {
+        return [];
+    }
+    $ids = implode(', ', array_unique(array_map(static fn(array $s): int => $s['booking_id'], $sales)));
+    $names = [];
+    foreach (rows($d['pdo'], "SELECT id, {$expr} AS name FROM (SELECT id, utm_source, utm_medium, utm_campaign, utm_content FROM " . m_credited_bookings() . " b WHERE id IN ({$ids})
+        UNION ALL SELECT 0, '', '', '', '') t WHERE {$where}") as $r) {
+        $names[(int) $r['id']] = (string) $r['name'];
+    }
+    $out = [];
+    foreach ($sales as $s) {
+        if (isset($names[$s['booking_id']])) {
+            $out[] = ['name' => $names[$s['booking_id']], 'buyer' => $s['name']] + $s;
+        }
+    }
+    return $out;
+}
+
+/** All L2 payments of one person in the contacts list, by email or number, newest first. */
+function m_lab_of(array $d, string $email, string $phone): array
+{
+    $email = mb_strtolower($email);
+    $mine = [];
+    foreach (m_lab_sales($d) as $s) {
+        if (($s['email'] !== '' && mb_strtolower($s['email']) === $email) || ($s['phone'] !== '' && $s['phone'] === $phone)) {
+            $mine[$s['person']] = true;
+        }
+    }
+    return $mine ? array_values(array_filter(m_lab_sales($d), static fn(array $s): bool => isset($mine[$s['person']]))) : [];
+}
+
+/** What some L2 payments come to, after refunds. */
+function m_lab_sum(array $sales): int
+{
+    return array_sum(array_map(static fn(array $s): int => (int) $s['amount_paise'] - (int) $s['refunded_paise'], $sales));
+}
+
+/** "1.4×": money back for each rupee of ad spend. */
+function m_times(int $gross, int $spend, int $decimals = 1): string
+{
+    return $spend > 0 ? number_format($gross / $spend, $decimals) . '×' : '—';
+}
+
+/**
+ * "Ad return: L1 1.4× · with L2 1.6×", from m_money_sum. L1 is masterclass sales from ads ÷ ad
+ * spend; with L2 adds what people an ad brought to the masterclass paid for L2, after refunds. Organic and
+ * untagged buyers are in neither, so they never flatter the ads.
+ */
+function m_return_note(array $t): string
+{
+    return 'Ad return: L1 ' . m_times($t['ads_gross'], (int) $t['ads']) . ' · with L2 ' . m_times($t['ads_gross'] + $t['l2_ads_gross'], (int) $t['ads']);
+}
+
 /** L2 payments that count, per IST day: n, gross, fees, fee_missing, refunded. */
 function m_lab_days(array $config, string $from, string $to): array
 {
@@ -99,11 +257,11 @@ function m_offer_note(array $t): string
     return 'L1 ' . money($t['gross'] - $t['l2_gross']) . ' · L2 ' . money($t['l2_gross']);
 }
 
-/** "L1 ₹49,526 · L2 ₹65,818 · shared costs −₹11,613", under a profit figure: the parts that add up to it. */
+/** "L1 ₹49,526 · L2 ₹65,818 · shared costs −₹11,613", under a profit figure: the parts that add up to it. The minus never parts from its amount. */
 function m_profit_note(array $t): string
 {
     $o = m_money_offers($t);
-    return 'L1 ' . m_signed($o['l1']['left']) . ' · L2 ' . m_signed($o['l2']['left']) . ($o['shared']['left'] !== 0 ? ' · shared costs ' . m_signed($o['shared']['left']) : '');
+    return 'L1 ' . m_signed($o['l1']['left']) . ' · L2 ' . m_signed($o['l2']['left']) . ($o['shared']['left'] !== 0 ? ' · shared costs ' . str_replace('−', "−\u{2060}", m_signed($o['shared']['left'])) : '');
 }
 
 /** The Overview's "Where the money came from": revenue as a bar per offer, with what it leaves. */
@@ -139,6 +297,68 @@ function m_offer_table(array $t): string
     $rows[] = ['<strong>Total</strong>', '<strong>' . h(money($t['gross'])) . '</strong>', $less($t['fees'] + $t['refunded']), $t['ads'] === null ? $none : $less((int) $t['ads']),
         $less($t['wa'] + $t['cost']), $left($t['profit'])];
     return ui_table([['Offer', ''], ['Revenue', 'num'], ['Fees and refunds', 'num'], ['Ad spend', 'num'], ['Other costs', 'num'], [$t['profit_full'] ? 'Left' : 'Left before ads', 'num']], $rows);
+}
+
+/**
+ * Every month since the first sale, newest first: [month (Y-m), label, sums of m_money_sum]. This
+ * month counts up to today. $withAds false leaves Meta out, for a page that shows revenue only.
+ * The months add up to All time.
+ */
+function m_months(array $d, bool $withAds): array
+{
+    $today = (new DateTimeImmutable('@' . $d['now']))->setTimezone(ist())->format('Y-m-d');
+    [$start] = m_money_period(['range' => ['day' => null, 'until' => null]] + $d);
+    $money = m_money_days($d, $start, $today, $withAds);
+    $out = [];
+    for ($m = new DateTimeImmutable(substr($today, 0, 7) . '-01', ist()); $m->format('Y-m') >= substr($start, 0, 7); $m = $m->modify('-1 month')) {
+        $out[] = [$m->format('Y-m'), admin_month_label($m->format('Y-m'), $today), m_money_sum($money, $m->format('Y-m-d'), min($m->format('Y-m-t'), $today))];
+    }
+    return $out;
+}
+
+/** The name cell of a month: opens this page for that month, when the picker has it. */
+function m_month_link(array $d, string $month, string $label): string
+{
+    return $month < ADMIN_FIRST_MONTH ? '<strong>' . h($label) . '</strong>'
+        : '<a class="person" href="' . h(admin_url(['view' => $d['view'] === 'overview' ? '' : $d['view'], 'range' => $month])) . '">' . h($label) . '</a>';
+}
+
+/** The Overview's "Month by month": revenue of the last 12 months, L1 and L2. */
+function m_month_revenue(array $d): string
+{
+    $rows = [];
+    foreach (array_slice(m_months($d, false), 0, 12) as [$month, $label, $t]) {
+        $rows[] = [m_month_link($d, $month, $label), '<strong>' . h(money($t['gross'])) . '</strong>', h(money($t['gross'] - $t['l2_gross'])), h(money($t['l2_gross'])), h(num($t['seats']))];
+    }
+    return ui_table([['Month', 'nowrap'], ['Revenue', 'num'], ['L1 revenue', 'num'], ['L2 revenue', 'num'], ['Seats', 'num']], $rows);
+}
+
+/** The Profit page's "Month by month": revenue, costs, profit and ad return of each month, and all of them together. */
+function m_month_table(array $d): string
+{
+    $months = m_months($d, true);
+    $adsOk = $months && $months[0][2]['profit_full'];
+    $less = static fn(int $paise): string => $paise > 0 ? '−' . h(money($paise)) : '<span class="muted">' . h(money(0)) . '</span>';
+    $none = '<span class="muted">—</span>';
+    $line = static fn(string $name, array $t): array => [$name, '<strong>' . h(money($t['gross'])) . '</strong>', h(money($t['gross'] - $t['l2_gross'])), h(money($t['l2_gross'])), h(num($t['seats'])),
+        $less($t['fees'] + $t['refunded']), $t['ads'] === null ? $none : $less((int) $t['ads']), $less($t['wa'] + $t['cost']),
+        '<strong class="' . ($t['profit'] < 0 ? 'tone-bad' : 'tone-good') . '">' . h(m_signed($t['profit'])) . '</strong>',
+        $t['ads'] > 0 ? h(m_times($t['ads_gross'], $t['ads'])) . '<small class="sub">with L2 ' . h(m_times($t['ads_gross'] + $t['l2_ads_gross'], $t['ads'])) . '</small>' : $none];
+    $rows = [];
+    $sum = [];
+    foreach ($months as [$month, $label, $t]) {
+        $rows[] = $line(m_month_link($d, $month, $label), $t);
+        foreach ($t as $k => $v) {
+            if (!is_array($v)) {
+                $sum[$k] = ($sum[$k] ?? 0) + (int) $v;
+            }
+        }
+    }
+    if (count($rows) > 1) {
+        $rows[] = $line('<strong>All time</strong>', ['ads' => $adsOk ? $sum['ads'] : null] + $sum);
+    }
+    return ui_table([['Month', 'nowrap'], ['Revenue', 'num'], ['L1 revenue', 'num'], ['L2 revenue', 'num'], ['Seats', 'num'], ['Fees and refunds', 'num'], ['Ad spend', 'num'], ['Other costs', 'num'],
+        [$adsOk ? 'Profit' : 'Before ads', 'num'], ['Ad return', 'num']], $rows);
 }
 
 /** A rupee amount typed by hand ("17,000", "₹ 17000.50") in paise, or null. Up to ₹1 crore. */

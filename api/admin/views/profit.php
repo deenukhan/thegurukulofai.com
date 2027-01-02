@@ -8,7 +8,7 @@
  */
 return static function (array $d): array {
     [$start, $end] = m_money_period($d);
-    $prev = m_money_before($d, $start, $end);
+    $prev = admin_range_before($d['range']);
     $chartStart = m_chart_days($d)[0]->format('Y-m-d');
     $money = m_money_days($d, min($start, $chartStart, $prev[0] ?? $start), $end);
     $t = m_money_sum($money, $start, $end);
@@ -32,11 +32,11 @@ return static function (array $d): array {
         foreach ($list as $r) {
             $lines[] = [$r['day'], $r['seats'], $rs($r['gross']), $rs($r['fees']), $r['fee_missing'], $rs($r['refunded']),
                 $adsOk ? $rs($r['ads']) : '', $rs($r['wa']), $rs($r['profit']), $r['later'],
-                $rs($r['gross'] - $r['l2_gross']), $rs($r['l2_gross']), $r['l2_n'], $rs($r['cost'])];
+                $rs($r['gross'] - $r['l2_gross']), $rs($r['l2_gross']), $r['l2_n'], $rs($r['cost']), $rs($r['ads_gross']), $rs($r['l2_ads_gross'])];
         }
         send_csv('masterclass-profit-' . date('Y-m-d') . '.csv', ['day', 'seats', 'revenue_rs', 'razorpay_fee_rs', 'fees_not_known_yet',
             'refunded_rs', 'meta_ad_spend_rs', 'whatsapp_estimate_rs', $adsOk ? 'profit_rs' : 'profit_before_ads_rs', 'recordings_later',
-            'l1_revenue_rs', 'l2_revenue_rs', 'l2_payments', 'running_costs_rs'], $lines);
+            'l1_revenue_rs', 'l2_revenue_rs', 'l2_payments', 'running_costs_rs', 'l1_from_ads_rs', 'l2_from_ads_rs'], $lines);
     }
 
     $split = m_money_split($d, $t, $start, $end);
@@ -45,7 +45,7 @@ return static function (array $d): array {
     $body = ui_kpis([
         ['label' => $adsOk ? 'Profit' : 'Profit before ads', 'value' => h(m_signed($t['profit'])),
          'note2' => m_profit_note($t),
-         'note3' => $organic['gross'] > 0 ? m_signed($organic['profit']) . ' from organic · ' . $organic['seats'] . ' seat' . ($organic['seats'] === 1 ? '' : 's') : 'No organic sales in this period',
+         'note3' => $organic['gross'] + $organic['l2_gross'] > 0 ? m_signed($organic['profit']) . ' from organic · ' . $organic['seats'] . ' seat' . ($organic['seats'] === 1 ? '' : 's') . ($organic['l2_gross'] > 0 ? ' + L2' : '') : 'No organic sales in this period',
          'note' => $adsOk ? 'After fees, refunds, ads, WhatsApp and running costs' : ($money['ads'] === 'error' ? 'Meta did not answer, so ads are left out' : 'Meta not connected, so ads are left out'),
          'trend' => $b !== null && $b['profit_full'] ? m_trend_profit($t['profit'], $b['profit'], $vs) : null],
         ['label' => 'Revenue', 'value' => h(money($t['gross'])), 'note' => m_offer_note($t),
@@ -75,9 +75,9 @@ return static function (array $d): array {
     $offerCard = ui_card('Where the money came from', m_offer_table($t), ['wide' => true, 'flush' => true, 'sub' => $d['range']['label'] . '. All Meta ads sell the masterclass, so ad spend sits with L1.',
         'action' => ui_button('L2 payments', admin_url(['view' => 'lab']), 'quiet', 'arrow')]);
 
-    // Where the L1 profit came from: ads, organic, no tag.
+    // Where the profit came from: ads, organic, no tag, with L1 and L2 apart.
     $srcRows = [];
-    foreach ([['ads', 'From ads', 'Meta campaign tag'], ['organic', 'Organic', 'Your tagged links: reel DMs, bio'], ['none', 'No tag', 'Typed address, old or plain links, and WhatsApp or email follow-ups with no ad or tagged link in the 30 days before']] as [$k, $label, $what]) {
+    foreach ([['ads', 'From ads', 'Meta campaign tag'], ['organic', 'Organic', 'Your tagged links: reel DMs, bio'], ['none', 'No tag', 'Typed address, old or plain links, and WhatsApp or email follow-ups with no ad or tagged link in the 30 days before. L2 buyers with no masterclass booking are here too']] as [$k, $label, $what]) {
         $n = $split[$k];
         $isAds = $k === 'ads';
         $profitCell = $k === 'none'
@@ -87,14 +87,15 @@ return static function (array $d): array {
             '<strong>' . h($label) . '</strong><small class="sub">' . h($what) . '</small>',
             h(num($n['seats'])) . ($n['later'] > 0 ? '<small class="sub">' . h('+ ' . m_later_text($n['later'])) . '</small>' : ''),
             h(money($n['gross'])),
+            $n['l2_gross'] > 0 ? h(money($n['l2_gross'])) . '<small class="sub">' . $n['l2_n'] . ' payment' . ($n['l2_n'] === 1 ? '' : 's') . '</small>' : '<span class="muted">' . money(0) . '</span>',
             ($n['fees'] + $n['refunded']) > 0 ? '−' . h(money($n['fees'] + $n['refunded'])) : '<span class="muted">' . money(0) . '</span>',
             $isAds ? ($adsOk ? ($t['ads'] > 0 ? '−' . h(money((int) $t['ads'])) : '<span class="muted">' . money(0) . '</span>') : '<span class="muted">—</span>') : '<span class="muted">—</span>',
             $isAds && !$adsOk ? '<span class="muted">' . h(m_signed($n['profit'])) . ' before ads</span>' : $profitCell,
         ];
     }
-    $srcCard = ui_card('Where the L1 profit came from', ui_table([['Source', 'cell-name'], ['Seats', 'num'], ['Revenue', 'num'], ['Fees and refunds', 'num'],
+    $srcCard = ui_card('Where the profit came from', ui_table([['Source', 'cell-name'], ['Seats', 'num'], ['L1 revenue', 'num'], ['L2 revenue', 'num'], ['Fees and refunds', 'num'],
         ['Ad spend', 'num'], ['Profit', 'num']], $srcRows),
-        ['wide' => true, 'flush' => true, 'sub' => 'Masterclass sales only, before WhatsApp and running costs. Organic counts only sales from your tagged links. "No tag" is kept apart, because some of those are ad buyers whose link tags Instagram dropped.']);
+        ['wide' => true, 'flush' => true, 'sub' => 'L1 and L2, before WhatsApp and running costs. An L2 sale counts for what first brought that person to the masterclass. Organic counts only sales from your tagged links. "No tag" is kept apart, because some of those are ad buyers whose link tags Instagram dropped.']);
 
     // Day by day.
     $less = static fn(int $paise): string => $paise > 0 ? '−' . money($paise) : '<span class="muted">' . money(0) . '</span>';
@@ -110,12 +111,14 @@ return static function (array $d): array {
             $less($r['wa']),
             $less($r['cost']),
             '<strong class="' . ($r['profit'] < 0 ? 'tone-bad' : '') . '">' . h(m_signed($r['profit'])) . '</strong>',
-            $adsOk && $r['ads'] > 0 ? h(number_format($r['ads_gross'] / $r['ads'], 1) . '×') : '<span class="muted">—</span>',
+            $adsOk && $r['ads'] > 0 ? h(m_times($r['ads_gross'], $r['ads'])) . ($r['l2_ads_gross'] > 0 ? '<small class="sub">with L2 ' . h(m_times($r['ads_gross'] + $r['l2_ads_gross'], $r['ads'])) . '</small>' : '') : '<span class="muted">—</span>',
         ];
     }
     $dayCard = ui_card('Day by day', ui_table([['Day', ''], ['Seats', 'num'], ['Revenue', 'num'], ['Razorpay fees', 'num'], ['Refunds', 'num'],
         ['Ad spend', 'num'], ['WhatsApp', 'num'], ['Running costs', 'num'], [$adsOk ? 'Profit' : 'Before ads', 'num'], ['Return', 'num']], $cells,
-        ['empty' => 'Nothing in this period.']), ['wide' => true, 'flush' => true, 'sub' => 'Newest first. Refunds sit on the day of the sale they belong to. Return is ad sales ÷ ad spend.']);
+        ['empty' => 'Nothing in this period.']), ['wide' => true, 'flush' => true, 'sub' => 'Newest first. Refunds sit on the day of the sale they belong to. Return is masterclass sales from ads ÷ ad spend; with L2 adds what L2 buyers from ads paid that day.']);
+
+    $monthCard = ui_card('Month by month', m_month_table($d), ['wide' => true, 'flush' => true, 'id' => 'months', 'sub' => 'Every month since the first sale, whatever period is picked above. Open a month to see all of it. Other costs are WhatsApp and the running costs.']);
 
     // ---- Running costs: what Deenu pays every month or paid once ----
     $confirm = '';
@@ -151,7 +154,7 @@ return static function (array $d): array {
         . ($addCost !== '' ? '<div class="card-pad">' . $addCost . '</div>' : ''), ['wide' => true, 'flush' => true, 'id' => 'costs', 'sub' => 'Zoom, tools, team: whatever you add here comes off the profit.']);
 
     return [
-        'body'    => $body . ui_grid(...array_filter([$confirm, $offerCard, $moneyCard, $chart, $srcCard, $costCard, $dayCard])),
+        'body'    => $body . ui_grid(...array_filter([$confirm, $offerCard, $monthCard, $moneyCard, $chart, $srcCard, $costCard, $dayCard])),
         'actions' => ui_button('Download CSV', admin_url(['view' => 'profit', 'range' => $d['range']['key'] === '30d' ? '' : $d['range']['key'], 'export' => 'csv']), 'quiet', 'download'),
     ];
 };

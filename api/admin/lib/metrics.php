@@ -51,17 +51,17 @@ function m_sales(array $d): array
 }
 
 /**
- * Sales in the period just before the chosen one, of the same length, for the trend
+ * Sales in the period just before the chosen one (admin_range_before), for the trend
  * chips. Null for "today" (a part day against a whole one misleads) and "all time".
  */
 function m_sales_before(array $d): ?array
 {
-    $days = $d['range']['days'];
-    if ($days === null || $days < 7 || $d['range']['from'] === null) {
+    $before = admin_range_before($d['range']);
+    if ($before === null) {
         return null;
     }
-    $to = new DateTimeImmutable($d['range']['from'], ist());
-    $from = $to->modify('-' . $days . ' days');
+    $from = new DateTimeImmutable($before[0], ist());
+    $to = (new DateTimeImmutable($before[1], ist()))->modify('+1 day');
     $seat = m_seat_sql();
     $r = row($d['pdo'], "SELECT COALESCE(SUM({$seat}), 0) AS seats, COALESCE(SUM({$seat} AND addon = 1), 0) AS addons, COALESCE(SUM(amount_paise), 0) AS gross
         FROM bookings WHERE product IN (?, ?) AND status = 'paid' AND paid_at >= ? AND paid_at < ?",
@@ -99,8 +99,8 @@ function m_chart_days(array $d): array
     return [$today->modify('-' . ($days - 1) . ' days'), $days];
 }
 
-/** Revenue per day as chart points. */
-function m_daily_revenue(array $d, string $where = '1 = 1'): array
+/** L1 revenue per day as chart points. $l2 adds some L2 payments (m_lab_tagged) to their days. */
+function m_daily_revenue(array $d, string $where = '1 = 1', array $l2 = []): array
 {
     [$start, $days] = m_chart_days($d);
     $byDay = [];
@@ -113,11 +113,12 @@ function m_daily_revenue(array $d, string $where = '1 = 1'): array
     for ($i = 0; $i < $days; $i++) {
         $day = $start->modify('+' . $i . ' days');
         $r = $byDay[$day->format('Y-m-d')] ?? ['seats' => 0, 'later' => 0, 'gross' => 0];
+        $lab = array_sum(array_map(static fn(array $s): int => str_starts_with((string) $s['paid_at'], $day->format('Y-m-d')) ? (int) $s['amount_paise'] : 0, $l2));
         $points[] = [
             'label' => $day->format('j M'),
-            'value' => (int) $r['gross'],
-            'tip'   => $day->format('D j M') . ': ' . money((int) $r['gross']) . ' · ' . (int) $r['seats'] . ' seat' . ((int) $r['seats'] === 1 ? '' : 's')
-                . ((int) $r['later'] > 0 ? ' + ' . m_later_text((int) $r['later']) : ''),
+            'value' => (int) $r['gross'] + $lab,
+            'tip'   => $day->format('D j M') . ': ' . money((int) $r['gross'] + $lab) . ' · ' . (int) $r['seats'] . ' seat' . ((int) $r['seats'] === 1 ? '' : 's')
+                . ((int) $r['later'] > 0 ? ' + ' . m_later_text((int) $r['later']) : '') . ($lab > 0 ? ' · L2 ' . money($lab) : ''),
         ];
     }
     return $points;
@@ -134,7 +135,7 @@ function m_axis_money(float $paise): string
     };
 }
 
-/** The funnel inside the period: visits, pop-ups, forms, payment windows, paid. */
+/** The funnel inside the period: visits, pop-ups, forms, payment windows, paid, and l2: people who paid for the Edit Desk Lab. */
 function m_funnel(array $d): array
 {
     [$condE, $argsE] = in_range($d['range'], 'day');
@@ -149,6 +150,7 @@ function m_funnel(array $d): array
         'forms'  => (int) ($b['forms'] ?? 0),
         'orders' => (int) ($b['orders'] ?? 0),
         'paid'   => (int) ($b['paid'] ?? 0),
+        'l2'     => m_lab_count(m_lab_in_range($d)),
         'since'  => value($d['pdo'], 'SELECT MIN(day) FROM events') ?: null,
     ];
 }
@@ -452,9 +454,11 @@ function m_outbox_pill(string $status): string
 
 /**
  * Bookings and visits for one tag column (or one SQL expression over the tag columns),
- * merged by name, best sellers first, top 25. $where narrows both tables (it may only name
+ * merged by name (capitals don't matter), best sellers first, top 25 plus every other one that
+ * brought money, so the money always adds up. $where narrows both tables (it may only name
  * the tag columns, which bookings and visit_sources share). Visits are counted from 29 Nov
- * 2026, so older bookings show 0 visits.
+ * 2026, so older bookings show 0 visits. gross is L1; l2_gross is the L2 money paid in the period
+ * by people who first came from that tag.
  */
 function m_by_tag(array $d, string $expr, string $where = '1 = 1'): array
 {
@@ -462,12 +466,12 @@ function m_by_tag(array $d, string $expr, string $where = '1 = 1'): array
     [$cond, $args] = in_range($d['range'], 'created_at');
     [$condV, $argsV] = in_range($d['range'], 'day');
     $out = [];
-    $blank = ['forms' => 0, 'paid' => 0, 'gross' => 0, 'views' => 0, 'popups' => 0];
+    $blank = ['forms' => 0, 'paid' => 0, 'gross' => 0, 'l2_gross' => 0, 'views' => 0, 'popups' => 0];
     $seat = m_seat_sql();
     foreach (rows($pdo, "SELECT {$expr} AS name, COALESCE(SUM({$seat}), 0) AS forms, COALESCE(SUM({$seat} AND status = 'paid'), 0) AS paid,
             COALESCE(SUM(CASE WHEN status = 'paid' THEN amount_paise ELSE 0 END), 0) AS gross
         FROM " . m_credited_bookings() . " b WHERE product IN (?, ?) AND {$cond} AND {$where} GROUP BY 1", array_merge(m_products($d), $args)) as $r) {
-        $out[(string) $r['name']] = ['forms' => (int) $r['forms'], 'paid' => (int) $r['paid'], 'gross' => (int) $r['gross']] + $blank;
+        $out[mb_strtolower((string) $r['name'])] = ['name' => (string) $r['name'], 'forms' => (int) $r['forms'], 'paid' => (int) $r['paid'], 'gross' => (int) $r['gross']] + $blank;
     }
     try {
         $visits = rows($pdo, "SELECT {$expr} AS name, COALESCE(SUM(CASE WHEN name = 'view' THEN hits ELSE 0 END), 0) AS views,
@@ -477,17 +481,19 @@ function m_by_tag(array $d, string $expr, string $where = '1 = 1'): array
         $visits = []; // table not made yet
     }
     foreach ($visits as $r) {
-        $k = (string) $r['name'];
-        $out[$k] = ($out[$k] ?? $blank);
+        $k = mb_strtolower((string) $r['name']);
+        $out[$k] ??= ['name' => (string) $r['name']] + $blank;
         $out[$k]['views'] = (int) $r['views'];
         $out[$k]['popups'] = (int) $r['popups'];
     }
-    uasort($out, static fn($a, $b) => [$b['paid'], $b['views'], $b['forms']] <=> [$a['paid'], $a['views'], $a['forms']]);
-    $list = [];
-    foreach (array_slice($out, 0, 25, true) as $name => $r) {
-        $list[] = ['name' => (string) $name] + $r;
+    foreach (m_lab_tagged($d, $expr, $where) as $s) {
+        $k = mb_strtolower($s['name']);
+        $out[$k] ??= ['name' => $s['name']] + $blank;
+        $out[$k]['l2_gross'] += (int) $s['amount_paise'];
     }
-    return $list;
+    uasort($out, static fn($a, $b) => [$b['paid'], $b['l2_gross'], $b['views'], $b['forms']] <=> [$a['paid'], $a['l2_gross'], $a['views'], $a['forms']]);
+    $out = array_values($out);
+    return array_merge(array_slice($out, 0, 25), array_filter(array_slice($out, 25), static fn(array $r): bool => $r['gross'] + $r['l2_gross'] > 0));
 }
 
 
@@ -503,12 +509,12 @@ const M_ADS_SINCE = '2026-11-08';
  * when Meta isn't connected, 'error'), ads_error and ads_at. Refunds count on the day of
  * the sale they belong to; ad spend is the whole ad account, as Meta bills it, before GST.
  */
-function m_money_days(array $d, string $start, string $end): array
+function m_money_days(array $d, string $start, string $end, bool $withAds = true): array
 {
     $from = new DateTimeImmutable($start, ist());
     $to = (new DateTimeImmutable($end, ist()))->modify('+1 day');
     $blank = ['seats' => 0, 'later' => 0, 'gross' => 0, 'fees' => 0, 'fee_missing' => 0, 'refunded' => 0, 'wa' => 0, 'ads' => 0, 'ads_seats' => 0, 'ads_gross' => 0,
-        'l2_n' => 0, 'l2_gross' => 0, 'l2_fees' => 0, 'l2_refunded' => 0, 'cost' => 0, 'cost_l1' => 0, 'cost_l2' => 0];
+        'l2_n' => 0, 'l2_gross' => 0, 'l2_fees' => 0, 'l2_refunded' => 0, 'l2_ads_gross' => 0, 'cost' => 0, 'cost_l1' => 0, 'cost_l2' => 0];
     $days = [];
     for ($day = $from; $day < $to; $day = $day->modify('+1 day')) {
         $days[$day->format('Y-m-d')] = $blank;
@@ -543,6 +549,14 @@ function m_money_days(array $d, string $start, string $end): array
         }
     }
 
+    // The part of it from people an ad brought to the masterclass, after refunds, for the ad return with L2.
+    foreach (m_lab_sales($d) as $s) {
+        $day = substr((string) $s['paid_at'], 0, 10);
+        if ($s['src'] === 'ads' && isset($days[$day])) {
+            $days[$day]['l2_ads_gross'] += (int) $s['amount_paise'] - (int) $s['refunded_paise'];
+        }
+    }
+
     // Running costs (Zoom and others), a monthly one spread over its month.
     $costs = m_costs($d['config']);
     foreach ($costs as $c) {
@@ -566,7 +580,7 @@ function m_money_days(array $d, string $start, string $end): array
     $ads = 'off';
     $error = '';
     $at = null;
-    if (admin_meta_ads_ready($d['config'])) {
+    if ($withAds && admin_meta_ads_ready($d['config'])) {
         $meta = admin_meta_spend_daily($d['config'], $start, $end);
         $at = (int) ($meta['at'] ?? 0);
         if (!empty($meta['ok'])) {
@@ -592,7 +606,7 @@ function m_money_days(array $d, string $start, string $end): array
 function m_money_sum(array $money, string $start, string $end): array
 {
     $t = array_fill_keys(['seats', 'later', 'gross', 'fees', 'fee_missing', 'refunded', 'wa', 'ads', 'ads_seats', 'ads_gross',
-        'l2_n', 'l2_gross', 'l2_fees', 'l2_refunded', 'cost', 'cost_l1', 'cost_l2'], 0);
+        'l2_n', 'l2_gross', 'l2_fees', 'l2_refunded', 'l2_ads_gross', 'cost', 'cost_l1', 'cost_l2'], 0);
     foreach ($money['days'] as $day => $n) {
         if ($day >= $start && $day <= $end) {
             foreach ($t as $k => $_) {
@@ -618,19 +632,21 @@ function m_money_sum(array $money, string $start, string $end): array
 }
 
 /**
- * Where the L1 (masterclass) profit came from, between two days (both counted): ads (Meta's campaign tag),
- * organic (Deenu's own tagged links: reel DMs, bio) and none (no tag: typed address, old or
- * plain links, and ad buyers whose tags Instagram's browser dropped). Each has seats, gross,
- * fees, refunded and profit (gross − fees − refunds); ads also subtract ad spend when it is
- * known ($t from m_money_sum). Untagged sales are never counted as organic (Deenu, 6 Dec),
- * so the organic figure is never too high. WhatsApp, L2 and running costs stay in the total only.
+ * Where the profit came from, between two days (both counted): ads (Meta's campaign tag), organic
+ * (Deenu's own tagged links: reel DMs, bio) and none (no tag: typed address, old or plain links,
+ * and ad buyers whose tags Instagram's browser dropped). Each has seats, gross (L1), l2_gross (L2,
+ * credited to what first brought the person, m_lab_sales), fees, refunded and profit (both offers
+ * − fees − refunds); ads also subtract ad spend when it is known ($t from m_money_sum). Untagged
+ * sales are never counted as organic (Deenu, 6 Dec), so the organic figure is never too high.
+ * WhatsApp and running costs stay in the total only.
  */
 function m_money_split(array $d, array $t, string $start, string $end): array
 {
     $from = (new DateTimeImmutable($start, ist()))->format('Y-m-d H:i:s');
     $to = (new DateTimeImmutable($end, ist()))->modify('+1 day')->format('Y-m-d H:i:s');
     $blank = ['seats' => 0, 'later' => 0, 'gross' => 0, 'fees' => 0, 'refunded' => 0];
-    $out = ['ads' => $blank, 'organic' => $blank, 'none' => $blank];
+    $l2 = ['l2_n' => 0, 'l2_gross' => 0];
+    $out = ['ads' => $blank + $l2, 'organic' => $blank + $l2, 'none' => $blank + $l2];
     $bucket = "CASE WHEN " . m_ad_sql() . " THEN 'ads' WHEN " . m_organic_sql() . " THEN 'organic' ELSE 'none' END";
     foreach (rows($d['pdo'], "SELECT {$bucket} AS src, COALESCE(SUM(" . m_seat_sql() . "), 0) AS seats, COALESCE(SUM(NOT " . m_seat_sql() . "), 0) AS later, COALESCE(SUM(amount_paise), 0) AS gross,
             COALESCE(SUM(fee_paise), 0) AS fees, COALESCE(SUM(refunded_paise), 0) AS refunded
@@ -640,8 +656,16 @@ function m_money_split(array $d, array $t, string $start, string $end): array
             $out[$r['src']][$k] = (int) $r[$k];
         }
     }
+    foreach (m_lab_sales($d) as $s) {
+        if ($s['paid_at'] >= $from && $s['paid_at'] < $to) {
+            $out[$s['src']]['l2_n']++;
+            $out[$s['src']]['l2_gross'] += (int) $s['amount_paise'];
+            $out[$s['src']]['fees'] += (int) $s['fee_paise'];
+            $out[$s['src']]['refunded'] += (int) $s['refunded_paise'];
+        }
+    }
     foreach ($out as $k => $n) {
-        $out[$k]['profit'] = $n['gross'] - $n['fees'] - $n['refunded'] - ($k === 'ads' ? (int) $t['ads'] : 0);
+        $out[$k]['profit'] = $n['gross'] + $n['l2_gross'] - $n['fees'] - $n['refunded'] - ($k === 'ads' ? (int) $t['ads'] : 0);
     }
     return $out;
 }
@@ -656,17 +680,6 @@ function m_money_period(array $d): array
         $start = $first && $first < M_ADS_SINCE ? (string) $first : M_ADS_SINCE;
     }
     return [$start, $d['range']['until'] ?? $today];
-}
-
-/** The same number of days just before the period, as [first, last], for trend chips; null when m_sales_before has none. */
-function m_money_before(array $d, string $start, string $end): ?array
-{
-    $days = $d['range']['days'];
-    if ($days === null || $days < 7 || $d['range']['from'] === null) {
-        return null;
-    }
-    $a = new DateTimeImmutable($start, ist());
-    return [$a->modify('-' . $days . ' days')->format('Y-m-d'), $a->modify('-1 day')->format('Y-m-d')];
 }
 
 /** A trend chip for profit, which can go below zero (m_trend expects a positive "before"). */
@@ -753,7 +766,8 @@ function m_money_facts(array $t, array $money): string
     if ($t['ads'] !== null) {
         // Both use ad sales only (Meta campaign tag), like the Ads page, so organic sales don't flatter the ads (Deenu, 6 Dec).
         $pairs[] = ['Ad spend per seat from ads', $t['ads_seats'] > 0 ? h(money(intdiv((int) $t['ads'], $t['ads_seats']))) : '—'];
-        $pairs[] = ['Return on ad spend', $t['ads'] > 0 ? h(number_format($t['ads_gross'] / $t['ads'], 2) . '×') . '<small class="sub">ad sales only</small>' : '—'];
+        $pairs[] = ['Ad return, L1', h(m_times($t['ads_gross'], $t['ads'], 2)) . ($t['ads'] > 0 ? '<small class="sub">masterclass sales from ads</small>' : '')];
+        $pairs[] = ['Ad return, with L2', h(m_times($t['ads_gross'] + $t['l2_ads_gross'], $t['ads'], 2)) . ($t['ads'] > 0 ? '<small class="sub">+ ' . h(money($t['l2_ads_gross'])) . ' from L2 buyers ads brought in</small>' : '')];
     }
     return ui_facts($pairs);
 }

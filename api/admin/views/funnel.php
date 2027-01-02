@@ -9,13 +9,14 @@ return static function (array $d): array {
         ['Opened the booking pop-up', $f['popups'], 'Clicked a "Save my seat" button'],
         ['Filled the form', $f['forms'], 'Name, email and WhatsApp saved'],
         ['Opened the payment window', $f['orders'], 'Razorpay order created'],
-        ['Paid', $f['paid'], 'Money received'],
+        ['Paid for the masterclass (L1)', $f['paid'], 'Money received'],
+        ['Paid for the Edit Desk Lab (L2)', $f['l2'], 'People who paid in this period. Some took the masterclass before it'],
     ];
-    $top = (float) max($f['visits'], $f['popups'], $f['forms'], 1);
+    $top = (float) max($f['visits'], $f['popups'], $f['forms'], $f['l2'], 1);
     $bars = [];
     $prev = null;
-    foreach ($steps as $i => [$label, $n, $sub]) {
-        $display = num($n) . ($prev !== null && $prev > 0 ? ' · ' . pct($n, $prev) . ' of previous' : '');
+    foreach ($steps as $i => [$label, $n, $sub]) { // L2 (the last step) gets no percentage: its buyers may have taken the masterclass before this period
+        $display = num($n) . ($prev !== null && $prev > 0 && $i < 5 ? ' · ' . pct($n, $prev) . ' of previous' : '');
         $bars[] = ['label' => $label, 'value' => $n, 'display' => $display, 'sub' => $sub];
         $prev = $n;
     }

@@ -224,6 +224,8 @@ return static function (array $d): array {
                     : ((int) $p['tries'] > 0
                     ? ui_pill('Not a buyer', 'neutral') . '<small class="sub">Filled the form ' . (int) $p['tries'] . '×, never paid</small>'
                     : ui_pill('Not a buyer', 'neutral') . '<small class="sub">' . ($p['bought_1on1'] ? 'Bought the 1:1 setup only' : 'No masterclass booking') . '</small>'));
+            $l2Paid = m_lab_sum(m_lab_of($d, (string) $p['email'], (string) $p['phone']));
+            $verdict .= $l2Paid > 0 ? '<small class="sub">+ ' . h(money($l2Paid)) . ' for the Edit Desk Lab (L2)</small>' : '';
             $whoRows[] = [m_person($p) . '<small class="sub">' . h($p['email']) . '</small>', m_whatsapp((string) $p['phone']), $verdict];
         }
         $who = ui_card('Who is “' . $q . '”?', $whoRows

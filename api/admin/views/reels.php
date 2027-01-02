@@ -16,11 +16,19 @@ return static function (array $d): array {
             b.paid_at, b.amount_paise, b.addon, b.product, b.utm_medium, b.utm_campaign, b.utm_content
         FROM " . m_credited_bookings() . " b JOIN contacts c ON c.id = b.contact_id
         WHERE b.product IN (?, ?) AND b.status = 'paid' AND " . m_organic_sql('b.') . " AND {$condP} ORDER BY b.paid_at DESC", array_merge(m_products($d), $argsP));
+    // L2 payments of people who first came from one of these links join the same lists.
+    $l2 = m_lab_tagged($d, m_reel_key_sql(), $organic);
+    $l2Gross = array_sum(array_map(static fn(array $s): int => (int) $s['amount_paise'], $l2));
+    $sales = array_merge($sales, array_map(static fn(array $s): array => $s + ['l2' => true], $l2));
+    usort($sales, static fn(array $x, array $y): int => $y['paid_at'] <=> $x['paid_at']);
+    $isL2 = static fn(array $s): bool => isset($s['l2']);
+    $saleTime = static fn(array $s, string $day): string => when($s['paid_at'], $isL2($s) && $s['source'] === 'manual' ? $day : $day . ', g:i A');
     // Recordings bought later are in the lists and the revenue, but a "sale" here is a seat, so the visit-to-sale rate stays true.
-    $seatCount = count(array_filter($sales, static fn($s) => !m_is_later($s)));
+    $seats = array_values(array_filter($sales, static fn($s) => !$isL2($s) && !m_is_later($s)));
+    $seatCount = count($seats);
     $byReel = [];
     foreach ($sales as $s) {
-        $byReel[$s['name']][] = $s;
+        $byReel[mb_strtolower($s['name'])][] = $s;
     }
     $unix = static fn(string $at): int => (new DateTimeImmutable($at, ist()))->getTimestamp();
     $title = static function (string $name): array {
@@ -38,41 +46,43 @@ return static function (array $d): array {
         }
     }
     $body = ui_kpis([
-        ['label' => 'Sales from your links', 'value' => h(num($seatCount)), 'note' => $sales ? 'Last sale ' . ago($unix($sales[0]['paid_at']), $d['now']) : $d['range']['label']],
-        ['label' => 'Revenue', 'value' => h(money($revenue)), 'note' => count($sales) > $seatCount ? 'With ' . m_later_text(count($sales) - $seatCount) : $d['range']['label']],
+        ['label' => 'Sales from your links', 'value' => h(num($seatCount)), 'note' => $seats ? 'Last sale ' . ago($unix($seats[0]['paid_at']), $d['now']) : $d['range']['label']],
+        ['label' => 'Revenue', 'value' => h(money($revenue)), 'note' => 'L1 ' . money($revenue - $l2Gross) . ' · L2 ' . money($l2Gross),
+         'note2' => count($sales) - count($l2) > $seatCount ? 'With ' . m_later_text(count($sales) - count($l2) - $seatCount) : ''],
         ['label' => 'Visits from your links', 'value' => h(num($visits)), 'note' => $visits > 0 ? pct($seatCount, $visits) . ' of visits bought' : 'Counted from 29 Nov 2026'],
         ['label' => 'Best reel', 'value' => $best ? h($title($best['name'])[0]) : '<span class="muted">—</span>',
-         'note' => $best ? num($best['paid']) . ' sale' . ($best['paid'] === 1 ? '' : 's') . ' · ' . money($best['gross']) : 'No sales yet'],
+         'note' => $best ? num($best['paid']) . ' sale' . ($best['paid'] === 1 ? '' : 's') . ' · ' . money($best['gross']) : 'No seats sold in this period'],
     ]);
 
     // ---------- Each reel ----------
     $rows = [];
     foreach ($reels as $r) {
         [$name, $place, $tag] = $title($r['name']);
-        $mine = $byReel[$r['name']] ?? [];
+        $mine = $byReel[mb_strtolower($r['name'])] ?? [];
         $list = '';
         foreach ($mine as $s) {
-            $list .= '<li><span>' . h(when($s['paid_at'], 'D j M, g:i A')) . '</span>'
+            $list .= '<li><span>' . h($saleTime($s, 'D j M')) . '</span>'
                 . m_person(['contact_id' => $s['contact_id'], 'name' => $s['buyer'], 'email' => $s['email']])
-                . '<b>' . (m_is_later($s) ? 'Recording ' : '') . h(money((int) $s['amount_paise'])) . '</b></li>';
+                . '<b>' . ($isL2($s) ? 'L2 ' : (m_is_later($s) ? 'Recording ' : '')) . h(money((int) $s['amount_paise'])) . '</b></li>';
         }
         $rate = $r['views'] > 0 && $r['paid'] <= $r['views'] ? pct($r['paid'], $r['views']) . ' of visits' : '';
         $rows[] = [
             '<strong title="' . h($tag) . '">' . h($name) . '</strong><small class="sub">' . h($place) . '</small>',
             h(num($r['views'])),
-            ($mine ? '<details class="sales-of"><summary>' . h(num($r['paid'])) . '</summary><ul>' . $list . '</ul></details>' : h(num($r['paid'])))
+            ($mine ? '<details class="sales-of"><summary>' . h(num($r['paid']) . ($r['paid'] === 0 && $r['l2_gross'] > 0 ? ' + L2' : '')) . '</summary><ul>' . $list . '</ul></details>' : h(num($r['paid'])))
                 . ($rate !== '' && $r['paid'] > 0 ? '<small class="sub">' . h($rate) . '</small>' : ''),
             h(money($r['gross'])),
-            $mine ? h(ago($unix($mine[0]['paid_at']), $d['now'])) . '<small class="sub">' . h(when($mine[0]['paid_at'], 'j M, g:i A')) . '</small>'
+            $r['l2_gross'] > 0 ? h(money($r['l2_gross'])) : '<span class="muted">' . h(money(0)) . '</span>',
+            $mine ? h(ago($unix($mine[0]['paid_at']), $d['now'])) . '<small class="sub">' . h($saleTime($mine[0], 'j M')) . '</small>'
                 : '<span class="muted">—</span>',
         ];
     }
-    $reelCard = ui_card('Your reels and links', ui_table([['Reel or link', ''], ['Visits', 'num'], ['Sales', 'num'], ['Revenue', 'num'], ['Last sale', 'nowrap']],
+    $reelCard = ui_card('Your reels and links', ui_table([['Reel or link', ''], ['Visits', 'num'], ['Sales', 'num'], ['L1 revenue', 'num'], ['L2 revenue', 'num'], ['Last sale', 'nowrap']],
         $rows, ['empty' => 'No visits or sales from your tagged links in this period.']),
-        ['wide' => true, 'flush' => true, 'id' => 'reels', 'sub' => 'Click a number under Sales to see each sale and its time.']);
+        ['wide' => true, 'flush' => true, 'id' => 'reels', 'sub' => 'Click a number under Sales to see each sale and its time. L2 counts for the link that first brought the person.']);
 
     // ---------- Sales by day ----------
-    $chart = ui_card('Sales by day', ui_columns(m_daily_revenue($d, $organic), 'm_axis_money'),
+    $chart = ui_card('Sales by day', ui_columns(m_daily_revenue($d, $organic, $l2), 'm_axis_money'),
         ['wide' => true, 'id' => 'days', 'sub' => 'From your reels and links. Hover a day for its sales.']);
 
     // ---------- Every sale ----------
@@ -80,9 +90,9 @@ return static function (array $d): array {
     foreach (array_slice($sales, 0, 50) as $s) {
         [$name, $place] = $title($s['name']);
         $list[] = [
-            h(when($s['paid_at'], 'D j M, g:i A')) . '<small class="sub">' . h(ago($unix($s['paid_at']), $d['now'])) . '</small>',
+            h($saleTime($s, 'D j M')) . '<small class="sub">' . h(ago($unix($s['paid_at']), $d['now'])) . '</small>',
             m_person(['contact_id' => $s['contact_id'], 'name' => $s['buyer'], 'email' => $s['email']])
-                . '<small class="sub">' . h(m_is_later($s) ? 'Recording, bought later' : ($s['addon'] ? 'Ticket + add-on' : 'Ticket')) . '</small>',
+                . '<small class="sub">' . h($isL2($s) ? 'Edit Desk Lab (L2)' : (m_is_later($s) ? 'Recording, bought later' : ($s['addon'] ? 'Ticket + add-on' : 'Ticket'))) . '</small>',
             h($name) . '<small class="sub">' . h($place) . '</small>',
             h(money((int) $s['amount_paise'])),
         ];

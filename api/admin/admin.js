@@ -1,8 +1,10 @@
 /*
-  The dashboard's only script. Every menu click loads a new page, which would start the
+  The dashboard's only script. Two small things; without it, the dashboard works the same.
+  1. Every menu click loads a new page, which would start the
   sidebar menu scrolled to the top again. This keeps the menu where it was, and makes sure
   the page you are on is visible in it. It runs straight after the sidebar is drawn, so the
-  menu never shows at the top first. Without it, the dashboard works the same.
+  menu never shows at the top first.
+  2. The month menu closes on Escape or a click anywhere else.
 */
 (function () {
   var nav = document.querySelector('.side .nav');
@@ -30,5 +32,17 @@
   addEventListener('pagehide', function () {
     if (!scrolls()) return;
     try { sessionStorage.setItem(KEY, String(nav.scrollTop)); } catch (e) { /* nothing to keep */ }
+  });
+})();
+
+(function () {
+  function shut(except) {
+    document.querySelectorAll('.month-pick details[open]').forEach(function (d) { if (!except || !d.contains(except)) d.open = false; });
+  }
+  document.addEventListener('click', function (e) { shut(e.target); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    var d = document.querySelector('.month-pick details[open]');
+    if (d) { d.open = false; d.querySelector('summary').focus(); }
   });
 })();

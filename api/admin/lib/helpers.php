@@ -129,6 +129,9 @@ function phone_label(string $phone): string
     return tg_phone_label($phone);
 }
 
+/** The first month in the month picker: the masterclass went on sale on 8 Nov 2026. */
+const ADMIN_FIRST_MONTH = '2026-11';
+
 /** The periods a page can be looked at by. */
 const ADMIN_RANGES = [
     'today' => ['label' => 'Today', 'days' => 1],
@@ -140,14 +143,15 @@ const ADMIN_RANGES = [
 
 /**
  * The chosen period. A preset key (today, 7d, 30d, 90d, all), or picked dates written as
- * 2026-11-20..2026-11-27 (both days counted). Gives the first moment (from) and, for picked
+ * 2026-11-20..2026-11-27 (both days counted), or a month written as 2026-12 (month is set then;
+ * this month counts up to today). Gives the first moment (from) and, for picked
  * dates, the moment just after the last day (to), as IST timestamp strings; null means open.
  * day and until are the first and last days as Y-m-d (until is null for a preset: up to now).
  */
 function admin_range(string $key, int $now): array
 {
     $today = (new DateTimeImmutable('@' . $now))->setTimezone(ist())->setTime(0, 0);
-    if (preg_match('/^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/', $key, $m)) {
+    if (preg_match('/^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/D', $key, $m)) {
         $a = admin_day($m[1]);
         $b = admin_day($m[2]);
         if ($a !== null && $b !== null) {
@@ -167,9 +171,25 @@ function admin_range(string $key, int $now): array
                     'day'    => $a->format('Y-m-d'),
                     'until'  => $b->format('Y-m-d'),
                     'custom' => true,
+                    'month'  => null,
                 ];
             }
         }
+    }
+    if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/D', $key) && $key >= ADMIN_FIRST_MONTH && $key <= $today->format('Y-m')) {
+        $a = new DateTimeImmutable($key . '-01', ist());
+        $b = min($a->modify('last day of this month'), $today);
+        return [
+            'key'    => $key,
+            'label'  => admin_month_label($key, $today->format('Y-m-d')),
+            'days'   => (int) $a->diff($b)->days + 1,
+            'from'   => $a->format('Y-m-d H:i:s'),
+            'to'     => $b->modify('+1 day')->format('Y-m-d H:i:s'),
+            'day'    => $a->format('Y-m-d'),
+            'until'  => $b->format('Y-m-d'),
+            'custom' => true,
+            'month'  => $key,
+        ];
     }
     $key = array_key_exists($key, ADMIN_RANGES) ? $key : '30d';
     $days = ADMIN_RANGES[$key]['days'];
@@ -183,7 +203,47 @@ function admin_range(string $key, int $now): array
         'day'    => $start?->format('Y-m-d'),
         'until'  => null,
         'custom' => false,
+        'month'  => null,
     ];
+}
+
+/** "December 2026", or "January 2027 so far" while that month is still running ($today is Y-m-d). */
+function admin_month_label(string $month, string $today): string
+{
+    $a = new DateTimeImmutable($month . '-01', ist());
+    return $a->format('F Y') . ($a->format('Y-m-t') >= $today ? ' so far' : '');
+}
+
+/** The months of the picker as Y-m, newest first: from ADMIN_FIRST_MONTH to this month. */
+function admin_months(int $now): array
+{
+    $out = [];
+    for ($m = (new DateTimeImmutable('@' . $now))->setTimezone(ist())->modify('first day of this month'); $m->format('Y-m') >= ADMIN_FIRST_MONTH; $m = $m->modify('-1 month')) {
+        $out[] = $m->format('Y-m');
+    }
+    return $out;
+}
+
+/**
+ * The days the trend chips compare with, as [first, last] (Y-m-d): the same number of days just
+ * before, or for a month the month before it (its first days only while this month is running).
+ * Null under 7 days (a part day against a whole one misleads), for all time and for the first month.
+ */
+function admin_range_before(array $range): ?array
+{
+    if ($range['days'] === null || $range['days'] < 7 || $range['from'] === null) {
+        return null;
+    }
+    $a = new DateTimeImmutable($range['day'], ist());
+    if ($range['month'] === null) {
+        return [$a->modify('-' . $range['days'] . ' days')->format('Y-m-d'), $a->modify('-1 day')->format('Y-m-d')];
+    }
+    $first = $a->modify('-1 month');
+    if ($first->format('Y-m') < ADMIN_FIRST_MONTH) {
+        return null; // nothing was sold before the first month
+    }
+    $last = $first->format('Y-m-t');
+    return [$first->format('Y-m-d'), $range['until'] === $a->format('Y-m-t') ? $last : min($last, $first->modify('+' . ($range['days'] - 1) . ' days')->format('Y-m-d'))];
 }
 
 /** A Y-m-d day as midnight IST, or null when it is not a real date. */
@@ -206,9 +266,13 @@ function admin_days_label(DateTimeImmutable $a, DateTimeImmutable $b, DateTimeIm
     return $a->format('j M') . ($a->format('Y') !== $b->format('Y') ? $y($a) : '') . ' – ' . $b->format('j M') . $y($b);
 }
 
-/** "vs …" words for the trend chips: the period of the same length just before. */
+/** "vs …" words for the trend chips: the period of the same length just before, or the month before. */
 function admin_range_vs(array $range): string
 {
+    if ($range['month'] !== null && ($before = admin_range_before($range)) !== null) {
+        [$a, $b] = array_map(static fn(string $day): DateTimeImmutable => new DateTimeImmutable($day, ist()), $before);
+        return 'vs ' . ($before[1] === $a->format('Y-m-t') ? $a->format('F') : $a->format('j') . ' – ' . $b->format('j M'));
+    }
     return $range['custom'] ? 'vs the ' . $range['days'] . ' days before' : 'vs previous ' . strtolower($range['label']);
 }
 

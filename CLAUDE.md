@@ -468,7 +468,7 @@ switching to named users means he sets it up again under `deenu` (the old `''` r
   organic (`m_organic_sql`) and no tag; the Profit hero keeps "After fees, refunds, ads and WhatsApp" and adds a bold line (`note2` in `ui_kpis`) that splits it,
   "L1 ₹X · L2 ₹Y · shared costs −₹Z" (`m_profit_note`, 2 Jan 2027), then "₹X from organic · N seats" (`note3`; Overview and Profit),
   and the Profit page has a "Where the profit came from" table. No-tag sales are never counted as organic (his call),
-  ads profit subtracts all ad spend, WhatsApp stays in the total only, so the three rows minus WhatsApp = profit.
+  ads profit subtracts all ad spend. Since 2 Jan 2027 the rows hold L1 and L2, and WhatsApp and running costs stay in the total only, so the three rows minus those = profit.
   Return on ad spend and spend per seat use **ad sales only** (`ads_gross` / `ads_seats` in `m_money_days`), everywhere,
   like the Ads page (Deenu, 6 Dec): all revenue ÷ ad spend flattered the ads. It runs a little low (some ad buyers lose the tag). Refunds sit on the day of the sale. Without Meta
   (not connected or no answer) profit is shown as "before ads". Not counted: the 1:1 calls and the 1:1 setup. Payment Page recordings are counted since 13 Dec 2026, as money but not as seats. "All time" starts at the first sale or `M_ADS_SINCE`.
@@ -477,7 +477,17 @@ switching to named users means he sets it up again under `deenu` (the old `''` r
   Zoom. "Where the money came from" (bars on the Overview, a table on Profit) splits them: what each offer brought in, and
   what it left after its own fees, refunds, ads and costs; WhatsApp and costs marked Both come off the total only, so
   L1 left + L2 left − shared = profit (`m_money_offers` in `api/admin/lib/money.php`). All ad spend sits with L1, because
-  every Meta campaign sells the masterclass: change that if an ad for the Lab ever runs. Sales, Funnel, Ads and Reels stay L1 only.
+  every Meta campaign sells the masterclass: change that if an ad for the Lab ever runs.
+  - **Where an L2 sale came from** (2 Jan 2027, Deenu's ask: L1 and L2 everywhere): the Lab's Razorpay pages carry no tags, so
+    `m_lab_sales` in `lib/money.php` finds the buyer in `contacts` by email or number and credits the L2 payment to what first
+    brought them to the masterclass: their first paid booking with a source, else their first paid one, else a form they
+    filled; only bookings made by the day of their first L2 payment. Nobody found = "Not known" on the L2 page and No tag elsewhere.
+    **Ad return** is shown twice, "L1 1.4× · with L2 1.6×" (`m_return_note`, `m_times`): L1 is masterclass sales from ads ÷ spend,
+    with L2 adds what people an ad brought paid for L2, after refunds (`l2_ads_gross`), never organic or unknown buyers. It is on the Overview
+    (Ad spend card, money card), Profit (money card, Day by day, CSV) and Ads. L2 revenue has its own column on Ads and Reels
+    (`m_by_tag`, `m_lab_tagged`) and in "Where the profit came from"; the Funnel's last step is people who paid for L2; People and
+    the Sales search show what a person paid for L2. Seats, visits to sale, cost per seat, Sessions, Recordings, Coupons and the
+    Sales page's totals stay L1 only.
   - **L2 payments** (`api/razorpay/lab_sales.php`, table `offer_sales`, page `?view=lab`): the Lab sells on Razorpay Payment
     Pages that ask the same questions as the 1:1 setup page (email, phone, full_name) and carry no product note, so the
     **price** tells them apart: `TG_LAB_PRICES` (₹19,999, ₹18,499, and ₹10,000 for one of two parts) counts, `TG_SETUP_PRICE`
@@ -541,8 +551,9 @@ several buttons, `ui_tick` row boxes, `ui_pager`), so every page looks the same.
 
 - **Layout rule:** one row of four KPIs, then cards on a six-column grid sized `third`, `half`,
   `two-thirds` or `full`. Styles live only in `api/admin/admin.css` (bump `ADMIN_CSS_VERSION` in
-  `index.php` when it changes; 31 now). One small script only, `api/admin/admin.js` (2 Dec 2026, Deenu's call): it keeps
-  the sidebar menu scrolled where it was between pages (sessionStorage) and keeps the current page in view.
+  `index.php` when it changes; 33 now). One small script only, `api/admin/admin.js` (2 Dec 2026, Deenu's call): it keeps
+  the sidebar menu scrolled where it was between pages (sessionStorage), keeps the current page in view, and closes the
+  month menu on Escape or a click elsewhere.
   The CSP allows `script-src 'self'` for it, nothing else. Everything else stays pure CSS: the chart
   tooltips, the phone menu (a `#nav-open` checkbox) and the toasts. Bump `ADMIN_JS_VERSION` when it changes.
 - **Period picker** (pages with `range` in `sections.php`): Today, 7, 30, 90 days, All time, or any dates
@@ -552,6 +563,13 @@ several buttons, `ui_tick` row boxes, `ui_pager`), so every page looks the same.
   (`lib/helpers.php`) gives `from` and, for picked dates, `to` (midnight after the last day); `in_range` applies
   both ends, so every query that uses it follows. Charts show exactly the picked days (up to 180), trend chips
   compare with the same number of days before, and Meta ad spend is asked for the same days.
+- **Months** (2 Jan 2027, Deenu's ask: "what we made in January, in December, in November"): the same picker has a
+  "By month" menu (a plain `<details>`), with arrows once a month is picked. A month is `range=2026-12`; `admin_range`
+  gives it `month`, and this month counts up to today ("January 2027 so far"). Months start at `ADMIN_FIRST_MONTH`
+  (`2026-11`, the first sale); a new month appears by itself on the 1st. Trend chips compare a month with the month before
+  it (`admin_range_before`), this month only with the same first days of it. "Month by month" tables (`m_months` in
+  `lib/money.php`) list every month whatever period is picked: revenue on Overview (no Meta call), and costs, profit and
+  ad return on Profit, where the months add up to All time. Revenue is the first column so a phone shows it. L1 and L2 sit on the day they were paid.
 - **Design (redesign, 2 Dec 2026):** a light canvas, the sidebar as a floating white card (grouped, icon + label,
   the current page a filled pill), big white cards with a 24px radius and very soft shadows, large numbers, pill
   buttons, chips and period picker, soft status pills with a dot, rounded chart bars with today's bar hatched.
@@ -612,7 +630,7 @@ The page was `/book/` on its first evening; `.htaccess` sends those links on. It
 - **Closed until a Google Meet link is saved** on the dashboard's 1:1 calls page (`calls.meet_url`, one link for every call).
   `calls.paused` stops new bookings. Days and times are closed in `call_blocks`. Cancelling never refunds: Deenu does that in Razorpay.
 - The tables `calls` and `call_blocks` make themselves on first use (no schema version change). Call money is **not** in Overview,
-  Sales or Profit. Unpaid tries are deleted after `keep_unpaid_days` (90).
+  Sales or Profit. Unpaid tries are deleted after `keep_unpaid_days` (90). Somebody who paid for L2 is never deleted: their form says what first brought them.
 - Tests: `calls/calls.py` in the test kit (`--serve` leaves a local preview on port 8080).
 
 ## AI Editor Live page (`/ai-editor-live/`)

@@ -19,7 +19,7 @@ return static function (array $d): array {
 
     // Money in and out: the period, the period before (for trend chips) and the chart's days, in one read.
     [$start, $end] = m_money_period($d);
-    $prev = m_money_before($d, $start, $end);
+    $prev = admin_range_before($d['range']);
     $chartStart = m_chart_days($d)[0]->format('Y-m-d');
     $money = m_money_days($d, min($start, $chartStart, $prev[0] ?? $start), $end);
     $t = m_money_sum($money, $start, $end);
@@ -38,16 +38,16 @@ return static function (array $d): array {
     };
     $adsValue = $t['ads'] === null ? '<span class="muted">—</span>' : h(money($t['ads']));
     $adsNote = $t['ads'] === null ? ($money['ads'] === 'error' ? 'Meta did not answer, try again soon' : 'Not connected yet')
-        : ($t['ads'] > 0 ? money(m_with_gst($t['ads'])) . ' with GST · ' . number_format($t['ads_gross'] / $t['ads'], 1) . '× ad return' : 'No spend in this period');
+        : ($t['ads'] > 0 ? money(m_with_gst($t['ads'])) . ' with GST' : 'No spend in this period');
     // The numbers first (the first one is the filled hero card), then anything that needs Deenu.
     $body = ui_kpis([
         ['label' => $t['profit_full'] ? 'Profit' : 'Profit before ads', 'value' => h(m_signed($t['profit'])), 'note' => $profitNote,
          'note2' => m_profit_note($t),
-         'note3' => $organic['gross'] > 0 ? m_signed($organic['profit']) . ' from organic · ' . $organic['seats'] . ' seat' . ($organic['seats'] === 1 ? '' : 's') : 'No organic sales in this period',
+         'note3' => $organic['gross'] + $organic['l2_gross'] > 0 ? m_signed($organic['profit']) . ' from organic · ' . $organic['seats'] . ' seat' . ($organic['seats'] === 1 ? '' : 's') . ($organic['l2_gross'] > 0 ? ' + L2' : '') : 'No organic sales in this period',
          'trend' => $b !== null && $b['profit_full'] ? m_trend_profit($t['profit'], $b['profit'], $vs) : null],
         ['label' => 'Revenue', 'value' => h(money($t['gross'])), 'note' => m_offer_note($t),
          'trend' => $b !== null ? m_trend($t['gross'], $b['gross'], $vs) : null],
-        ['label' => 'Ad spend', 'value' => $adsValue, 'note' => $adsNote,
+        ['label' => 'Ad spend', 'value' => $adsValue, 'note' => $adsNote, 'note2' => $t['ads'] > 0 ? m_return_note($t) : '',
          'trend' => $b !== null && $b['ads'] !== null && $t['ads'] !== null ? m_trend_cost($t['ads'], $b['ads'], $vs) : null],
         ['label' => 'Seats sold', 'value' => h(num($sales['seats'])),
          'note' => $sales['addons'] . ' with add-on · ' . $convert . ' of ' . ($funnel['visits'] > 0 ? 'visits' : 'forms') . ' paid',
@@ -61,6 +61,9 @@ return static function (array $d): array {
 
     $fromCard = ui_card('Where the money came from', m_offer_bars($t), ['wide' => true, 'sub' => 'Revenue of each offer, ' . $d['range']['label'] . '. Left is after its own fees, refunds, ads and costs.',
         'action' => ui_button('L2 payments', admin_url(['view' => 'lab']), 'quiet', 'arrow')]);
+
+    $monthCard = ui_card('Month by month', m_month_revenue($d), ['wide' => true, 'flush' => true, 'id' => 'months', 'sub' => 'Revenue of each month, whatever period is picked above. Open a month to see all of it.',
+        'action' => ui_button('Profit by month', admin_url(['view' => 'profit']) . '#months', 'quiet', 'arrow')]);
 
     $closed = $d['now'] >= $next['close'];
     $session = '<p class="hero-date">' . h((new DateTimeImmutable($next['at'], ist()))->format('l, j F')) . '</p>'
@@ -93,16 +96,16 @@ return static function (array $d): array {
 
     $steps = [
         ['Page visits', $funnel['visits']], ['Opened the booking pop-up', $funnel['popups']],
-        ['Filled the form', $funnel['forms']], ['Paid', $funnel['paid']],
+        ['Filled the form', $funnel['forms']], ['Paid for the masterclass (L1)', $funnel['paid']], ['Paid for the Edit Desk Lab (L2)', $funnel['l2']],
     ];
     $bars = [];
     foreach ($steps as [$label, $n]) {
         $bars[] = ['label' => $label, 'value' => $n, 'display' => num($n)];
     }
-    $funnelCard = ui_card('Funnel', ui_bars($bars, (float) max($funnel['visits'], $funnel['forms'], 1)),
+    $funnelCard = ui_card('Funnel', ui_bars($bars, (float) max($funnel['visits'], $funnel['forms'], $funnel['l2'], 1)),
         ['wide' => true, 'sub' => $d['range']['label'], 'action' => ui_button('Details', admin_url(['view' => 'funnel', 'range' => $d['range']['key'] === '30d' ? '' : $d['range']['key']]), 'quiet', 'arrow')]);
 
-    $body .= ui_grid($fromCard, $chart, $moneyCard, $latestCard, $sessionCard, $funnelCard);
+    $body .= ui_grid($fromCard, $monthCard, $chart, $moneyCard, $latestCard, $sessionCard, $funnelCard);
     if (!$issues) {
         $body .= '<p class="all-clear">' . icon('check') . 'Everything is working. Nothing needs you right now.</p>';
     }

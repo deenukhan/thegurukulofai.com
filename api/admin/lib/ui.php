@@ -156,9 +156,10 @@ function ui_columns(array $points, callable $format): string
     }
     $cols = '';
     $labels = '';
+    $edge = max(3, (int) ceil($n * 0.35)); // bars this near a side open their label inwards, so it stays on the card
     foreach ($points as $i => $p) {
         $height = $p['value'] > 0 ? max(1.5, $p['value'] / $top * 100) : 0;
-        $cols .= '<div class="cc-col" tabindex="0" data-tip="' . h($p['tip']) . '" aria-label="' . h($p['tip']) . '">'
+        $cols .= '<div class="cc-col' . ($i >= $n - $edge ? ' tip-r' : ($i < $edge ? ' tip-l' : '')) . '" tabindex="0" data-tip="' . h($p['tip']) . '" aria-label="' . h($p['tip']) . '">'
             . ($height > 0 ? '<span class="cc-bar" style="height:' . round($height, 3) . '%;--i:' . $i . '"></span>' : '') . '</div>';
         if ($i % $every === 0 || $i === $n - 1 && $n <= 14) {
             $labels .= '<span style="grid-column:' . ($i + 1) . '">' . h($p['label']) . '</span>';
