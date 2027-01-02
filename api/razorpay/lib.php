@@ -318,8 +318,18 @@ function rp_api_get(array $config, string $path, array $query = []): ?array
         CURLOPT_CONNECTTIMEOUT => 5,
         CURLOPT_TIMEOUT        => 15,
     ]);
-    $response = curl_exec($ch);
-    $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    // "Too many requests" (429) passes in seconds. A scheduled task waits and asks again, up to a
+    // minute of waiting in one run; a web page or the webhook never makes anyone wait.
+    static $waited = 0;
+    for ($wait = 3; ; $wait *= 2) {
+        $response = curl_exec($ch);
+        $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        if ($status !== 429 || PHP_SAPI !== 'cli' || $wait > 12 || $waited + $wait > 60) {
+            break;
+        }
+        sleep($wait);
+        $waited += $wait;
+    }
     if ($response === false || $status < 200 || $status >= 300) {
         error_log('razorpay GET ' . strtok($path, '?') . ' failed: HTTP ' . $status);
         return null;
