@@ -1,5 +1,5 @@
 <?php
-/** Sales: every payment, money after Razorpay's fee, and payouts to the bank. */
+/** Sales: every masterclass (L1) payment (L2 has its own page, views/lab.php), money after Razorpay's fee, and payouts to the bank. */
 return static function (array $d): array {
     $pdo = $d['pdo'];
     $q = rp_clean($_GET['q'] ?? '', 80);
@@ -249,6 +249,14 @@ return static function (array $d): array {
     }
     $payoutCard = ui_card('Payouts to your bank', $payouts, ['wide' => true, 'flush' => true,
         'sub' => 'From Razorpay. These cover the whole Razorpay account, including other products.']);
+
+    // This page is L1 only: say so when L2 money came in too, so the two pages never look at odds.
+    [$from, $until] = m_money_period($d);
+    $l2 = m_lab_days($d['config'], $from . ' 00:00:00', (new DateTimeImmutable($until, ist()))->modify('+1 day')->format('Y-m-d H:i:s'));
+    if ($l2) {
+        $body .= '<p class="notice sales-l2">' . icon('info') . '<span>These numbers are the masterclass (L1) only. L2, The Edit Desk Lab, brought in ' . h(money(array_sum(array_column($l2, 'gross'))))
+            . ' more in this period. <a href="' . h(admin_url(['view' => 'lab'])) . '">See L2 payments</a></span></p>';
+    }
 
     return [
         'body'    => $body . ui_grid(...array_filter([$who, $chart, $mixCard, $payments, $payoutCard])),

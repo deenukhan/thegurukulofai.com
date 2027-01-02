@@ -496,7 +496,9 @@ const M_ADS_SINCE = '2026-11-08';
 
 /**
  * Money in and out per IST day, from $start to $end (Y-m-d, both counted): seats, gross,
- * later (recordings bought later, in gross but not a seat), Razorpay fees (with how many are still unknown), refunds, WhatsApp (our estimate) and
+ * later (recordings bought later, in gross but not a seat), L2 (The Edit Desk Lab: l2_n payments, and its
+ * share of gross, fees and refunds in l2_gross, l2_fees and l2_refunded), running costs such as Zoom (cost, with
+ * cost_l1 and cost_l2 the parts for one offer only; lib/money.php), Razorpay fees (with how many are still unknown), refunds, WhatsApp (our estimate) and
  * ad spend from Meta. Returns days (Y-m-d => numbers, oldest first), ads ('ok', 'off'
  * when Meta isn't connected, 'error'), ads_error and ads_at. Refunds count on the day of
  * the sale they belong to; ad spend is the whole ad account, as Meta bills it, before GST.
@@ -505,7 +507,8 @@ function m_money_days(array $d, string $start, string $end): array
 {
     $from = new DateTimeImmutable($start, ist());
     $to = (new DateTimeImmutable($end, ist()))->modify('+1 day');
-    $blank = ['seats' => 0, 'later' => 0, 'gross' => 0, 'fees' => 0, 'fee_missing' => 0, 'refunded' => 0, 'wa' => 0, 'ads' => 0, 'ads_seats' => 0, 'ads_gross' => 0];
+    $blank = ['seats' => 0, 'later' => 0, 'gross' => 0, 'fees' => 0, 'fee_missing' => 0, 'refunded' => 0, 'wa' => 0, 'ads' => 0, 'ads_seats' => 0, 'ads_gross' => 0,
+        'l2_n' => 0, 'l2_gross' => 0, 'l2_fees' => 0, 'l2_refunded' => 0, 'cost' => 0, 'cost_l1' => 0, 'cost_l2' => 0];
     $days = [];
     for ($day = $from; $day < $to; $day = $day->modify('+1 day')) {
         $days[$day->format('Y-m-d')] = $blank;
@@ -524,6 +527,30 @@ function m_money_days(array $d, string $start, string $end): array
         if (isset($days[$r['day']])) {
             foreach (['seats', 'later', 'gross', 'fees', 'fee_missing', 'refunded', 'ads_seats', 'ads_gross'] as $k) {
                 $days[$r['day']][$k] = (int) $r[$k];
+            }
+        }
+    }
+
+    // L2, The Edit Desk Lab: its money joins the totals, and is kept apart too.
+    foreach (m_lab_days($d['config'], ...$window) as $day => $r) {
+        if (isset($days[$day])) {
+            foreach (['gross', 'fees', 'refunded'] as $k) {
+                $days[$day][$k] += $r[$k];
+                $days[$day]['l2_' . $k] = $r[$k];
+            }
+            $days[$day]['fee_missing'] += $r['fee_missing'];
+            $days[$day]['l2_n'] = $r['n'];
+        }
+    }
+
+    // Running costs (Zoom and others), a monthly one spread over its month.
+    $costs = m_costs($d['config']);
+    foreach ($costs as $c) {
+        foreach ($days as $day => $_) {
+            $paise = m_cost_on($c, $day);
+            $days[$day]['cost'] += $paise;
+            if ($c['offer'] !== 'both') {
+                $days[$day]['cost_' . $c['offer']] += $paise;
             }
         }
     }
@@ -554,7 +581,7 @@ function m_money_days(array $d, string $start, string $end): array
             $error = (string) ($meta['error'] ?? 'Meta did not answer.');
         }
     }
-    return ['days' => $days, 'ads' => $ads, 'ads_error' => $error, 'ads_at' => $at];
+    return ['days' => $days, 'costs' => $costs, 'ads' => $ads, 'ads_error' => $error, 'ads_at' => $at];
 }
 
 /**
@@ -564,7 +591,8 @@ function m_money_days(array $d, string $start, string $end): array
  */
 function m_money_sum(array $money, string $start, string $end): array
 {
-    $t = ['seats' => 0, 'later' => 0, 'gross' => 0, 'fees' => 0, 'fee_missing' => 0, 'refunded' => 0, 'wa' => 0, 'ads' => 0, 'ads_seats' => 0, 'ads_gross' => 0];
+    $t = array_fill_keys(['seats', 'later', 'gross', 'fees', 'fee_missing', 'refunded', 'wa', 'ads', 'ads_seats', 'ads_gross',
+        'l2_n', 'l2_gross', 'l2_fees', 'l2_refunded', 'cost', 'cost_l1', 'cost_l2'], 0);
     foreach ($money['days'] as $day => $n) {
         if ($day >= $start && $day <= $end) {
             foreach ($t as $k => $_) {
@@ -574,19 +602,28 @@ function m_money_sum(array $money, string $start, string $end): array
     }
     $known = $money['ads'] === 'ok';
     $t['ads'] = $known ? $t['ads'] : null;
-    $t['costs'] = $t['fees'] + $t['refunded'] + $t['wa'] + (int) $t['ads'];
+    $t['costs'] = $t['fees'] + $t['refunded'] + $t['wa'] + $t['cost'] + (int) $t['ads'];
     $t['profit'] = $t['gross'] - $t['costs'];
     $t['profit_full'] = $known;
+    // Each cost by name, biggest first, for "Where the money went".
+    $t['cost_names'] = [];
+    foreach ($money['costs'] as $c) {
+        $paise = m_cost_between($c, $start, $end);
+        if ($paise > 0) {
+            $t['cost_names'][$c['label']] = ($t['cost_names'][$c['label']] ?? 0) + $paise;
+        }
+    }
+    arsort($t['cost_names']);
     return $t;
 }
 
 /**
- * Where the profit came from, between two days (both counted): ads (Meta's campaign tag),
+ * Where the L1 (masterclass) profit came from, between two days (both counted): ads (Meta's campaign tag),
  * organic (Deenu's own tagged links: reel DMs, bio) and none (no tag: typed address, old or
  * plain links, and ad buyers whose tags Instagram's browser dropped). Each has seats, gross,
  * fees, refunded and profit (gross − fees − refunds); ads also subtract ad spend when it is
  * known ($t from m_money_sum). Untagged sales are never counted as organic (Deenu, 6 Dec),
- * so the organic figure is never too high. WhatsApp stays in the total only.
+ * so the organic figure is never too high. WhatsApp, L2 and running costs stay in the total only.
  */
 function m_money_split(array $d, array $t, string $start, string $end): array
 {
@@ -672,9 +709,9 @@ function m_money_points(array $d, array $money, callable $pick): array
         if ($n === null) {
             continue;
         }
-        $profit = $n['gross'] - $n['fees'] - $n['refunded'] - $n['wa'] - ($money['ads'] === 'ok' ? $n['ads'] : 0);
+        $profit = m_day_profit($n, $money['ads'] === 'ok');
         $tip = $day->format('D j M') . ': ' . money($n['gross']) . ' · ' . $n['seats'] . ' seat' . ($n['seats'] === 1 ? '' : 's')
-            . ($n['later'] > 0 ? ' + ' . m_later_text($n['later']) : '');
+            . ($n['later'] > 0 ? ' + ' . m_later_text($n['later']) : '') . ($n['l2_gross'] > 0 ? ' · L2 ' . money($n['l2_gross']) : '');
         if ($money['ads'] === 'ok') {
             $tip .= "\nAds " . money($n['ads']) . ' · profit ' . m_signed($profit); // second line of the tip
         }
@@ -696,12 +733,21 @@ function m_money_facts(array $t, array $money): string
         default => ui_pill('Not connected', 'neutral'),
     };
     $feeNote = $t['fee_missing'] > 0 ? ' <small class="sub">' . h($t['fee_missing'] . ' still to come from Razorpay') . '</small>' : '';
+    // Zoom and the other running costs by name: the four biggest, the rest together.
+    $named = [];
+    foreach (array_slice($t['cost_names'], 0, 4, true) as $label => $paise) {
+        $named[] = [(string) $label, h($less($paise))];
+    }
+    if (count($t['cost_names']) > 4) {
+        $named[] = ['Other costs', h($less(array_sum(array_slice($t['cost_names'], 4))))];
+    }
     $pairs = [
-        ['Revenue', '<strong>' . h(money($t['gross'])) . '</strong>' . ($t['later'] > 0 ? '<small class="sub">' . h(num($t['seats']) . ' seat' . ($t['seats'] === 1 ? '' : 's') . ' + ' . m_later_text($t['later'])) . '</small>' : '')],
+        ['Revenue', '<strong>' . h(money($t['gross'])) . '</strong><small class="sub">' . h(m_offer_note($t)) . '</small>'],
         ['Razorpay fees', h($less($t['fees'])) . $feeNote],
         ['Refunds', h($less($t['refunded']))],
         ['Ad spend (Meta)', $adsCell],
         ['WhatsApp (estimate)', h($less($t['wa']))],
+        ...$named,
         [$t['profit_full'] ? 'Profit' : 'Profit before ads', '<strong class="' . ($t['profit'] < 0 ? 'tone-bad' : 'tone-good') . '">' . h(m_signed($t['profit'])) . '</strong>'],
     ];
     if ($t['ads'] !== null) {

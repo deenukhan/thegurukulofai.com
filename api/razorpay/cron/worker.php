@@ -17,6 +17,7 @@ require dirname(__DIR__) . '/store.php';
 require dirname(__DIR__) . '/emails.php';
 require dirname(__DIR__) . '/outbox.php';
 require dirname(__DIR__) . '/recording_sales.php';
+require dirname(__DIR__) . '/lab_sales.php';
 require dirname(__DIR__) . '/calls.php';
 
 $config = rp_config();
@@ -28,13 +29,15 @@ if ($lock === false || !flock($lock, LOCK_EX | LOCK_NB)) {
 }
 
 $sum = tg_outbox_run($config, rp_now($config));
-// Every 15 minutes, after the messages: recordings bought on the Payment Page that the webhook missed.
-$later = ['added' => 0];
-if (!isset($sum['error']) && intdiv(rp_now($config), 60) % 15 < 5) {
-    $later = tg_recording_sweep($config, rp_now($config));
-}
 // 1:1 calls: confirmations that did not go, and reminders an hour before.
 $calls = isset($sum['error']) ? 0 : tg_calls_run($config, rp_now($config));
+// Every 15 minutes, after the messages: recordings bought on the Payment Page that the webhook missed.
+$later = ['added' => 0];
+$lab = ['added' => 0];
+if (!isset($sum['error']) && intdiv(rp_now($config), 60) % 15 < 5) {
+    $later = tg_recording_sweep($config, rp_now($config));
+    $lab = tg_lab_sweep($config, rp_now($config)); // and L2 sales, from their Payment Pages
+}
 flock($lock, LOCK_UN);
 
 // The dashboard reads this to tell whether the cron job is still running.
@@ -52,6 +55,9 @@ foreach (['planned', 'sent', 'retrying', 'failed', 'undelivered', 'expired', 'ca
 }
 if ($later['added'] > 0) {
     $parts[] = $later['added'] . ' recording sale' . ($later['added'] === 1 ? '' : 's') . ' added';
+}
+if ($lab['added'] > 0) {
+    $parts[] = $lab['added'] . ' payment page sale' . ($lab['added'] === 1 ? '' : 's') . ' added';
 }
 if ($calls > 0) {
     $parts[] = $calls . ' call email' . ($calls === 1 ? '' : 's') . ' sent';

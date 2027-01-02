@@ -259,7 +259,8 @@ function send_csv(string $filename, array $header, array $lines): void
     header('Content-Disposition: attachment; filename="' . $filename . '"');
     $out = fopen('php://output', 'w');
     fwrite($out, "\xEF\xBB\xBF"); // so Excel reads the names correctly
-    $safe = static fn($v): string => preg_match('/^[=+\-@\t\r]/', (string) $v) ? "'" . $v : (string) $v;
+    // A quote in front stops a cell from running as a formula. A plain number below zero (a day at a loss) stays a number.
+    $safe = static fn($v): string => preg_match('/^[=+\-@\t\r]/', (string) $v) && !preg_match('/^-\d+(\.\d+)?$/D', (string) $v) ? "'" . $v : (string) $v;
     fputcsv($out, $header, ',', '"', '');
     foreach ($lines as $line) {
         fputcsv($out, array_map($safe, $line), ',', '"', '');

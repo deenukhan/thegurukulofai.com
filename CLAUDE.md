@@ -465,14 +465,36 @@ switching to named users means he sets it up again under `deenu` (the old `''` r
   Meta's figure **before GST** (Deenu claims the GST back, his call); a small "₹X with GST" line (`m_with_gst`, ×1.18,
   added 6 Dec on his ask) sits under ad spend on the Overview, Profit and Ads pages so it matches his bank, but profit ignores it.
   Organic split (6 Dec, Deenu's ask): `m_money_split` sorts the period's paid sales into ads (all-digit utm_campaign),
-  organic (`m_organic_sql`) and no tag; the Profit hero keeps "After fees, refunds, ads and WhatsApp" and adds a bold second line (`note2` in `ui_kpis`)
-  "₹X from organic · N seats" (Overview and Profit),
+  organic (`m_organic_sql`) and no tag; the Profit hero keeps "After fees, refunds, ads and WhatsApp" and adds a bold line (`note2` in `ui_kpis`) that splits it,
+  "L1 ₹X · L2 ₹Y · shared costs −₹Z" (`m_profit_note`, 2 Jan 2027), then "₹X from organic · N seats" (`note3`; Overview and Profit),
   and the Profit page has a "Where the profit came from" table. No-tag sales are never counted as organic (his call),
   ads profit subtracts all ad spend, WhatsApp stays in the total only, so the three rows minus WhatsApp = profit.
   Return on ad spend and spend per seat use **ad sales only** (`ads_gross` / `ads_seats` in `m_money_days`), everywhere,
   like the Ads page (Deenu, 6 Dec): all revenue ÷ ad spend flattered the ads. It runs a little low (some ad buyers lose the tag). Refunds sit on the day of the sale. Without Meta
-  (not connected or no answer) profit is shown as "before ads". Not counted: fixed costs (Zoom, tools, team)
-  and the 1:1 offer. Payment Page recordings are counted since 13 Dec 2026, as money but not as seats. "All time" starts at the first sale or `M_ADS_SINCE`.
+  (not connected or no answer) profit is shown as "before ads". Not counted: the 1:1 calls and the 1:1 setup. Payment Page recordings are counted since 13 Dec 2026, as money but not as seats. "All time" starts at the first sale or `M_ADS_SINCE`.
+- **L1, L2 and running costs** (2 Jan 2027, Deenu's ask): Revenue and Profit on the Overview and Profit pages are **L1**
+  (the masterclass: seats, add-ons, recordings bought later) plus **L2** (The Edit Desk Lab), minus running costs such as
+  Zoom. "Where the money came from" (bars on the Overview, a table on Profit) splits them: what each offer brought in, and
+  what it left after its own fees, refunds, ads and costs; WhatsApp and costs marked Both come off the total only, so
+  L1 left + L2 left − shared = profit (`m_money_offers` in `api/admin/lib/money.php`). All ad spend sits with L1, because
+  every Meta campaign sells the masterclass: change that if an ad for the Lab ever runs. Sales, Funnel, Ads and Reels stay L1 only.
+  - **L2 payments** (`api/razorpay/lab_sales.php`, table `offer_sales`, page `?view=lab`): the Lab sells on Razorpay Payment
+    Pages that ask the same questions as the 1:1 setup page (email, phone, full_name) and carry no product note, so the
+    **price** tells them apart: `TG_LAB_PRICES` (₹19,999, ₹18,499, and ₹10,000 for one of two parts) counts, `TG_SETUP_PRICE`
+    (₹19,788) is left out, any other price waits on the L2 page (and in System health) for a yes or no, and so does a Lab price whose page
+    questions are missing or renamed. A price whose order Razorpay won't show is retried for a day (30 days
+    until the first run is through), then saved at what was paid. **A new Lab price
+    needs a line in `TG_LAB_PRICES`; if the 1:1 setup price changes, change `TG_SETUP_PRICE`.** With no-cost EMI the
+    buyer pays less than the price, so the order's amount decides and what was paid is counted. Brought in by the webhook,
+    the worker (every 15 minutes) and the nightly check, which also refreshes fees and refunds; the first run goes back to
+    19 Dec 2026 (audit `lab_first_run`). Money paid to Deenu directly is added by hand on the L2 page. L2 buyers never
+    enter `bookings` or `contacts`, and nothing is sent to them.
+  - **Running costs** (table `costs`, the card on the Profit page): monthly or once, for L1, L2 or both; add, stop, delete.
+    Zoom (₹12,000 a month, both, from 8 Nov 2026) is put in once when the tables are made. A monthly cost is spread over the
+    days of its month (`m_cost_on`), so a full month is exactly its amount. Nothing before 8 Nov 2026 can be added. Stop still counts that day, so after a
+    price change the new cost starts tomorrow; adding the same cost from the same day again resumes a stopped one, and the
+    same name for the same offer can't run twice on one day.
+  - Both tables are made on first use (`tg_lab_db`), so `TG_DB_VERSION` did not change.
 - **Where a sale came from: follow-ups credit the first source** (Deenu, 11 Dec 2026, after ad buyers brought back by the
   WhatsApp coupon showed as organic). A follow-up link brings back someone who already came, so it is never the source:
   `m_followup_sql` / `m_is_followup` = medium `funnel`, `broadcast`, `whatsapp` or `email`, or source `whatsapp…`, `wa`, `wa_…`

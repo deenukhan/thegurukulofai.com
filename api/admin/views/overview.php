@@ -32,7 +32,7 @@ return static function (array $d): array {
     $split = m_money_split($d, $t, $start, $end);
     $organic = $split['organic'];
     $profitNote = match ($money['ads']) {
-        'ok'    => 'After fees, refunds, ads and WhatsApp',
+        'ok'    => 'After fees, refunds, ads, WhatsApp and running costs',
         'error' => 'Meta did not answer, so ads are left out',
         default => 'Meta not connected, so ads are left out',
     };
@@ -42,11 +42,11 @@ return static function (array $d): array {
     // The numbers first (the first one is the filled hero card), then anything that needs Deenu.
     $body = ui_kpis([
         ['label' => $t['profit_full'] ? 'Profit' : 'Profit before ads', 'value' => h(m_signed($t['profit'])), 'note' => $profitNote,
-         'note2' => $organic['gross'] > 0 ? m_signed($organic['profit']) . ' from organic · ' . $organic['seats'] . ' seat' . ($organic['seats'] === 1 ? '' : 's') : 'No organic sales in this period',
+         'note2' => m_profit_note($t),
+         'note3' => $organic['gross'] > 0 ? m_signed($organic['profit']) . ' from organic · ' . $organic['seats'] . ' seat' . ($organic['seats'] === 1 ? '' : 's') : 'No organic sales in this period',
          'trend' => $b !== null && $b['profit_full'] ? m_trend_profit($t['profit'], $b['profit'], $vs) : null],
-        ['label' => 'Revenue', 'value' => h(money($sales['gross'])),
-         'note' => $sales['later'] > 0 ? money($sales['later_gross']) . ' from ' . m_later_text($sales['later']) : $d['range']['label'],
-         'trend' => $before !== null ? m_trend($sales['gross'], $before['gross'], $vs) : null],
+        ['label' => 'Revenue', 'value' => h(money($t['gross'])), 'note' => m_offer_note($t),
+         'trend' => $b !== null ? m_trend($t['gross'], $b['gross'], $vs) : null],
         ['label' => 'Ad spend', 'value' => $adsValue, 'note' => $adsNote,
          'trend' => $b !== null && $b['ads'] !== null && $t['ads'] !== null ? m_trend_cost($t['ads'], $b['ads'], $vs) : null],
         ['label' => 'Seats sold', 'value' => h(num($sales['seats'])),
@@ -55,9 +55,12 @@ return static function (array $d): array {
     ]) . $needs;
 
     $chart = ui_card('Revenue by day', ui_columns(m_money_points($d, $money, static fn(array $n): int => $n['gross']), 'm_axis_money'),
-        ['size' => 'two-thirds', 'sub' => 'Hover a day for seats, ad spend and profit', 'action' => ui_button('All sales', admin_url(['view' => 'sales', 'range' => $d['range']['key'] === '30d' ? '' : $d['range']['key']]), 'quiet', 'arrow')]);
+        ['size' => 'two-thirds', 'sub' => 'L1 and L2 together. Hover a day for seats, ad spend and profit', 'action' => ui_button('All sales', admin_url(['view' => 'sales', 'range' => $d['range']['key'] === '30d' ? '' : $d['range']['key']]), 'quiet', 'arrow')]);
     $moneyCard = ui_card('Where the money went', m_money_facts($t, $money),
         ['size' => 'third', 'sub' => $d['range']['label'], 'action' => ui_button('Profit', admin_url(['view' => 'profit', 'range' => $d['range']['key'] === '30d' ? '' : $d['range']['key']]), 'quiet', 'arrow')]);
+
+    $fromCard = ui_card('Where the money came from', m_offer_bars($t), ['wide' => true, 'sub' => 'Revenue of each offer, ' . $d['range']['label'] . '. Left is after its own fees, refunds, ads and costs.',
+        'action' => ui_button('L2 payments', admin_url(['view' => 'lab']), 'quiet', 'arrow')]);
 
     $closed = $d['now'] >= $next['close'];
     $session = '<p class="hero-date">' . h((new DateTimeImmutable($next['at'], ist()))->format('l, j F')) . '</p>'
@@ -74,9 +77,16 @@ return static function (array $d): array {
     $latest = rows($d['pdo'], "SELECT b.contact_id, c.name, c.email, b.amount_paise, b.addon, b.product, b.paid_at, b.utm_campaign, b.utm_content, b.utm_source
         FROM bookings b JOIN contacts c ON c.id = b.contact_id WHERE b.product IN (?, ?) AND b.status = 'paid'
         ORDER BY b.paid_at DESC, b.id DESC LIMIT 6", m_products($d));
+    // L2 payments join the list by time.
+    $labDb = tg_lab_db($d['config']);
+    $latest = array_merge($latest, $labDb === null ? [] : rows($labDb, "SELECT 1 AS l2, name, email, amount_paise, paid_at, source FROM offer_sales WHERE state = 'counted' ORDER BY paid_at DESC, id DESC LIMIT 6"));
+    usort($latest, static fn(array $x, array $y): int => $y['paid_at'] <=> $x['paid_at']);
     $list = [];
-    foreach ($latest as $b) {
-        $list[] = [m_person($b), h(when($b['paid_at'])), m_is_later($b) ? ui_pill('Recording', 'neutral') : ($b['addon'] ? ui_pill('Add-on', 'info') : ''), h(money((int) $b['amount_paise']))];
+    foreach (array_slice($latest, 0, 6) as $b) {
+        $l2 = isset($b['l2']);
+        $list[] = [$l2 ? '<a class="person" href="' . h(admin_url(['view' => 'lab'])) . '">' . h($b['name'] !== '' ? $b['name'] : $b['email']) . '</a>' : m_person($b),
+            h(when($b['paid_at'], $l2 && $b['source'] === 'manual' ? 'j M' : 'j M, g:i A')),
+            $l2 ? ui_pill('L2 Lab', 'good') : (m_is_later($b) ? ui_pill('Recording', 'neutral') : ($b['addon'] ? ui_pill('Add-on', 'info') : '')), h(money((int) $b['amount_paise']))];
     }
     $latestCard = ui_card('Latest sales', ui_table([['Buyer', ''], ['Paid', 'muted'], ['', ''], ['Amount', 'num']], $list,
         ['empty' => 'No sales yet.']), ['size' => 'two-thirds', 'flush' => true, 'action' => ui_button('All sales', admin_url(['view' => 'sales']), 'quiet', 'arrow')]);
@@ -92,7 +102,7 @@ return static function (array $d): array {
     $funnelCard = ui_card('Funnel', ui_bars($bars, (float) max($funnel['visits'], $funnel['forms'], 1)),
         ['wide' => true, 'sub' => $d['range']['label'], 'action' => ui_button('Details', admin_url(['view' => 'funnel', 'range' => $d['range']['key'] === '30d' ? '' : $d['range']['key']]), 'quiet', 'arrow')]);
 
-    $body .= ui_grid($chart, $moneyCard, $latestCard, $sessionCard, $funnelCard);
+    $body .= ui_grid($fromCard, $chart, $moneyCard, $latestCard, $sessionCard, $funnelCard);
     if (!$issues) {
         $body .= '<p class="all-clear">' . icon('check') . 'Everything is working. Nothing needs you right now.</p>';
     }

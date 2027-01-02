@@ -326,6 +326,16 @@ function admin_checks(PDO $pdo, array $config, int $now): array
             'Bought on the payment page. The money is counted; check the class or a double payment on the Recordings page.', 'recordings');
     }
 
+    // ---- L2 payments at a price we don't know, and the tables behind L2 and the costs ----
+    $labDb = tg_lab_db($config);
+    $odd = $labDb === null ? 0 : (int) value($labDb, "SELECT COUNT(*) FROM offer_sales WHERE state = 'look'");
+    if ($labDb === null) {
+        $add('bad', 'Money', 'L2 sales and running costs could not be read', 'Revenue and profit leave them out until this is fixed. The error log says why.');
+    } elseif ($odd > 0) {
+        $add('warn', 'Money', $odd . ' payment' . ($odd === 1 ? '' : 's') . ' may be for the Edit Desk Lab',
+            'The price or the details don\'t match what we know, so ' . ($odd === 1 ? 'it is' : 'they are') . ' not counted yet. Say yes or no on the L2 page.', 'lab');
+    }
+
     // ---- Next session ----
     $next = rp_next_session($now);
     $hoursAway = ($next->getTimestamp() - $now) / 3600;

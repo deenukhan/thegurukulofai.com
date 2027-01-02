@@ -41,6 +41,7 @@ function icon(string $name): string
         'tag'      => '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="8" cy="8" r="1.5"/>',
         'bolt'     => '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
         'chart'    => '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
+        'layers'   => '<path d="m12 3 9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5"/>',
         'menu'     => '<path d="M4 7h16M4 12h16M4 17h10"/>',
     ];
     return '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">'
@@ -60,6 +61,7 @@ function ui_kpis(array $items): string
             . '<div class="kpi-value">' . $k['value'] . '</div>'
             . (isset($k['note']) && $k['note'] !== '' ? '<div class="kpi-note' . $tone . '">' . h($k['note']) . '</div>' : '')
             . (isset($k['note2']) && $k['note2'] !== '' ? '<div class="kpi-note kpi-note2">' . h($k['note2']) . '</div>' : '')
+            . (isset($k['note3']) && $k['note3'] !== '' ? '<div class="kpi-note">' . h($k['note3']) . '</div>' : '')
             . (!empty($k['trend']) ? '<div class="kpi-trend"><span class="trend trend-' . h($k['trend'][1]) . '">' . h($k['trend'][0]) . '</span>'
                 . h($k['trend'][2] ?? '') . '</div>' : '')
             . '</div>';

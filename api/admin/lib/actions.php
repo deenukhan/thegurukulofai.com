@@ -209,6 +209,17 @@ function admin_handle_post(PDO $pdo, array $config): void
             admin_recording_later_action($pdo, $config, $action);
             break;
 
+        // ---------- L2 payments and running costs (lib/money.php) ----------
+        case 'lab_add':
+        case 'lab_count':
+        case 'lab_not':
+        case 'lab_delete':
+        case 'cost_add':
+        case 'cost_stop':
+        case 'cost_delete':
+            admin_money_action($pdo, $config, $action);
+            break;
+
         // ---------- 1:1 calls (lib/calls.php) ----------
         case 'call_move':
         case 'call_cancel':

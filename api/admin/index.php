@@ -30,6 +30,7 @@ require __DIR__ . '/lib/ui.php';
 require __DIR__ . '/lib/checks.php';
 require __DIR__ . '/lib/whatsapp.php';
 require __DIR__ . '/lib/metrics.php';
+require __DIR__ . '/lib/money.php';
 require __DIR__ . '/lib/totp.php';
 require __DIR__ . '/lib/actions.php';
 require __DIR__ . '/lib/keep.php';
@@ -37,7 +38,7 @@ require __DIR__ . '/lib/keep.php';
 $config = rp_config();
 date_default_timezone_set('Asia/Kolkata'); // the store keeps IST times
 
-const ADMIN_CSS_VERSION = 31;
+const ADMIN_CSS_VERSION = 32;
 const ADMIN_JS_VERSION = 1; // admin.js, the sidebar's scroll keeper: bump when it changes
 
 header('Cache-Control: no-store');

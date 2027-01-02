@@ -15,6 +15,7 @@ require __DIR__ . '/emails.php';
 require __DIR__ . '/calls.php';
 require __DIR__ . '/team_alerts.php';
 require __DIR__ . '/recording_sales.php';
+require __DIR__ . '/lab_sales.php';
 
 $config = rp_config();
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
@@ -84,6 +85,11 @@ if (is_array($notes) && str_starts_with((string) ($notes['product'] ?? ''), TG_C
         error_log('calls: no booking could be made from order ' . ($order['id'] ?? ''));
     }
     exit;
+}
+// L2, The Edit Desk Lab, bought on its Payment Page (lab_sales.php): counted on the dashboard, nothing is sent.
+$lab = tg_lab_notes($order, $payment);
+if ($lab !== null) {
+    rp_json(200, ['ok' => true, 'lab' => tg_record_lab($config, $payment, $lab, $order, 'webhook')]);
 }
 if (!is_array($notes) || ($notes['product'] ?? '') !== $config['product']) {
     rp_json(200, ['ok' => true, 'ignored' => 'product']);

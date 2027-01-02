@@ -36,6 +36,7 @@ require dirname(__DIR__) . '/lib.php';
 require dirname(__DIR__) . '/store.php';
 require_once dirname(__DIR__) . '/emails.php';
 require_once dirname(__DIR__) . '/recording_sales.php';
+require_once dirname(__DIR__) . '/lab_sales.php';
 require_once dirname(__DIR__) . '/wa_store.php';
 require_once dirname(__DIR__) . '/calls.php';
 
@@ -113,6 +114,9 @@ for ($skip = 0, $page = 0; $page < 200; $page++, $skip += 100) {
             }
             continue;
         }
+        if ($product === '' && tg_lab_notes($order, null) !== null) {
+            continue; // the Lab or the 1:1 setup, read from its payment below
+        }
         if ($product !== $config['product']) {
             $others[$product === '' ? '(no product note)' : $product] = ($others[$product === '' ? '(no product note)' : $product] ?? 0) + 1;
             continue;
@@ -171,6 +175,13 @@ if (!$dry && $pdo !== null) {
     $later = tg_recording_sweep($config, time(), $from, 300);
     $counts['error'] += $later['error'];
 }
+// L2 sales (The Edit Desk Lab) from their Payment Pages, the same way.
+$lab = ['added' => 0, 'known' => 0, 'error' => 0];
+$labDb = $dry ? null : tg_lab_db($config);
+if ($labDb !== null) {
+    $lab = tg_lab_sweep($config, time(), $from, 120);
+    $counts['error'] += $lab['error'];
+}
 
 // Fees and refunds for the dashboard. A paid booking with no fee yet gets one.
 // A refund on any of our payments in this window refreshes that payment's total.
@@ -182,6 +193,10 @@ if (!$dry && $pdo !== null) {
             AND payment_id IS NOT NULL AND fee_paise IS NULL ORDER BY id DESC LIMIT 300");
         $missing->execute([$config['product'], tg_recording_product($config)]);
         $check = $missing->fetchAll(PDO::FETCH_COLUMN);
+        if ($labDb !== null) {
+            $check = array_merge($check, $labDb->query("SELECT payment_id FROM offer_sales WHERE payment_id IS NOT NULL AND fee_paise IS NULL
+                ORDER BY id DESC LIMIT 100")->fetchAll(PDO::FETCH_COLUMN));
+        }
     } catch (Throwable $e) {
         error_log('reconcile: fee lookup failed: ' . $e->getMessage());
         $counts['error']++;
@@ -197,9 +212,12 @@ if (!$dry && $pdo !== null) {
         }
     }
     $known = $pdo->prepare('SELECT 1 FROM bookings WHERE payment_id = ? AND product IN (?, ?)');
+    $knownLab = $labDb?->prepare('SELECT 1 FROM offer_sales WHERE payment_id = ?');
     foreach (array_unique(array_filter($check)) as $paymentId) {
         $known->execute([$paymentId, $config['product'], tg_recording_product($config)]);
-        if (!$known->fetchColumn()) {
+        $knownLab?->execute([$paymentId]);
+        $isLab = $knownLab !== null && $knownLab->fetchColumn() !== false;
+        if (!$known->fetchColumn() && !$isLab) {
             continue; // another product's refund on the shared account
         }
         $payment = rp_api_get($config, 'payments/' . rawurlencode($paymentId));
@@ -207,10 +225,14 @@ if (!$dry && $pdo !== null) {
             $counts['error']++;
             continue;
         }
-        tg_record_money($config, $paymentId,
-            is_numeric($payment['fee'] ?? null) ? (int) $payment['fee'] : null,
-            is_numeric($payment['tax'] ?? null) ? (int) $payment['tax'] : null,
-            (int) ($payment['amount_refunded'] ?? 0));
+        $fee = is_numeric($payment['fee'] ?? null) ? (int) $payment['fee'] : null;
+        $tax = is_numeric($payment['tax'] ?? null) ? (int) $payment['tax'] : null;
+        if ($isLab) {
+            tg_lab_money($labDb, $paymentId, $fee, $tax, (int) ($payment['amount_refunded'] ?? 0));
+            $money++;
+            continue;
+        }
+        tg_record_money($config, $paymentId, $fee, $tax, (int) ($payment['amount_refunded'] ?? 0));
         tg_recording_refunded($pdo, $config, $paymentId);
         $money++;
     }
@@ -257,6 +279,9 @@ if (!$dry) {
 }
 if ($later['added'] + $later['known'] > 0) {
     $lines[] = "Recordings bought later: {$later['added']} added, {$later['known']} already there.";
+}
+if ($lab['added'] + $lab['known'] > 0) {
+    $lines[] = "Payment page sales (L2): {$lab['added']} added, {$lab['known']} already there.";
 }
 if ($callsFound > 0) {
     $lines[] = "1:1 calls whose payment was missed: {$callsFound} added.";

@@ -122,6 +122,9 @@ return static function (array $d): array {
         $story .= '</ol>';
         $storyCard = $events ? ui_card('Their story', $story, ['size' => 'two-thirds', 'sub' => 'Every form, coupon and payment, oldest first']) : '';
 
+        $labDb = tg_lab_db($d['config']);
+        $l2Paid = $labDb === null ? 0 : (int) value($labDb, "SELECT COALESCE(SUM(amount_paise - refunded_paise), 0) FROM offer_sales
+            WHERE state = 'counted' AND ((email <> '' AND email = ?) OR (phone <> '' AND phone = ?))", [(string) $p['email'], (string) $p['phone']]);
         $facts = ui_facts([
             ['Email', h($p['email'])],
             ['WhatsApp', m_whatsapp((string) $p['phone'])],
@@ -131,6 +134,7 @@ return static function (array $d): array {
             ['Booking updates', $p['consent_at'] ? 'Agreed ' . h(when($p['consent_at'], 'j M Y')) . ' <span class="muted">(wording ' . h($p['consent_version']) . ')</span>' : '<span class="muted">Before consent wording existed</span>'],
             ['Offers', $p['email_unsub_at'] ? ui_pill('Unsubscribed', 'warn') : ($p['marketing_optin'] ? ui_pill('Said yes', 'good') : '<span class="muted">No</span>')],
             ['WhatsApp messages', $p['wa_optout_at'] ? ui_pill('Opted out', 'warn') : '<span class="muted">Allowed</span>'],
+            ...($l2Paid > 0 ? [['L2 Edit Desk Lab', h(money($l2Paid)) . ' <span class="muted">(not in the total above)</span>']] : []),
             ['1:1 setup', $p['bought_1on1'] ? ui_pill('Bought', 'good') : '<span class="muted">No</span>'],
         ]);
         $about = ui_card('Details', $facts, ['size' => 'third']);
